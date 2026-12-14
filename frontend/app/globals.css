@@ -1,0 +1,75 @@
+:root {
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #293e38;
+  background: #f8f7ef;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 800px;
+  padding: 0 20px 64px;
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: clamp(28px, 6vw, 60px) 0 24px;
+  font-size: 19px;
+  font-weight: 650;
+  color: #225346;
+}
+
+.sprout {
+  width: 15px;
+  height: 20px;
+  border-radius: 0 100%;
+  background: #397b5e;
+  margin-right: 11px;
+}
+
+.sprout::after {
+  content: "";
+  display: block;
+  width: 13px;
+  height: 16px;
+  border-radius: 100% 0;
+  background: #d9942e;
+  transform: translate(14px, 4px);
+}
+
+article {
+  background: #fffefa;
+  border: 1px solid #e3e5d9;
+  border-top: 5px solid #397b5e;
+  border-radius: 6px;
+  padding: clamp(24px, 6vw, 60px);
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: clamp(26px, 5vw, 36px);
+  font-family: "Songti SC", "SimSun", serif;
+  line-height: 1.45;
+  margin: 0;
+}
+
+time {
+  display: block;
+  color: #617168;
+  font-size: 14px;
+  margin: 12px 0 30px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid #e3e5d9;
+}
+
+p {
+  font-size: 17px;
+  line-height: 1.95;
+  white-space: pre-line;
+  margin: 18px 0 0;
+}
+
+a {
+  color: #246049;
+}

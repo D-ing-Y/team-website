@@ -1,0 +1,25 @@
+# 本地环境配置与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 依赖、缓存与构建产物
+node_modules/
+__pycache__/
+.venv/
+dist/
+
+# macOS
+.DS_Store
+
+# 构建缓存、日志和数据库备份
+*.log
+*.tsbuildinfo
+.next/
+next-env.d.ts
+coverage/
+backups/
+*.dump
+*.sql.gz

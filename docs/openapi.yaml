@@ -1,0 +1,121 @@
+openapi: 3.0.3
+info:
+  title: 单园官网公开读取接口
+  version: 0.1.0
+  description: 官网与管理端预览共用。仅提供已发布页面的纯文字段落。
+servers:
+  - url: /
+paths:
+  /api/health:
+    get:
+      operationId: checkHealth
+      summary: 检查 API 能否查询公开页面视图
+      responses:
+        '200':
+          description: 数据库和视图可用，允许视图为空。
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, database]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  database: { type: string, enum: [ok] }
+              example: { status: ok, database: ok }
+        '503':
+          description: 数据库连接或视图查询失败。
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, database]
+                properties:
+                  status: { type: string, enum: [unavailable] }
+                  database: { type: string, enum: [unavailable] }
+              example: { status: unavailable, database: unavailable }
+  /api/pages:
+    get:
+      operationId: getPublishedPage
+      summary: 按官网路径读取当前已发布版本
+      parameters:
+        - name: path
+          in: query
+          required: true
+          description: 只传一次。首页用 /，其他路径以 / 开头，路径段不能为空。
+          schema:
+            $ref: '#/components/schemas/PagePath'
+          example: /admissions
+      responses:
+        '200':
+          description: 已发布页面。仅保留无素材引用的文字段落，段落数组可以为空。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishedPage'
+              example:
+                path: /admissions
+                title: 招生简章
+                body:
+                  blocks:
+                    - type: paragraph
+                      text: 欢迎家长来园了解课程安排。
+                publishedAt: '2026-12-14T08:30:00.000Z'
+        '400':
+          description: path 缺失、重复或格式非法。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageError'
+              example: { statusCode: 400, error: Bad Request, message: 请提供有效的页面路径 }
+        '404':
+          description: 页面不存在、尚未发布或已下架。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageError'
+              example: { statusCode: 404, error: Not Found, message: 页面尚未发布 }
+        '503':
+          description: 数据库查询失败。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageError'
+              example: { statusCode: 503, error: Service Unavailable, message: 暂时无法读取页面 }
+components:
+  schemas:
+    PagePath:
+      type: string
+      pattern: '^/(?:[^/?#\s\x00-\x1f\x7f-\x9f]+(?:/[^/?#\s\x00-\x1f\x7f-\x9f]+)*)?$'
+    PublishedPage:
+      type: object
+      additionalProperties: false
+      required: [path, title, body, publishedAt]
+      properties:
+        path:
+          $ref: '#/components/schemas/PagePath'
+        title: { type: string }
+        publishedAt: { type: string, format: date-time, description: 当前版本的首次发布时间（UTC）。 }
+        body:
+          type: object
+          additionalProperties: false
+          required: [blocks]
+          properties:
+            blocks:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [type, text]
+                properties:
+                  type: { type: string, enum: [paragraph] }
+                  text: { type: string }
+    PageError:
+      type: object
+      additionalProperties: false
+      required: [statusCode, error, message]
+      properties:
+        statusCode: { type: integer, enum: [400, 404, 503] }
+        error: { type: string }
+        message: { type: string }
