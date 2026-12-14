@@ -1,0 +1,85 @@
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Header,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+  Query,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { Pool } from 'pg';
+
+interface PublishedPage {
+  path: string;
+  title: string;
+  body: { blocks: Record<string, unknown>[] };
+  published_at: Date;
+}
+
+const pagePath = /^\/(?:[^/?#\s\p{Cc}]+(?:\/[^/?#\s\p{Cc}]+)*)?$/u;
+
+@Controller('api')
+export class PublicController implements OnModuleDestroy {
+  private readonly db = new Pool({
+    max: 5,
+    connectionTimeoutMillis: 3000,
+    statement_timeout: 4000,
+    query_timeout: 5000,
+  });
+
+  constructor() {
+    this.db.on('error', () => Logger.warn('空闲数据库连接已断开'));
+  }
+
+  async onModuleDestroy() {
+    await this.db.end();
+  }
+
+  @Get('health')
+  @Header('Cache-Control', 'no-store')
+  async health() {
+    try {
+      await this.db.query('SELECT path, title, body, published_at FROM web.servable_page LIMIT 0');
+      return { status: 'ok', database: 'ok' };
+    } catch {
+      throw new ServiceUnavailableException({ status: 'unavailable', database: 'unavailable' });
+    }
+  }
+
+  @Get('pages')
+  @Header('Cache-Control', 'no-store')
+  async page(@Query('path') path: unknown) {
+    if (typeof path !== 'string' || !pagePath.test(path)) {
+      throw new BadRequestException('请提供有效的页面路径');
+    }
+
+    let page: PublishedPage | undefined;
+    try {
+      const result = await this.db.query<PublishedPage>(
+        'SELECT path, title, body, published_at FROM web.servable_page WHERE path = $1',
+        [path],
+      );
+      page = result.rows[0];
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取页面');
+    }
+    if (!page) {
+      throw new NotFoundException('页面尚未发布');
+    }
+
+    // 白名单输出文字段落。素材有单独的授权和撤回规则，不能直接透传内容块。
+    const blocks = page.body.blocks
+      .filter((block) => (
+        block.type === 'paragraph' && typeof block.text === 'string' && !('source_id' in block)
+      ))
+      .map((block) => ({ type: 'paragraph', text: block.text }));
+    return {
+      path: page.path,
+      title: page.title,
+      body: { blocks },
+      publishedAt: page.published_at.toISOString(),
+    };
+  }
+}

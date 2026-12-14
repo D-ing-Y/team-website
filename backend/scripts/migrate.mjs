@@ -1,0 +1,71 @@
+import { createHash } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import pg from 'pg';
+
+const root = resolve(process.env.DATABASE_DIR || '/app/database');
+const db = new pg.Client({ connectionTimeoutMillis: 8000 });
+const password = process.env.APP_DB_PASSWORD;
+
+async function migrate() {
+  await db.query("SELECT pg_advisory_xact_lock(hashtext('team-website-migrations'))");
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS public.schema_migrations (
+      filename text PRIMARY KEY,
+      sha256 text NOT NULL,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  const { rows } = await db.query(
+    'SELECT filename, sha256 FROM public.schema_migrations ORDER BY filename COLLATE "C"',
+  );
+  const directory = resolve(root, 'migrations');
+  const files = (await readdir(directory)).filter(file => file.endsWith('.sql')).sort();
+  if (!files.length || files.length < rows.length) throw new Error('迁移目录不完整');
+
+  for (const [index, file] of files.entries()) {
+    const prefix = String(index + 1).padStart(3, '0') + '_';
+    if (!file.startsWith(prefix) || !/^\d{3}_[a-z0-9_]+\.sql$/.test(file)) {
+      throw new Error('迁移编号必须连续且唯一，期望 ' + prefix + '，实际为 ' + file);
+    }
+    const sql = (await readFile(resolve(directory, file), 'utf8')).replaceAll('\r\n', '\n');
+    const sha256 = createHash('sha256').update(sql).digest('hex');
+    const previous = rows[index];
+    if (previous) {
+      if (previous.filename !== file || previous.sha256 !== sha256) {
+        throw new Error('已执行的迁移被改动，请恢复原文件：' + previous.filename);
+      }
+      continue;
+    }
+    console.log('应用迁移', file);
+    await db.query(sql);
+    await db.query('INSERT INTO public.schema_migrations(filename, sha256) VALUES ($1, $2)', [file, sha256]);
+  }
+
+  const role = await db.query("SELECT 1 FROM pg_roles WHERE rolname = 'website_reader'");
+  if (!role.rowCount) {
+    await db.query('CREATE ROLE website_reader LOGIN PASSWORD ' + pg.escapeLiteral(password));
+  }
+  await db.query('GRANT USAGE ON SCHEMA web TO website_reader');
+  await db.query('GRANT SELECT ON web.servable_page TO website_reader');
+  if (process.env.SEED_DEMO === 'true') {
+    await db.query(await readFile(resolve(root, 'seeds/admissions.sql'), 'utf8'));
+  }
+}
+
+try {
+  if (!password || !process.env.PGPASSWORD || password === process.env.PGPASSWORD) {
+    throw new Error('请设置独立的管理员和业务账号密码');
+  }
+  await db.connect();
+  await db.query('BEGIN');
+  await migrate();
+  await db.query('COMMIT');
+  console.log('数据库迁移检查完成');
+} catch (error) {
+  await db.query('ROLLBACK').catch(() => {});
+  console.error('数据库初始化失败', error.code || error.message);
+  process.exitCode = 1;
+} finally {
+  await db.end();
+}
