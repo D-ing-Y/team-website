@@ -4,7 +4,9 @@ import sharp from 'sharp';
 
 assert.equal(process.argv[2], '--isolated', '请在独立的测试项目中运行，并指定 --isolated');
 assert.equal(process.env.SEED_DEMO, 'true');
-assert.ok(process.env.ADMIN_KEY);
+import { randomBytes } from 'node:crypto';
+import { invite } from './dist/accounts.js';
+const password = () => randomBytes(18).toString('hex');
 const origin = 'http://gateway';
 const tag = '联调' + Date.now().toString().slice(-6);
 let cookie;
@@ -31,8 +33,33 @@ const save = (key, doc, value, publish, code = 200) => call(admin + 'pages/' + k
   { base: doc.version, live: doc.live, value, publish });
 
 await call(admin + 'workspace', 401);
+const owner = { username: 'admin', password: password() };
 await call(admin + 'session', 401, 'POST', { password: 'wrong' });
-await call(admin + 'session', 200, 'POST', { password: process.env.ADMIN_KEY });
+// 只初始化全新测试卷。已建立管理员时拒绝覆盖原账户。
+const setup = { ...owner, ...invite('admin', false) };
+await call(admin + 'activate', 200, 'POST', setup);
+await call(admin + 'activate', 400, 'POST', setup);
+await call(admin + 'session', 200, 'POST', owner);
+const ownerCookie = cookie;
+const second = { username: 'test-editor', password: password() };
+const invited = await call(admin + 'accounts', 200, 'POST', { username: second.username, action: 'invite' });
+cookie = '';
+await call(admin + 'activate', 200, 'POST', { ...second, token: invited.token });
+await call(admin + 'accounts', 403);
+await call(admin + 'accounts', 403, 'POST', { username: 'third', action: 'invite' });
+assert.equal((await workspace()).username, second.username);
+const oldEditor = cookie;
+const nextPassword = password();
+await call(admin + 'password', 200, 'PUT', { current: second.password, password: nextPassword });
+const renewed = cookie;
+cookie = oldEditor;
+await call(admin + 'workspace', 401);
+cookie = ownerCookie;
+await call(admin + 'accounts', 200, 'POST', { username: second.username, action: 'disable' });
+cookie = renewed;
+await call(admin + 'workspace', 401);
+cookie = ownerCookie;
+console.log('主管理员初始化、邀请单次使用、分权、修改密码与停用通过');
 const before = await workspace();
 await call(admin + 'pages/home', 403, 'PUT', {}, 'https://invalid.example');
 await call(admin + 'pages/private', 400, 'PUT', {});

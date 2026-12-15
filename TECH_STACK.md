@@ -9,7 +9,7 @@
 | 后端 | NestJS 12、TypeScript、node-postgres（pg 8） | 一个 API 应用，按业务逐步拆分模块。参数化 SQL 可直接沿用视图与触发器。 |
 | 数据库 | PostgreSQL 17、UTF-8、SQL 迁移 | 表结构、内容版本与发布规则由 `database/migrations/` 管理。 |
 | 运行与依赖 | Node.js 24 LTS、npm、TypeScript 5.9 | 三个应用独立安装，精确依赖由各自的 `package-lock.json` 锁定。 |
-| 入口与部署 | Nginx 1.30、Docker Engine、Compose v2 | 单个回环入口，统一转发官网、管理端、API。联调与开发共用服务名和镜像来源。 |
+| 入口与部署 | Nginx 1.30、Docker Engine、Compose v2 | 默认只监听本机，独立预览可叠加 [HTTPS 配置](docs/https.md)。网关统一转发官网、管理端、API。 |
 | 接口与协作 | HTTP JSON、OpenAPI 3.0.3、GitHub PR | `docs/openapi.yaml` 是前后端共享的请求与响应约定。 |
 
 ## 选型变更

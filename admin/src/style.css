@@ -58,7 +58,7 @@ p { line-height: 1.8; overflow-wrap: anywhere; }
 .login-art > div { position: relative; }
 .login-art span { letter-spacing: .16em; font-size: 13px; }
 .login-art h2 { overflow-wrap: anywhere; margin-top: 12px; font: 700 clamp(30px, 2.9vw, 42px)/1.45 KaiTi, STKaiti, serif; }
-.login-panel form { padding: clamp(32px, 4vw, 60px); display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.login-panel form { padding: clamp(32px, 4vw, 60px); display: flex; flex-direction: column; justify-content: center; gap: 14px; }
 .login-panel h1 { font-size: 27px; }
 .login-panel .field { margin-top: 10px; }
 .login-panel .ant-input-prefix { margin-right: 10px; color: #82968d; }
@@ -83,7 +83,13 @@ nav button[aria-pressed=true]::after {
 }
 .page-tabs i { position: absolute; width: 6px; height: 6px; border-radius: 50%; top: 30%; right: -3px; background: #d28e2d; }
 .account { margin-left: auto; gap: 18px; }
-.identity { padding-left: 18px; border-left: 1px solid var(--rule); }
+.password-form { display: grid; gap: 20px; }
+.invite { margin-block: 20px; }
+.invite-link { background: #f1f6ee; padding: 15px; border-radius: 10px; display: grid; gap: 10px; }
+.invite-link p { color: var(--dim); font-size: 13px; }
+.member-row { padding-block: 16px; border-bottom: 1px solid var(--rule); }
+.member-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.member-row > div:last-child { flex-shrink: 0; gap: 4px; }
 .tool-row { padding: 22px var(--space); gap: 12px; }
 .state { padding: 3px 9px; font-size: 12px; font-weight: 500; background: #e2eee5; color: var(--green); border-radius: 5px; }
 .pending { background: #ffebc5; color: #885209; }
@@ -184,7 +190,7 @@ iframe { display: block; border: 0; transform-origin: top left; }
 .gallery .line { padding: 10px 8px; margin-top: auto; }
 
 @media (max-width: 1060px) {
-  .saved, .identity { display: none; }
+  .saved { display: none; }
   .topbar { gap: 24px; }
   .page-tabs { gap: 16px; }
   .account { gap: 8px; }
@@ -227,7 +233,10 @@ iframe { display: block; border: 0; transform-origin: top left; }
   .actions .ant-btn[aria-label] .ant-btn-icon { display: inline-flex; }
   .subnav { padding-inline: 7px; height: 48px; }
   .subnav button { padding: 0 3px; font-size: 13px; }
-  .account .ant-btn { padding: 0 4px; }
+  .account { gap: 6px; }
+  .account .ant-btn { padding: 0 3px; font-size: 13px; }
+  .account .ant-btn-icon { display: none; }
+  .account .public-link { font-size: 13px; gap: 3px; }
   .preview-head { height: 52px; }
   .preview-head .ant-segmented-item-label { padding: 2px 7px; }
   .saved { display: inline; margin-left: auto; font-size: 11px; }
@@ -238,5 +247,8 @@ iframe { display: block; border: 0; transform-origin: top left; }
   .actions .ant-btn { font-size: 12px; padding-inline: 4px; }
   .account .ant-btn-icon, .saved { display: none; }
   .subnav button { font-size: 12px; }
+  .account .public-link .anticon { display: none; }
+  .account { gap: 3px; }
+  .brand { font-size: 15px; }
   .pair { grid-template-columns: 1fr; }
 }

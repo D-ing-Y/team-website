@@ -1,0 +1,13 @@
+[Unit]
+Description=Renew preview IP certificate and reload its Nginx gateway
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/yqt-preview-gateway
+TimeoutStartSec=15min
+ExecStart=/usr/bin/docker run --rm -v /var/lib/yqt-preview/le:/etc/letsencrypt -v /var/lib/yqt-preview/logs:/var/log/letsencrypt -v /var/lib/yqt-preview/work:/var/lib/letsencrypt -v /var/lib/yqt-preview/www:/var/www/acme certbot/certbot@sha256:4f127fb6dd85678252f90895a50ff724508d0623f159c8c846fb4203a012b430 renew --cert-name yqt-ip --quiet --non-interactive --no-random-sleep-on-renew
+ExecStartPost=/usr/bin/docker exec ${PREVIEW_GATEWAY} nginx -t
+ExecStartPost=/usr/bin/docker exec ${PREVIEW_GATEWAY} nginx -s reload

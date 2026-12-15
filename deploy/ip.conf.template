@@ -1,0 +1,28 @@
+# 仅在负责人授权的独立预览站启用。80 提供证书验证和跳转，也可承载 HTTPS。
+server {
+    listen 8088 ssl;
+    listen 8443 ssl;
+    server_name ${PREVIEW_IP};
+    if ($host != "${PREVIEW_IP}") { return 421; }
+    ssl_certificate /etc/letsencrypt/live/yqt-ip/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/yqt-ip/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+    add_header X-Frame-Options SAMEORIGIN always;
+
+    # Nginx 用 497 标识发往 TLS 端口的明文请求。只允许读验证文件和跳转。
+    error_page 497 = @plaintext;
+    location @plaintext {
+        if ($host != "${PREVIEW_IP}") { return 421; }
+        if ($request_method !~ ^(GET|HEAD)$) { return 400; }
+        if ($uri !~ "^/\\.well-known/acme-challenge/[a-zA-Z0-9_-]+$") {
+            return 307 https://${PREVIEW_IP}:${PREVIEW_HTTPS_PORT}$request_uri;
+        }
+        root /var/www/acme;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    include /etc/nginx/site-routes.inc;
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the preview IP certificate three times daily
+
+[Timer]
+OnCalendar=*-*-* 00,08,16:15:00
+RandomizedDelaySec=900
+Persistent=true
+
+[Install]
+WantedBy=timers.target

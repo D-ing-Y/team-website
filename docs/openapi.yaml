@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 单园官网与管理工作台
-  version: 0.2.0
+  version: 0.3.0
   description: 公开接口只读。管理写请求须同源并携带 X-Site-Editor 值 1。会话有效期 8 小时。
 servers:
   - url: /
@@ -103,7 +103,7 @@ paths:
         '503': { description: 暂时无法读取 }
   /api/admin/session:
     post:
-      summary: 验证编辑口令及管理员资格，签发 HttpOnly 会话
+      summary: 验证账号、密码及管理员资格，签发 HttpOnly 会话
       parameters: [{ $ref: '#/components/parameters/Editor' }]
       requestBody:
         required: true
@@ -111,12 +111,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [password]
+              required: [username, password]
               properties:
+                username: { $ref: '#/components/schemas/Username' }
                 password: { type: string, format: password }
       responses:
         '200': { description: 登录成功，响应设置 site_editor cookie }
-        '401': { description: 口令错误 }
+        '401': { description: 账号或密码错误 }
         '403': { description: 请求来源不符或管理员已停用 }
         '429': { description: 登录过于频繁 }
         '503': { description: 尚未启用编辑或服务不可用 }
@@ -126,6 +127,94 @@ paths:
       responses:
         '204': { description: 会话已清除 }
         '403': { description: 请求来源不符 }
+  /api/admin/activate:
+    post:
+      summary: 使用一次性邀请设置密码并登录，邀请在 48 小时后失效
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, token, password]
+              properties:
+                username: { $ref: '#/components/schemas/Username' }
+                token: { type: string, format: password }
+                password: { $ref: '#/components/schemas/NewPassword' }
+      responses:
+        '200': { description: 已设置密码并建立会话 }
+        '400': { description: 邀请已失效或密码不符合要求 }
+        '403': { description: 管理员已停用或请求来源不符 }
+        '429': { description: 请稍后再试 }
+        '503': { description: 暂时不可用 }
+  /api/admin/password:
+    put:
+      security: [{ session: [] }]
+      summary: 修改个人密码，旧会话全部失效，当前浏览器获得新会话
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current, password]
+              properties:
+                current: { type: string, format: password }
+                password: { $ref: '#/components/schemas/NewPassword' }
+      responses:
+        '200': { description: 更新完成 }
+        '400': { description: 当前密码错误或新密码不符合要求 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: 无权限 }
+        '429': { description: 请稍后再试 }
+  /api/admin/accounts:
+    get:
+      security: [{ session: [] }]
+      summary: 主管理员查看工作台账号
+      responses:
+        '200':
+          description: 只返回账号和状态
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [username, state]
+                  properties:
+                    username: { $ref: '#/components/schemas/Username' }
+                    state: { type: string, enum: [active, pending, disabled, expired] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: 仅主管理员可以管理账号 }
+    post:
+      security: [{ session: [] }]
+      summary: 创建编辑账号、重置邀请或停用账号，后两者会注销该账号的所有会话
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, action]
+              properties:
+                username: { $ref: '#/components/schemas/Username' }
+                action: { type: string, enum: [invite, reset, disable] }
+      responses:
+        '200':
+          description: 创建或重置时仅返回一次邀请密钥，停用时无密钥
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string, format: password }
+        '400': { description: 无效账号或操作 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: 仅主管理员可以管理账号 }
+        '409': { description: 账号已存在或已变化 }
   /api/admin/workspace:
     get:
       security: [{ session: [] }]
@@ -137,9 +226,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [editor, home, admissions, images]
+                required: [editor, username, home, admissions, images]
                 properties:
                   editor: { type: string }
+                  username: { $ref: '#/components/schemas/Username' }
                   home: { $ref: '#/components/schemas/Document' }
                   admissions: { $ref: '#/components/schemas/Document' }
                   images: { type: array, items: { $ref: '#/components/schemas/Asset' } }
@@ -240,6 +330,8 @@ components:
         image/webp:
           schema: { type: string, format: binary }
   schemas:
+    Username: { type: string, pattern: '^[a-z][a-z0-9_-]{2,31}$' }
+    NewPassword: { type: string, format: password, minLength: 12, maxLength: 128 }
     Asset:
       type: object
       required: [id, title, usable, validUntil, withdrawnAt]

@@ -2,7 +2,8 @@ import {
   BadRequestException, CanActivate, ConflictException, ExecutionContext, ForbiddenException,
   HttpException, Inject, Injectable, Logger, OnModuleDestroy, ServiceUnavailableException, UnauthorizedException,
 } from '@nestjs/common';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { checkInvite, isCurrent, setPassword, subject, username, verify } from './accounts.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isDeepStrictEqual } from 'node:util';
 import { Pool, type PoolClient } from 'pg';
@@ -17,10 +18,10 @@ type Revision = {
   id: string; version: number; title: string; body: Body; createdAt: Date;
   publishedAt: Date | null; author: string; live: number | null;
 };
-export type EditorRequest = IncomingMessage & { member: Member };
+type Session = { username: string; fingerprint: string; expires: number };
+export type EditorRequest = IncomingMessage & { member: Member; session: Session };
 
 const duration = 8 * 60 * 60;
-const digest = (value: string) => createHash('sha256').update(value).digest();
 
 function cookie(req: IncomingMessage) {
   return req.headers.cookie?.match(/(?:^|; *)site_editor=([a-f0-9]{64})(?:;|$)/)?.[1] ?? '';
@@ -28,22 +29,21 @@ function cookie(req: IncomingMessage) {
 
 export function checkOrigin(req: IncomingMessage) {
   const { origin, host } = req.headers;
-  if (!host || req.headers['x-site-editor'] !== '1' ||
-      (origin !== `http://${host}` && origin !== `https://${host}`)) {
+  const scheme = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+  if (!host || req.headers['x-site-editor'] !== '1' || origin !== `${scheme}://${host}`) {
     throw new ForbiddenException('请从本站管理页操作。');
   }
 }
 
 function setSession(res: ServerResponse, token: string) {
-  const secure = res.req.headers.origin?.startsWith('https:') ? '; Secure' : '';
+  const secure = res.req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   res.setHeader('Set-Cookie',
     `site_editor=${token}; HttpOnly; Path=/api/admin; SameSite=Strict; Max-Age=${token ? duration : 0}${secure}`);
 }
 
 @Injectable()
 export class Editor implements OnModuleDestroy {
-  private readonly sessions = new Map<string, number>();
-  private readonly secret = process.env.ADMIN_KEY;
+  private readonly sessions = new Map<string, Session>();
   private readonly db = new Pool({
     user: 'website_editor', password: process.env.EDITOR_DB_PASSWORD || '',
     max: 4, connectionTimeoutMillis: 3000, statement_timeout: 5000, idle_in_transaction_session_timeout: 10000,
@@ -56,12 +56,9 @@ export class Editor implements OnModuleDestroy {
   async onModuleDestroy() { await this.db.end(); }
 
   private configured() {
-    const key = this.secret;
-    if (!key || key.length < 24 || !process.env.EDITOR_DB_PASSWORD ||
-        key === process.env.EDITOR_DB_PASSWORD || key === process.env.PGPASSWORD) {
-      throw new ServiceUnavailableException('此环境尚未启用管理端，请联系部署同学配置独立口令。');
+    if (!process.env.EDITOR_DB_PASSWORD) {
+      throw new ServiceUnavailableException('此环境尚未启用管理端，请联系部署同学。');
     }
-    return key;
   }
 
   async transaction<T>(action: (db: PoolClient) => Promise<T>): Promise<T> {
@@ -86,27 +83,49 @@ export class Editor implements OnModuleDestroy {
     }
   }
 
-  async active(db: PoolClient) {
+  async active(db: PoolClient, name: string) {
     const { rows: [user] } = await db.query<Member>(
-      "SELECT id, display_name AS name FROM core.member WHERE auth_subject='site:editor' AND active FOR SHARE",
+      "SELECT id, display_name AS name FROM core.member WHERE auth_subject=$1 AND active FOR SHARE", [subject(name)],
     );
     if (!user) throw new ForbiddenException('本站管理员已停用。');
     return user;
   }
 
-  async login(req: IncomingMessage, res: ServerResponse, password: unknown) {
+  async login(req: IncomingMessage, res: ServerResponse, input: { username: unknown; password: unknown }) {
     checkOrigin(req);
-    const expected = this.configured();
-    if (typeof password !== 'string' || !timingSafeEqual(digest(password), digest(expected))) {
-      throw new UnauthorizedException('管理口令不正确，请重新输入。');
-    }
-    await this.transaction(db => this.active(db));
+    this.configured();
+    const name = typeof input?.username === 'string' ? input.username.trim().toLowerCase() : '';
+    const fingerprint = await verify(name, input?.password);
+    if (!fingerprint) throw new UnauthorizedException('账号或密码错误，或账号尚未启用。');
+    await this.transaction(db => this.active(db, name));
+    return this.start(req, res, name, fingerprint);
+  }
+
+  async activate(req: IncomingMessage, res: ServerResponse, input: { username: unknown; password: unknown; token: unknown }) {
+    checkOrigin(req);
+    const name = username(input?.username);
+    if (!checkInvite(name, input.token)) throw new BadRequestException('邀请已过期或已使用，请联系管理员重新生成。');
+    await this.transaction(db => this.active(db, name));
+    const fingerprint = await setPassword(name, input.password, { token: input.token });
+    return this.start(req, res, name, fingerprint);
+  }
+
+  async password(req: EditorRequest, res: ServerResponse, input: { current: unknown; password: unknown }) {
+    const { username: name, fingerprint } = req.session;
+    if (await verify(name, input?.current) !== fingerprint) throw new BadRequestException('当前密码错误。');
+    if (input.current === input.password) throw new BadRequestException('请使用与原密码不同的新密码。');
+    const next = await setPassword(name, input.password, { fingerprint });
+    return this.start(req, res, name, next);
+  }
+
+  private start(req: IncomingMessage, res: ServerResponse, name: string, fingerprint: string) {
+    if (!isCurrent(name, fingerprint)) throw new UnauthorizedException('凭据已变更，请重新登录。');
     this.sessions.delete(cookie(req));
     const now = Date.now();
-    for (const [key, expires] of this.sessions) if (expires <= now) this.sessions.delete(key);
+    for (const [key, session] of this.sessions) if (session.expires <= now) this.sessions.delete(key);
     if (this.sessions.size >= 100) this.sessions.delete(this.sessions.keys().next().value!);
     const token = randomBytes(32).toString('hex');
-    this.sessions.set(token, now + duration * 1000);
+    this.sessions.set(token, { username: name, fingerprint, expires: now + duration * 1000 });
     setSession(res, token);
     return { ok: true };
   }
@@ -124,12 +143,22 @@ export class Editor implements OnModuleDestroy {
     if (req.method !== 'GET' && req.method !== 'HEAD') checkOrigin(req);
     this.configured();
     const token = cookie(req);
-    if ((this.sessions.get(token) ?? 0) <= Date.now()) {
+    const session = this.sessions.get(token);
+    if (!session || session.expires <= Date.now() || !isCurrent(session.username, session.fingerprint)) {
       this.sessions.delete(token);
       throw new UnauthorizedException('请登录工作台。');
     }
-    req.member = await this.transaction(db => this.active(db));
+    req.session = session;
+    req.member = await this.transaction(db => this.active(db, session.username));
     return true;
+  }
+
+  async writer(db: PoolClient, req: EditorRequest) {
+    const member = await this.active(db, req.session.username);
+    if (this.sessions.get(cookie(req)) !== req.session || !isCurrent(req.session.username, req.session.fingerprint)) {
+      throw new UnauthorizedException('请重新登录。');
+    }
+    return member;
   }
 }
 

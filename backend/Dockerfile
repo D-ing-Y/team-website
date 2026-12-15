@@ -1,7 +1,7 @@
 # 从仓库根构建，迁移镜像与 API 共用 pg 和依赖锁文件。
 FROM node:24-bookworm-slim AS base
 WORKDIR /app
-RUN mkdir /app/media && chown node:node /app /app/media
+RUN mkdir /app/media /app/accounts && chmod 700 /app/accounts && chown node:node /app /app/media /app/accounts
 USER node
 COPY --chown=node:node backend/package.json backend/package-lock.json ./
 

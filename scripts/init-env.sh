@@ -4,13 +4,11 @@ cd "$(dirname "$0")/.."
 umask 077
 if [[ "${1:-}" == --enable-admin ]]; then
   [[ -f .env && ! -L .env ]] || { echo '请先初始化普通 .env 文件' >&2; exit 1; }
-  for key in EDITOR_DB_PASSWORD ADMIN_KEY; do
-    if ! grep -q "^$key=" .env; then
-      printf '\n%s=%s\n' "$key" "$(openssl rand -hex 24)" >> .env
-    elif grep -q "^$key=$" .env; then
-      sed -i "s/^$key=$/$key=$(openssl rand -hex 24)/" .env
-    fi
-  done
+  if ! grep -q '^EDITOR_DB_PASSWORD=' .env; then
+    printf '\nEDITOR_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env
+  elif grep -q '^EDITOR_DB_PASSWORD=$' .env; then
+    sed -i "s/^EDITOR_DB_PASSWORD=$/EDITOR_DB_PASSWORD=$(openssl rand -hex 24)/" .env
+  fi
   echo '已补齐编辑配置，重建服务后生效。'
   exit 0
 fi
@@ -32,7 +30,6 @@ while IFS= read -r line; do
     POSTGRES_PASSWORD=*) echo "POSTGRES_PASSWORD=$admin_password" ;;
     APP_DB_PASSWORD=*) echo "APP_DB_PASSWORD=$reader_password" ;;
     EDITOR_DB_PASSWORD=*) echo "EDITOR_DB_PASSWORD=$(openssl rand -hex 24)" ;;
-    ADMIN_KEY=*) echo "ADMIN_KEY=$(openssl rand -hex 24)" ;;
     SEED_DEMO=*) echo "SEED_DEMO=$seed" ;;
     *) echo "$line" ;;
   esac

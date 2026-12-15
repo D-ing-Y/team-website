@@ -48,9 +48,15 @@ export interface SiteDocument<T> {
 
 export interface Workspace {
   editor: string;
+  username: string;
   home: SiteDocument<Home>;
   admissions: SiteDocument<Admissions>;
   images: Asset[];
+}
+
+export interface Account {
+  username: string;
+  state: 'active' | 'pending' | 'disabled' | 'expired';
 }
 
 export interface SitePreview {

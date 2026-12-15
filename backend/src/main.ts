@@ -2,11 +2,11 @@ import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PublicController } from './public.controller.js';
-import { AdminController, SessionController } from './admin.controller.js';
+import { ActivationController, AdminController, SessionController } from './admin.controller.js';
 import { Editor } from './editor.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
-@Module({ controllers: [PublicController, SessionController, AdminController], providers: [Editor] })
+@Module({ controllers: [PublicController, SessionController, AdminController, ActivationController], providers: [Editor] })
 class AppModule {}
 
 async function bootstrap() {

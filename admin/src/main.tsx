@@ -10,7 +10,8 @@ import type { Admissions, Home, SiteDocument, SitePreview, Workspace } from '../
 import { api, picture, RequestError, time } from './api';
 import { BulletinFields, HomeFields, type Slot } from './fields';
 import Library from './library';
-import Login, { Brand, PublicLink } from './login';
+import Login, { Brand, PublicLink, invitation, type Credentials } from './login';
+import Accounts from './accounts';
 import Preview from './preview';
 import './style.css';
 
@@ -31,6 +32,7 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
   const [error, setError] = useState('');
   const [expired, setExpired] = useState(false);
   const [password, setPassword] = useState('');
+  const [accounts, setAccounts] = useState(false);
   const doc = store[page];
   const dirty = { home: changed(store.home.value, home), admissions: changed(store.admissions.value, admissions) };
   const anyChanges = dirty.home || dirty.admissions;
@@ -113,7 +115,8 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
         </nav>
         <div className="account line">
           <PublicLink />
-          <span className="identity"><UserOutlined /> {store.editor}</span>
+          <Button type="text" className="account-button" icon={<UserOutlined />} disabled={busy}
+            onClick={() => setAccounts(true)}>{store.username === 'admin' ? '账号管理' : '我的账号'}</Button>
           <Button type="text" disabled={busy} icon={<LogoutOutlined />} onClick={() =>
             confirmIf(anyChanges, '退出将放弃所有未保存的修改。继续吗？', () => void run(async () => {
               await api('session', 'DELETE'); exit();
@@ -144,6 +147,9 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
         </section>
         <Preview data={preview} />
       </main>
+      {accounts && <Accounts username={store.username} close={() => setAccounts(false)} expired={() => {
+        setAccounts(false); setExpired(true);
+      }} />}
       {library && <Library slot={library} images={store.images} update={images => setStore(old => ({ ...old, images }))}
         close={() => setLibrary(undefined)} fail={fail} choose={image => {
           if (library === 'hero') setHome({ ...home, hero: image.id, heroAlt: image.title });
@@ -172,36 +178,48 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
         onOk={async () => {
           setBusy(true);
           try {
-            await api('session', 'POST', { password });
+            await api('session', 'POST', { username: store.username, password });
             setExpired(false); setPassword(''); void message.success('已登录，请重新执行刚才的操作。');
           } catch (e) { void message.error(e instanceof Error ? e.message : '登录失败'); }
           finally { setBusy(false); }
         }}>
-        <Input.Password placeholder="管理口令" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} />
+        <p>当前账号为 {store.username}</p>
+        <Input.Password placeholder="请输入密码" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} />
       </Modal>
     </div>
   );
 }
 
 function App() {
+  const [activation, setActivation] = useState(invitation);
   const [workspace, setWorkspace] = useState<Workspace>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  async function load(password?: string) {
+  async function load(credentials?: Credentials) {
     setBusy(true); setError('');
     try {
-      if (password) await api('session', 'POST', { password });
+      if (credentials) {
+        await api(credentials.token ? 'activate' : 'session', 'POST', credentials);
+        setActivation(null);
+      }
       setWorkspace(await api('workspace'));
     } catch (e) {
-      if (password || !(e instanceof RequestError && e.status === 401)) {
+      if (credentials || !(e instanceof RequestError && e.status === 401)) {
         setError(e instanceof Error ? e.message : '暂时无法打开工作台。');
       }
     } finally { setLoading(false); setBusy(false); }
   }
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (activation) setLoading(false);
+    else void load();
+    // 在同一标签粘贴完整邀请链接也要进入设置密码页。
+    const openInvite = () => { if (location.hash.startsWith('#activate=')) location.reload(); };
+    window.addEventListener('hashchange', openInvite);
+    return () => window.removeEventListener('hashchange', openInvite);
+  }, []);
   if (loading) return <div className="spinner"><Spin size="large" /></div>;
-  if (!workspace) return <Login login={load} busy={busy} error={error} />;
+  if (!workspace) return <Login login={load} busy={busy} error={error} activation={activation} />;
   return <Workbench initial={workspace} exit={() => setWorkspace(undefined)} />;
 }
 

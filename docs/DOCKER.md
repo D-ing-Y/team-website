@@ -9,7 +9,8 @@
 | 个人日常开发 | 个人电脑、独立工作副本 | 基础 Compose 叠加开发配置，开启 Watch |
 | 干净构建验收 | 个人电脑或隔离环境 | 基础 Compose，构建运行镜像，通过网关验证 |
 | 四人共同联调 | 云服务器，由部署负责人操作 | 固定项目名 team-website，基础 Compose，使用受控 .env |
-| 访问云端测试站 | 各成员自己电脑 | SSH 转发到云服务器回环端口，各用各的 SSH 账号 |
+| 访问团队内部测试站 | 各成员自己电脑 | SSH 转发到云服务器回环端口，各用各的 SSH 账号 |
+| 访问授权的独立预览站 | 园方与同学的浏览器 | 直接打开 [HTTPS 预览地址](https.md)，编辑者使用个人账号 |
 
 运行下列命令。Docker 需要已启动，命令行需能连接到所选 Docker 引擎。项目使用 Compose v2，建议 2.32 或以上，开发机可用 Docker Desktop 或 Linux 上的 Engine 与 Compose 插件。初始化脚本用 Bash 和 OpenSSL。Windows 建议在 WSL2 文件系统里克隆并执行。
 
@@ -61,12 +62,12 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | --- | --- | --- | --- |
 | database | PostgreSQL 17，具名卷 postgres_data | database:5432 | pg_isready 通过 TCP 确认服务可用 |
 | migrate | Node + pg，按序执行 SQL 并授权 | 无 HTTP 端口 | 等数据库健康，成功退出 |
-| backend | NestJS，公开只读与编辑连接分开，图片存入 site_images 卷 | backend:3000 | 等迁移成功，/api/health 能读到公开视图 |
+| backend | NestJS，公开只读与编辑连接分开，图片存入 site_images，账号凭据存入 site_accounts | backend:3000 | 等迁移成功，/api/health 能读到公开视图 |
 | frontend | Next.js，服务端按请求渲染 | frontend:3000 | 等后端健康，/healthz 返回 200 |
 | admin | 构建模式由 Nginx 提供静态文件，开发模式由 Vite 提供 | admin:5173/admin/ | 独立启动，/admin/ 返回 200 |
 | gateway | Nginx 同源入口和 WebSocket 代理 | gateway:80 | 等三个应用健康，反代 /api/health 成功 |
 
-只发布 `127.0.0.1:${WEB_PORT}:80`。官网使用 / 和 /admissions，管理端与其资源使用 /admin/，后端保留 /api/ 前缀。Docker 通过服务名解析地址。容器内的 localhost 指向该容器自身。管理端浏览器使用相对路径，Next.js 服务端读取 INTERNAL_API_URL，API 使用 PGHOST=database。主机 5432 无需监听，也不需要另装 PostgreSQL。
+基础配置只发布 `127.0.0.1:${WEB_PORT}:80`。官网使用 / 和 /admissions，管理端与其资源使用 /admin/，后端保留 /api/ 前缀。Docker 通过服务名解析地址。容器内的 localhost 指向该容器自身。管理端浏览器使用相对路径，Next.js 服务端读取 INTERNAL_API_URL，API 使用 PGHOST=database。主机 5432 无需监听，也不需要另装 PostgreSQL。
 
 `backend/Dockerfile` 从仓库根目录构建，使用根 .dockerignore 限制输入。migration 目标包含脚本与 SQL，runtime 目标运行编译后的 API 和生产依赖。官网运行 Next standalone 和静态资源，管理端运行 Vite 构建产物。三个应用的开发目标都包含 TypeScript 和开发依赖。网关配置来自 deploy/nginx.conf。镜像与数据库卷为两个独立生命周期。
 
@@ -79,9 +80,10 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | POSTGRES_PASSWORD | database、migrate | 新数据库的 postgres 管理员密码 |
 | APP_DB_PASSWORD | migrate、backend | 首次建立 website_reader 的密码，后端以 PGPASSWORD 接收 |
 | EDITOR_DB_PASSWORD | migrate、backend | 首次建立 website_editor 的密码，需与其他密码分开 |
-| ADMIN_KEY | backend | 管理端独立登录口令，至少 24 字符。未配置则禁止登录 |
+| PREVIEW_IP | 预览网关 | 只在授权后叠加 compose.https.yaml 时填写，须与证书中的公网 IPv4 一致 |
+| PREVIEW_HTTPS_PORT | 预览网关 | 明文跳转的加密目标端口，默认 443。预览也可用已验证能承载 TLS 的 80 |
 | SITE_NAME | frontend、backend | 首页首次发布前的园名，默认示范幼儿园 |
-| WEB_PORT | gateway | 唯一宿主机监听端口，默认 8080 |
+| WEB_PORT | gateway | 回环监听端口，默认 8080 |
 | SEED_DEMO | migrate、backend | 仅 true 才在路径空缺时填充演示简章和提供示例首页 |
 | COMPOSE_PROJECT_NAME | Compose | 同机多副本时写入每份 .env，每人使用不同的英文小写项目名和端口 |
 
@@ -151,11 +153,13 @@ docker compose exec -T database pg_dump -U postgres -d kindergarten -Fc > "$back
 docker compose exec -T database pg_restore --list < "$backup"
 ```
 
-数据库导出不含图片文件。协调编辑暂停写入后，同一批次备份数据库与图片，记录对应关系。以下命令沿用上面的 backup 变量和受保护目录。
+数据库导出不含图片与登录凭据。请在导出前协调暂停写入，同一批次备份三份数据。以下命令沿用上面的 backup 变量和受保护目录。旧版没有账号卷时仅备份已有的数据。账号归档包含敏感散列值，不得放入仓库或公开共享。
 
 ```bash
 docker compose exec -T backend tar -C /app/media -cf - . > "$backup.media.tar"
 tar -tf "$backup.media.tar" > /dev/null
+docker compose exec -T backend tar -C /app/accounts -cf - . > "$backup.accounts.tar"
+tar -tf "$backup.accounts.tar" > /dev/null
 ```
 
 恢复演练在新的隔离 Compose 项目中执行。替换示例项目名并保持每次演练独立。新建数据库时只启动 database，等待 pg_isready 成功再恢复。以下命令使用上一步的 backup 变量。恢复目标需为空，禁止覆盖共享库。
@@ -165,6 +169,7 @@ docker compose -p restore-check up -d --wait database
 docker compose -p restore-check exec -T database pg_restore -U postgres -d kindergarten --exit-on-error --no-owner --no-privileges < "$backup"
 docker compose -p restore-check run --rm --build -e SEED_DEMO=false migrate
 docker compose -p restore-check run --rm -T --build --no-deps backend tar -C /app/media -xf - < "$backup.media.tar"
+docker compose -p restore-check run --rm -T --no-deps backend tar -C /app/accounts -xf - < "$backup.accounts.tar"
 docker compose -p restore-check exec database psql -U postgres -d kindergarten -c 'SELECT path, title FROM web.servable_page;'
 docker compose -p restore-check down
 ```
@@ -232,4 +237,4 @@ ssh -N -L 127.0.0.1:18080:127.0.0.1:8080 用户名@服务器地址
 
 ## 9. 给接手 Agent 的交接格式
 
-记录工作副本、Git 分支、Compose 项目名、模式、改动服务、是否迁移、执行命令和可复查结果。敏感信息使用变量名。清楚说明哪些检查只验证了配置、哪些已在引擎上实际运行、哪些已在浏览器验证。当前范围是受控联调站。公网域名、HTTPS 和个人身份登录另行配置。
+记录工作副本、Git 分支、Compose 项目名、模式、改动服务、是否迁移、执行命令和可复查结果。敏感信息使用变量名。清楚说明哪些检查只验证了配置、哪些已在引擎上实际运行、哪些已在浏览器验证。第 7 节针对内部联调站。独立预览站另见[加密预览](https.md)，账号交接见[工作台手册](admin.md)。

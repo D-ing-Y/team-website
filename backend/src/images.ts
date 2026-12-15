@@ -6,7 +6,7 @@ import type { Pool, PoolClient } from 'pg';
 import sharp from 'sharp';
 import type { Asset } from '../../shared/site.js';
 import { field, uuid } from './content.js';
-import type { Editor } from './editor.js';
+import type { Editor, EditorRequest } from './editor.js';
 
 const filePath = (id: string) => resolve('media', id + '.webp');
 const columns = `id, title, valid_until AS "validUntil", withdrawn_at AS "withdrawnAt",
@@ -32,7 +32,7 @@ export async function image(db: Pool | PoolClient, id: string, draft = false) {
   return new StreamableFile(data, { type: 'image/webp', length: data.length });
 }
 
-export async function upload(editor: Editor, input: Buffer | undefined, fields: Record<string, string>) {
+export async function upload(editor: Editor, req: EditorRequest, input: Buffer | undefined, fields: Record<string, string>) {
   const title = field(fields?.title, '图片名称', 80);
   const ref = field(fields?.permission, '公开授权依据', 160);
   let until: Date | null = null;
@@ -62,7 +62,7 @@ export async function upload(editor: Editor, input: Buffer | undefined, fields: 
   });
   try {
     return await editor.transaction(async db => {
-      await editor.active(db);
+      await editor.writer(db, req);
       const result = await db.query<Asset>(`INSERT INTO evidence.source AS s
         (id, title, object_key, mime_type, public_use_ref, valid_from, valid_until)
         VALUES ($1,$2,$3,'image/webp',$4,statement_timestamp(),$5) RETURNING ${columns}`,
