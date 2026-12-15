@@ -40,7 +40,7 @@ docker compose logs --tail 30 migrate
 - `config --quiet` 成功时通常没有输出。完整 `config` 会展开密码，排查时只取 `--services`、`--images` 或 `--volumes`。
 - 等五个常驻服务变成 healthy。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次出现 `应用迁移 001_single_site.sql`，后续正常复跑只需看到完成提示。
 
-浏览器打开 [官网](http://127.0.0.1:8080/)、[招生简章](http://127.0.0.1:8080/admissions) 和 [管理端](http://127.0.0.1:8080/admin/)。在管理端点击“刷新”和“在官网查看”，核对标题、日期和段落。若改过 WEB_PORT，相应替换地址中的 8080。
+浏览器打开 [官网](http://127.0.0.1:8080/)、[招生简章](http://127.0.0.1:8080/admissions) 和 [管理端](http://127.0.0.1:8080/admin/)。登录页的“查看公开版本与服务状态”可检查当前简章。登录后的图文、草稿与发布验收见[工作台手册](admin.md)。若改过 WEB_PORT，相应替换地址中的 8080。
 
 ```bash
 curl -fsS http://127.0.0.1:8080/api/health
@@ -61,7 +61,7 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | --- | --- | --- | --- |
 | database | PostgreSQL 17，具名卷 postgres_data | database:5432 | pg_isready 通过 TCP 确认服务可用 |
 | migrate | Node + pg，按序执行 SQL 并授权 | 无 HTTP 端口 | 等数据库健康，成功退出 |
-| backend | NestJS，业务账号 website_reader | backend:3000 | 等迁移成功，/api/health 能读到公开视图 |
+| backend | NestJS，公开只读与编辑连接分开，图片存入 site_images 卷 | backend:3000 | 等迁移成功，/api/health 能读到公开视图 |
 | frontend | Next.js，服务端按请求渲染 | frontend:3000 | 等后端健康，/healthz 返回 200 |
 | admin | 构建模式由 Nginx 提供静态文件，开发模式由 Vite 提供 | admin:5173/admin/ | 独立启动，/admin/ 返回 200 |
 | gateway | Nginx 同源入口和 WebSocket 代理 | gateway:80 | 等三个应用健康，反代 /api/health 成功 |
@@ -78,12 +78,16 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | .env | 当前工作副本的 Compose | 本机生成并妥善保存，换目录先沿用原项目的密钥 |
 | POSTGRES_PASSWORD | database、migrate | 新数据库的 postgres 管理员密码 |
 | APP_DB_PASSWORD | migrate、backend | 首次建立 website_reader 的密码，后端以 PGPASSWORD 接收 |
-| SITE_NAME | frontend | 官网园名，默认示范幼儿园 |
+| EDITOR_DB_PASSWORD | migrate、backend | 首次建立 website_editor 的密码，需与其他密码分开 |
+| ADMIN_KEY | backend | 管理端独立登录口令，至少 24 字符。未配置则禁止登录 |
+| SITE_NAME | frontend、backend | 首页首次发布前的园名，默认示范幼儿园 |
 | WEB_PORT | gateway | 唯一宿主机监听端口，默认 8080 |
-| SEED_DEMO | migrate | 仅 true 才在路径空缺时填充演示内容 |
+| SEED_DEMO | migrate、backend | 仅 true 才在路径空缺时填充演示简章和提供示例首页 |
 | COMPOSE_PROJECT_NAME | Compose | 同机多副本时写入每份 .env，每人使用不同的英文小写项目名和端口 |
 
 容器内数据库名固定为 kindergarten，角色和服务名在 compose.yaml 统一设置。真实密码、令牌及数据库导出禁止进入 Git、镜像、Agent 对话和公开日志。已有卷使用初始化时设置的密码。在 .env 直接换值不会重设数据库角色密码。需要轮换时由负责人先备份，在容器里用 psql 的 `\password` 交互命令更新指定角色，再同步 .env 并重建受影响服务。意外遗失配置先找回原有密钥。
+
+已有 .env 的开发副本要启用工作台时，备份后运行 `bash scripts/init-env.sh --enable-admin`。再次运行保留非空配置。接着 `docker compose up -d --build`，核对 migrate 正常退出。已有数据库角色的密码轮换须使用上一段的流程。保持 127.0.0.1 绑定。上传图片限制为 5 MiB，网关预留了表单开销。
 
 ## 5. 每天如何改代码
 
@@ -109,6 +113,7 @@ dcdev exec backend npm run typecheck
 | 修改位置 | 开发者操作 | 验收方式 |
 | --- | --- | --- |
 | frontend/app/ | 在宿主机编辑，Watch 同步至 /app/app | 刷新官网，观察 Next 开发日志 |
+| shared/ | 跨应用类型变更时重建三端 | 复测工作台预览和官网 |
 | admin/src/ | 在宿主机编辑，Watch 同步至 /app/src | 验证 /admin/ 的状态与页面刷新 |
 | backend/src/ | Watch 同步至 /app/src，tsx 重启 API | 检查 /api/health 和相关业务接口 |
 | 各应用的 package.json、package-lock.json | 在工作副本内更新两份文件，Watch 重建服务 | 检查依赖安装和类型检查 |
@@ -146,12 +151,20 @@ docker compose exec -T database pg_dump -U postgres -d kindergarten -Fc > "$back
 docker compose exec -T database pg_restore --list < "$backup"
 ```
 
+数据库导出不含图片文件。协调编辑暂停写入后，同一批次备份数据库与图片，记录对应关系。以下命令沿用上面的 backup 变量和受保护目录。
+
+```bash
+docker compose exec -T backend tar -C /app/media -cf - . > "$backup.media.tar"
+tar -tf "$backup.media.tar" > /dev/null
+```
+
 恢复演练在新的隔离 Compose 项目中执行。替换示例项目名并保持每次演练独立。新建数据库时只启动 database，等待 pg_isready 成功再恢复。以下命令使用上一步的 backup 变量。恢复目标需为空，禁止覆盖共享库。
 
 ```bash
 docker compose -p restore-check up -d --wait database
 docker compose -p restore-check exec -T database pg_restore -U postgres -d kindergarten --exit-on-error --no-owner --no-privileges < "$backup"
 docker compose -p restore-check run --rm --build -e SEED_DEMO=false migrate
+docker compose -p restore-check run --rm -T --build --no-deps backend tar -C /app/media -xf - < "$backup.media.tar"
 docker compose -p restore-check exec database psql -U postgres -d kindergarten -c 'SELECT path, title FROM web.servable_page;'
 docker compose -p restore-check down
 ```
@@ -219,4 +232,4 @@ ssh -N -L 127.0.0.1:18080:127.0.0.1:8080 用户名@服务器地址
 
 ## 9. 给接手 Agent 的交接格式
 
-记录工作副本、Git 分支、Compose 项目名、模式、改动服务、是否迁移、执行命令和可复查结果。敏感信息使用变量名。清楚说明哪些检查只验证了配置、哪些已在引擎上实际运行、哪些已在浏览器验证。当前范围是受控联调站，公网域名、HTTPS、管理端登录及写入权限另行配置。
+记录工作副本、Git 分支、Compose 项目名、模式、改动服务、是否迁移、执行命令和可复查结果。敏感信息使用变量名。清楚说明哪些检查只验证了配置、哪些已在引擎上实际运行、哪些已在浏览器验证。当前范围是受控联调站。公网域名、HTTPS 和个人身份登录另行配置。

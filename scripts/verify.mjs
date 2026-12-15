@@ -19,6 +19,11 @@ async function request(path, accepted) {
 const health = await (await request('/api/health', [200])).json();
 assert.deepEqual(health, { status: 'ok', database: 'ok' });
 await request('/healthz', [200]);
+const home = await (await request('/api/home', [200])).json();
+assert.ok(home.name && Array.isArray(home.questions));
+await request('/api/admin/workspace', [401, 503]);
+await request('/preview', [200]);
+await request('/garden.webp', [200]);
 await request('/api/pages', [400]);
 await request('/api/pages?path=invalid', [400]);
 const page = await request('/api/pages?path=%2Fadmissions', [published ? 200 : 404]);

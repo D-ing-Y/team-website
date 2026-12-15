@@ -18,8 +18,9 @@
 - 新增脚本如 `database/migrations/002_add_index.sql`。使用 UTF-8 和 LF，编号从 001 连续递增。脚本内只写可放在事务里的 SQL。变更后重建 migrate 镜像，部署步骤见 [Docker 手册](DOCKER.md)。
 - 已合并或已在共享环境执行的迁移保持原样，修复用新迁移。若并行开发导致编号重复，只给本分支未合并且未在共享环境执行的新脚本顺延编号，检查执行顺序后用新的隔离卷复测。保留原卷和迁移历史。
 - `SEED_DEMO=true` 时，种子脚本只在 /admissions 路径不存在时创建虚构管理员、页面、草稿，调用 `content.publish_revision` 发布。重复运行会保留已有页面，包括被下架的页面。改为 false 会停止后续填充，已写入的数据仍保留。
-- `backend` 以 `website_reader` 登录，只获得 web 模式的 USAGE 和 `web.servable_page` 的 SELECT。公开读取范围取决于当前发布指针。API 进一步限制为纯文本段落。将来提供素材时需使用 `web.servable_media` 的有效授权检查，并隔离私有对象。
-- 只读 API 不提供人员登录、编辑、上传、审核或发布操作。涉及写入的管理端功能需要单独的授权角色与会话校验。
+- 公开连接池使用 `website_reader`，只读 `web.servable_page` 和 `web.servable_media`。通用页面接口只输出纯文本段落。首页专用接口按字段白名单返回，图片请求重新验证当前版本与有效授权。
+- 配置独立编辑密码后，迁移程序复用或创建 `website_editor` 并登记 `site:editor`。编辑账号可新建页面、稿件与素材引用，更新发布字段和撤回时间。触发器使用行锁，成员表授予显示名称列的更新权限以满足 PostgreSQL 的锁要求，管理端无修改成员的接口。该账号没有建表或删除业务记录的授权。
+- 首页标题存园名，正文的 `blocks` 包含站点设置、主图与园徽位置、问答。实际照片用顶层 `source_id` 与 `content.revision_source` 对应，复用素材只记录一次。简章仍用纯文本段落。草稿与发布都核对最新版本和上线版本，发布调用 `content.publish_revision`，不改写旧稿。图片文件保存在独立卷，参阅[管理端交接](admin.md)。
 
 ## 检查迁移和数据
 
