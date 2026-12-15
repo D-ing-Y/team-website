@@ -6,10 +6,13 @@ import {
   Logger,
   NotFoundException,
   OnModuleDestroy,
+  Param,
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Pool } from 'pg';
+import { decodeHome, initialHome, uuid } from './content.js';
+import { image } from './images.js';
 
 interface PublishedPage {
   path: string;
@@ -47,6 +50,31 @@ export class PublicController implements OnModuleDestroy {
       throw new ServiceUnavailableException({ status: 'unavailable', database: 'unavailable' });
     }
   }
+
+  @Get('home')
+  @Header('Cache-Control', 'no-store')
+  async home() {
+    try {
+      const { rows: [page] } = await this.db.query<PublishedPage & { images: string[] }>(
+        `SELECT title, body, ARRAY(SELECT m.source_id FROM web.servable_media m
+          WHERE m.revision_id=p.revision_id AND m.object_key='site/' || m.source_id::text || '.webp') images
+          FROM web.servable_page p WHERE path=$1`, ['/'],
+      );
+      if (!page) return initialHome();
+      const home = decodeHome(page.title, page.body);
+      for (const slot of ['hero', 'logo'] as const) {
+        if (uuid.test(home[slot]) && !page.images.includes(home[slot])) home[slot] = 'none';
+      }
+      return home;
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取首页');
+    }
+  }
+
+  @Get('images/:id')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  image(@Param('id') id: string) { return image(this.db, id); }
 
   @Get('pages')
   @Header('Cache-Control', 'no-store')

@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { cache } from "react";
+import { BulletinView } from "./site";
 
 type Bulletin = {
   path: string;
@@ -7,7 +9,7 @@ type Bulletin = {
   body: { blocks: { type: "paragraph"; text: string }[] };
 };
 
-async function getBulletin(): Promise<Bulletin | null> {
+export const getBulletin = cache(async (): Promise<Bulletin | null> => {
   const url = new URL("/api/pages", process.env.INTERNAL_API_URL || "http://backend:3000");
   url.searchParams.set("path", "/admissions");
   const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(5000) });
@@ -25,9 +27,9 @@ async function getBulletin(): Promise<Bulletin | null> {
     throw new Error("Invalid admissions page response");
   }
   return page;
-}
+});
 
-export default async function Bulletin({ preview = false }: { preview?: boolean }) {
+export default async function Bulletin({ link }: { link?: string }) {
   let page;
   try {
     page = await getBulletin();
@@ -41,36 +43,12 @@ export default async function Bulletin({ preview = false }: { preview?: boolean 
     );
   }
 
-  if (!page) {
-    if (!preview) notFound();
-    return (
-      <article className="notice">
-        <h1>暂无公开内容</h1>
-        <p>招生简章发布后，您可以在这里查看。</p>
-      </article>
-    );
-  }
-
-  const date = new Date(page.publishedAt).toLocaleDateString("zh-CN", {
-    dateStyle: "long",
-    timeZone: "Asia/Shanghai",
-  });
-  const blocks = preview ? page.body.blocks.slice(0, 2) : page.body.blocks;
-
+  if (!page && !link) notFound();
   return (
-    <article className={preview ? "notice excerpt" : "notice"}>
-      <h1>{page.title}</h1>
-      <time dateTime={page.publishedAt}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-          <rect x="3" y="5" width="18" height="16" rx="3" />
-          <path d="M3 10h18M8 3v4m8-4v4" strokeLinecap="round" />
-        </svg>
-        发布于 {date}
-      </time>
-      <div className="paragraphs">
-        {blocks.map((block, index) => <p key={index}>{block.text}</p>)}
-      </div>
-      {preview && <a className="read-link" href="/admissions">阅读全文<span aria-hidden="true">→</span></a>}
-    </article>
+    <BulletinView
+      value={page ? { title: page.title, paragraphs: page.body.blocks.map(block => block.text) } : null}
+      publishedAt={page?.publishedAt ?? null}
+      link={link}
+    />
   );
 }

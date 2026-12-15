@@ -1,9 +1,13 @@
-export default function NotFound() {
+import { getHome } from "./home";
+import { Site } from "./site";
+
+export default async function NotFound() {
   return (
-    <article className="reading notice">
-      <h1>暂无公开内容</h1>
-      <p>您访问的页面尚未发布或已下架。</p>
-      <a className="read-link" href="/">← 返回首页</a>
-    </article>
+    <Site home={await getHome()} detail>
+      <article className="notice">
+        <h1>暂无公开内容</h1>
+        <p>您访问的页面尚未发布或已下架。</p>
+      </article>
+    </Site>
   );
 }

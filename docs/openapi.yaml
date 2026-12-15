@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: 单园官网公开读取接口
-  version: 0.1.0
-  description: 官网与管理端预览共用。仅提供已发布页面的纯文字段落。
+  title: 单园官网与管理工作台
+  version: 0.2.0
+  description: 公开接口只读。管理写请求须同源并携带 X-Site-Editor 值 1。会话有效期 8 小时。
 servers:
   - url: /
 paths:
@@ -83,8 +83,228 @@ paths:
               schema:
                 $ref: '#/components/schemas/PageError'
               example: { statusCode: 503, error: Service Unavailable, message: 暂时无法读取页面 }
+  /api/home:
+    get:
+      summary: 公开首页。尚未发布时使用当前环境的起始内容，失效的图片返回 none
+      responses:
+        '200':
+          description: 首页的文字和图片选择。图片编号配合 /api/images/{id} 使用。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Home' }
+        '503': { description: 暂时无法读取 }
+  /api/images/{id}:
+    get:
+      summary: 仅提供当前首页有效且已授权的图片
+      parameters: [{ $ref: '#/components/parameters/ImageId' }]
+      responses:
+        '200': { $ref: '#/components/responses/Image' }
+        '404': { description: 文件缺失、授权失效或当前未发布 }
+        '503': { description: 暂时无法读取 }
+  /api/admin/session:
+    post:
+      summary: 验证编辑口令及管理员资格，签发 HttpOnly 会话
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password }
+      responses:
+        '200': { description: 登录成功，响应设置 site_editor cookie }
+        '401': { description: 口令错误 }
+        '403': { description: 请求来源不符或管理员已停用 }
+        '429': { description: 登录过于频繁 }
+        '503': { description: 尚未启用编辑或服务不可用 }
+    delete:
+      summary: 注销当前会话
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      responses:
+        '204': { description: 会话已清除 }
+        '403': { description: 请求来源不符 }
+  /api/admin/workspace:
+    get:
+      security: [{ session: [] }]
+      summary: 获取首页、招生简章最新稿、上线版本号、最近 20 版和图库
+      responses:
+        '200':
+          description: 版本号 0 表示尚无版本，live 为空表示未发布。只有管理员可查看草稿。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [editor, home, admissions, images]
+                properties:
+                  editor: { type: string }
+                  home: { $ref: '#/components/schemas/Document' }
+                  admissions: { $ref: '#/components/schemas/Document' }
+                  images: { type: array, items: { $ref: '#/components/schemas/Asset' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: 管理员已停用 }
+        '409': { description: 当前版本含未支持的内容，保留原文 }
+        '503': { description: 暂时不可用或未启用编辑 }
+  /api/admin/pages/{key}:
+    put:
+      security: [{ session: [] }]
+      summary: 保存单页草稿或发布。base 和 live 须与工作台一致，冲突时重新读取
+      parameters:
+        - { $ref: '#/components/parameters/Editor' }
+        - { name: key, in: path, required: true, schema: { type: string, enum: [home, admissions] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [base, live, publish, value]
+              properties:
+                base: { type: integer, minimum: 0 }
+                live: { type: integer, nullable: true }
+                publish: { type: boolean }
+                value: { $ref: '#/components/schemas/Content' }
+      responses:
+        '200':
+          description: 保存后的该页最新版本和历史记录
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        '400': { description: 字段不合规或图片不可用 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: 请求来源不符或管理员已停用 }
+        '409': { description: 页面已变化或含未支持的内容 }
+        '503': { description: 保存失败，事务回滚 }
+  /api/admin/images:
+    post:
+      security: [{ session: [] }]
+      summary: 登记有公开使用许可的图片并保存去掉元数据的 WebP 文件
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, title, permission]
+              properties:
+                file: { type: string, format: binary, description: 单张 JPEG、PNG 或 WebP，最大 5 MiB }
+                title: { type: string, maxLength: 80 }
+                permission: { type: string, maxLength: 160, description: 园方公开使用授权记录编号或依据 }
+                until: { type: string, format: date, description: 允许使用的最后一天，按北京时间 }
+      responses:
+        '201':
+          description: 仅进入图片库，发布后才对外可见
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Asset' }
+        '400': { description: 图片、授权或日期不合规 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: 请求来源不符或管理员已停用 }
+        '413': { description: 文件过大 }
+        '503': { description: 存储或数据库不可用 }
+  /api/admin/images/{id}:
+    parameters: [{ $ref: '#/components/parameters/ImageId' }]
+    get:
+      security: [{ session: [] }]
+      summary: 编辑预览，校验授权后可查看尚未发布的图片
+      responses:
+        '200': { $ref: '#/components/responses/Image' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: 管理员已停用 }
+        '404': { description: 不存在或不可用 }
+        '503': { description: 暂时无法读取 }
+    delete:
+      security: [{ session: [] }]
+      summary: 撤回公开授权，保留版本及源文件
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      responses:
+        '204': { description: 已撤回 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { description: 请求来源不符或管理员已停用 }
+        '404': { description: 不存在或已撤回 }
+        '503': { description: 撤回失败 }
 components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: site_editor }
+  parameters:
+    ImageId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Editor: { name: X-Site-Editor, in: header, required: true, schema: { type: string, enum: ['1'] } }
+  responses:
+    Unauthenticated: { description: 请重新登录 }
+    Image:
+      description: 受授权限制，每次访问均重新检查
+      content:
+        image/webp:
+          schema: { type: string, format: binary }
   schemas:
+    Asset:
+      type: object
+      required: [id, title, usable, validUntil, withdrawnAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        usable: { type: boolean }
+        validUntil: { type: string, format: date-time, nullable: true }
+        withdrawnAt: { type: string, format: date-time, nullable: true }
+    Document:
+      type: object
+      required: [version, live, value, history]
+      properties:
+        version: { type: integer }
+        live: { type: integer, nullable: true }
+        value: { $ref: '#/components/schemas/Content' }
+        history:
+          type: array
+          items:
+            type: object
+            required: [version, createdAt, publishedAt, author, value]
+            properties:
+              version: { type: integer }
+              author: { type: string }
+              createdAt: { type: string, format: date-time }
+              publishedAt: { type: string, format: date-time, nullable: true }
+              value: { $ref: '#/components/schemas/Content' }
+    Content:
+      oneOf:
+        - { $ref: '#/components/schemas/Home' }
+        - type: object
+          required: [title, paragraphs]
+          properties:
+            title: { type: string, maxLength: 80 }
+            paragraphs: { type: array, maxItems: 40, items: { type: string, maxLength: 2000 } }
+    Home:
+      type: object
+      required: [name, description, badge, navHome, navAdmissions, navQuestions, logo, hero, heroAlt, position, headline, accent, action, target, readMore, questions, faqFirst, footer]
+      properties:
+        name: { type: string, maxLength: 40 }
+        description: { type: string, maxLength: 180 }
+        badge: { type: string, maxLength: 12 }
+        navHome: { type: string, maxLength: 8 }
+        navAdmissions: { type: string, maxLength: 10 }
+        navQuestions: { type: string, maxLength: 10 }
+        logo: { type: string, description: default、none 或图片 UUID }
+        hero: { type: string, description: default、none 或图片 UUID }
+        heroAlt: { type: string, maxLength: 100 }
+        position: { type: string, enum: [top, center, bottom] }
+        headline: { type: string, maxLength: 12 }
+        accent: { type: string, maxLength: 12 }
+        action: { type: string, maxLength: 16 }
+        target: { type: string, enum: ['/admissions', '/#questions'] }
+        readMore: { type: string, maxLength: 12 }
+        faqFirst: { type: boolean }
+        footer: { type: string, maxLength: 300 }
+        questions:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [question, answer]
+            properties:
+              question: { type: string, maxLength: 80 }
+              answer: { type: string, maxLength: 800 }
     PagePath:
       type: string
       pattern: '^/(?:[^/?#\s\x00-\x1f\x7f-\x9f]+(?:/[^/?#\s\x00-\x1f\x7f-\x9f]+)*)?$'

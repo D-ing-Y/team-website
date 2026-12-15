@@ -5,6 +5,8 @@ services:
       target: development
     develop:
       watch:
+        - action: rebuild
+          path: ./shared
         - action: sync
           path: ./frontend/app
           target: /app/app
@@ -22,6 +24,8 @@ services:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/admin/').then(r => process.exit(r.ok ? 0 : 1))"]
     develop:
       watch:
+        - action: rebuild
+          path: ./shared
         - action: sync
           path: ./admin/src
           target: /app/src
@@ -39,6 +43,8 @@ services:
       target: development
     develop:
       watch:
+        - action: rebuild
+          path: ./shared
         - action: sync
           path: ./backend/src
           target: /app/src

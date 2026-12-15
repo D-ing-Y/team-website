@@ -48,6 +48,30 @@ async function migrate() {
   }
   await db.query('GRANT USAGE ON SCHEMA web TO website_reader');
   await db.query('GRANT SELECT ON web.servable_page TO website_reader');
+  await db.query('GRANT SELECT ON web.servable_media TO website_reader');
+
+  const editor = process.env.EDITOR_DB_PASSWORD;
+  if (editor) {
+    if (editor.length < 24 || [password, process.env.PGPASSWORD].includes(editor)) {
+      throw new Error('请为编辑角色设置独立的随机密码');
+    }
+    if (!(await db.query("SELECT 1 FROM pg_roles WHERE rolname = 'website_editor'")).rowCount) {
+      await db.query('CREATE ROLE website_editor LOGIN PASSWORD ' + pg.escapeLiteral(editor));
+    }
+    // 现有发布函数按调用者权限执行。FOR SHARE 也要求目标表至少一列有 UPDATE 权限。
+    await db.query(`
+      GRANT USAGE ON SCHEMA web, content, evidence, core TO website_editor;
+      GRANT SELECT, UPDATE (display_name) ON core.member TO website_editor;
+      GRANT SELECT, INSERT (path, page_type), UPDATE (live_revision_id) ON web.page TO website_editor;
+      GRANT SELECT, INSERT (page_id, version_no, title, body, author_id),
+            UPDATE (published_at, published_by) ON content.revision TO website_editor;
+      GRANT SELECT, INSERT ON content.revision_source TO website_editor;
+      GRANT SELECT, INSERT (id, title, object_key, mime_type, public_use_ref, valid_from, valid_until),
+            UPDATE (withdrawn_at) ON evidence.source TO website_editor;
+      INSERT INTO core.member(auth_subject, display_name) VALUES ('site:editor', '园方编辑')
+        ON CONFLICT (auth_subject) DO NOTHING;
+    `);
+  }
   if (process.env.SEED_DEMO === 'true') {
     await db.query(await readFile(resolve(root, 'seeds/admissions.sql'), 'utf8'));
   }

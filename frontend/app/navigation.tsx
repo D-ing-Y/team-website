@@ -1,14 +1,11 @@
-"use client";
+import type { Home } from '../../shared/site';
 
-import { usePathname } from "next/navigation";
-
-export default function Navigation() {
-  const path = usePathname();
+export default function Navigation({ home, detail }: { home: Home | null; detail: boolean }) {
   return (
     <nav className="navigation" aria-label="主导航">
-      <a href="/" aria-current={path === "/" ? "page" : undefined}>首页</a>
-      <a href="/admissions" aria-current={path === "/admissions" ? "page" : undefined}>招生简章</a>
-      <a href="/#questions">入园问答</a>
+      <a href="/" aria-current={!detail ? 'page' : undefined}>{home?.navHome || '首页'}</a>
+      <a href="/admissions" aria-current={detail ? 'page' : undefined}>{home?.navAdmissions || '招生简章'}</a>
+      {!!home?.questions.length && <a href="/#questions">{home.navQuestions}</a>}
     </nav>
   );
 }
