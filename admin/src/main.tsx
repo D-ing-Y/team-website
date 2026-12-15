@@ -116,7 +116,7 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
         <div className="account line">
           <PublicLink />
           <Button type="text" className="account-button" icon={<UserOutlined />} disabled={busy}
-            onClick={() => setAccounts(true)}>{store.username === 'admin' ? '账号管理' : '我的账号'}</Button>
+            onClick={() => setAccounts(true)}>{store.canManageAccounts ? '账号管理' : '我的账号'}</Button>
           <Button type="text" disabled={busy} icon={<LogoutOutlined />} onClick={() =>
             confirmIf(anyChanges, '退出将放弃所有未保存的修改。继续吗？', () => void run(async () => {
               await api('session', 'DELETE'); exit();
@@ -138,6 +138,9 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
             loading={busy} onClick={publishPage}>发布{name}</Button>
         </div>
       </div>
+      {store.temporaryUntil && <Alert className="error" type="warning" showIcon
+        title={`临时密码仅限当前网络，有效至北京时间 ${time(store.temporaryUntil)}。`}
+        action={<Button size="small" disabled={busy} onClick={() => setAccounts(true)}>修改密码</Button>} />}
       {error && <Alert className="error" type="error" showIcon title={error} closable={{ onClose: () => setError('') }} />}
       <main className="studio">
         <section className="editor" inert={busy} aria-label="内容编辑">
@@ -147,7 +150,9 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
         </section>
         <Preview data={preview} />
       </main>
-      {accounts && <Accounts username={store.username} close={() => setAccounts(false)} expired={() => {
+      {accounts && <Accounts username={store.username} owner={store.canManageAccounts}
+        temporary={!!store.temporaryUntil} passwordChanged={() => setStore(old => ({ ...old, temporaryUntil: null }))}
+        close={() => setAccounts(false)} expired={() => {
         setAccounts(false); setExpired(true);
       }} />}
       {library && <Library slot={library} images={store.images} update={images => setStore(old => ({ ...old, images }))}

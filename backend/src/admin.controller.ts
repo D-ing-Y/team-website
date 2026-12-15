@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { document, Editor, EditorGuard, save, type Change, type EditorRequest } from './editor.js';
 import type { Section } from './content.js';
 import { image, images, upload, withdraw } from './images.js';
-import { accountList, disable, invite, subject, username } from './accounts.js';
+import { accountList, disable, invite, loginId, loginName, subject, temporaryUntil, username } from './accounts.js';
 
 @Controller('api/admin/session')
 export class SessionController {
@@ -50,7 +50,7 @@ export class AdminController {
   async manage(@Req() req: EditorRequest, @Body() input: { username: unknown; action: string }) {
     if (req.session.username !== 'admin') throw new ForbiddenException('仅主管理员可管理账号。');
     const name = username(input?.username);
-    if (name === 'admin') throw new BadRequestException('请使用修改密码功能管理自己的账号。');
+    if (name === 'admin' || loginId(name) === 'admin') throw new BadRequestException('请使用修改密码功能管理自己的账号。');
     if (input.action === 'disable') return disable(name);
     if (!['invite', 'reset'].includes(input.action)) throw new BadRequestException('未知的账号操作。');
     await this.editor.transaction(async db => {
@@ -66,7 +66,9 @@ export class AdminController {
   workspace(@Req() req: EditorRequest) {
     return this.editor.transaction(async db => ({
       editor: req.member.name,
-      username: req.session.username,
+      username: loginName(req.session.username),
+      canManageAccounts: req.session.username === 'admin',
+      temporaryUntil: temporaryUntil(req.session.username),
       home: await document(db, 'home'),
       admissions: await document(db, 'admissions'),
       images: await images(db),

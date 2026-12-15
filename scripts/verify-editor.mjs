@@ -5,7 +5,7 @@ import sharp from 'sharp';
 assert.equal(process.argv[2], '--isolated', '请在独立的测试项目中运行，并指定 --isolated');
 assert.equal(process.env.SEED_DEMO, 'true');
 import { randomBytes } from 'node:crypto';
-import { invite } from './dist/accounts.js';
+import { invite, isCurrent, loginId, loginName, provisionOwner, setPassword, temporaryUntil, verify } from './dist/accounts.js';
 const password = () => randomBytes(18).toString('hex');
 const origin = 'http://gateway';
 const tag = '联调' + Date.now().toString().slice(-6);
@@ -40,6 +40,7 @@ const setup = { ...owner, ...invite('admin', false) };
 await call(admin + 'activate', 200, 'POST', setup);
 await call(admin + 'activate', 400, 'POST', setup);
 await call(admin + 'session', 200, 'POST', owner);
+assert.equal((await workspace()).canManageAccounts, true);
 const ownerCookie = cookie;
 const second = { username: 'test-editor', password: password() };
 const invited = await call(admin + 'accounts', 200, 'POST', { username: second.username, action: 'invite' });
@@ -48,6 +49,7 @@ await call(admin + 'activate', 200, 'POST', { ...second, token: invited.token })
 await call(admin + 'accounts', 403);
 await call(admin + 'accounts', 403, 'POST', { username: 'third', action: 'invite' });
 assert.equal((await workspace()).username, second.username);
+assert.equal((await workspace()).canManageAccounts, false);
 const oldEditor = cookie;
 const nextPassword = password();
 await call(admin + 'password', 200, 'PUT', { current: second.password, password: nextPassword });
@@ -122,3 +124,42 @@ await call(admin + 'session', 204, 'DELETE');
 cookie = oldCookie;
 await call(admin + 'workspace', 401);
 console.log('简章双页联动、转义、撤回、恢复与退出通过');
+
+// 仅在本脚本刚初始化的隔离环境中验证交接。地址均取自文档示例网段。
+const local = '192.0.2.10', other = '192.0.2.11';
+const alias = 'PreviewOwner';
+const temporary = password().slice(0, 8);
+const pending = invite('admin', true);
+await assert.rejects(provisionOwner(second.username, temporary, local, pending.token));
+await assert.rejects(provisionOwner(alias, temporary, local, 'invalid'));
+await provisionOwner(alias, temporary, local, pending.token);
+await assert.rejects(provisionOwner(alias, temporary, local, pending.token));
+assert.equal(loginId('admin'), '');
+assert.equal(loginId(alias.toLowerCase()), 'admin');
+assert.equal(loginName('admin'), alias);
+assert.equal(await verify('admin', temporary, other), null);
+assert.equal(await verify('admin', temporary, ''), null);
+const fingerprint = await verify('admin', temporary, local);
+assert.ok(fingerprint);
+assert.ok(!isCurrent('admin', fingerprint, other));
+const now = Date.now;
+try {
+  Date.now = () => Date.parse(temporaryUntil('admin')) + 1000;
+  assert.ok(!isCurrent('admin', fingerprint, local));
+} finally { Date.now = now; }
+const proof = { fingerprint, peer: local };
+await assert.rejects(setPassword('admin', temporary, proof));
+const permanent = password();
+await setPassword('admin', permanent, proof);
+assert.ok(!isCurrent('admin', fingerprint, local));
+assert.equal(temporaryUntil('admin'), null);
+assert.equal(await verify('admin', temporary, local), null);
+assert.ok(await verify('admin', permanent, other));
+await call(admin + 'session', 401, 'POST', { username: 'admin', password: permanent });
+await call(admin + 'session', 200, 'POST', { username: alias, password: permanent });
+assert.equal((await workspace()).username, alias);
+for (const name of ['admin', alias.toUpperCase()]) {
+  await call(admin + 'accounts', 400, 'POST', { username: name, action: 'disable' });
+}
+await call(admin + 'session', 204, 'DELETE');
+console.log('主管理员改名、临时密码来源和期限、改密解除限制与旧登录失效通过');

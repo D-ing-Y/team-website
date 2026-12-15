@@ -104,6 +104,7 @@ paths:
   /api/admin/session:
     post:
       summary: 验证账号、密码及管理员资格，签发 HttpOnly 会话
+      description: 登录名忽略大小写。临时密码仅限设定的来源地址和有效期，改密后解除限制。
       parameters: [{ $ref: '#/components/parameters/Editor' }]
       requestBody:
         required: true
@@ -226,10 +227,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [editor, username, home, admissions, images]
+                required: [editor, username, canManageAccounts, temporaryUntil, home, admissions, images]
                 properties:
                   editor: { type: string }
                   username: { $ref: '#/components/schemas/Username' }
+                  canManageAccounts: { type: boolean, description: 仅主管理员可以邀请和停用账号 }
+                  temporaryUntil: { type: string, format: date-time, nullable: true, description: 临时凭据到期时间，正式密码为空 }
                   home: { $ref: '#/components/schemas/Document' }
                   admissions: { $ref: '#/components/schemas/Document' }
                   images: { type: array, items: { $ref: '#/components/schemas/Asset' } }
@@ -330,7 +333,7 @@ components:
         image/webp:
           schema: { type: string, format: binary }
   schemas:
-    Username: { type: string, pattern: '^[a-z][a-z0-9_-]{2,31}$' }
+    Username: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_-]{2,31}$' }
     NewPassword: { type: string, format: password, minLength: 12, maxLength: 128 }
     Asset:
       type: object

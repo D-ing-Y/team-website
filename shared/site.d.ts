@@ -49,6 +49,8 @@ export interface SiteDocument<T> {
 export interface Workspace {
   editor: string;
   username: string;
+  canManageAccounts: boolean;
+  temporaryUntil: string | null;
   home: SiteDocument<Home>;
   admissions: SiteDocument<Admissions>;
   images: Asset[];

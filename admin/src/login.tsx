@@ -44,7 +44,7 @@ function Published() {
 export type Credentials = { username: string; password: string; token?: string };
 
 export function invitation() {
-  const match = location.hash.match(/^#activate=([a-z][a-z0-9_-]{2,31})\.([\w-]{43})$/);
+  const match = location.hash.match(/^#activate=([A-Za-z][A-Za-z0-9_-]{2,31})\.([\w-]{43})$/);
   if (!match) return null;
   history.replaceState(null, '', location.pathname);
   return { username: match[1], token: match[2] };

@@ -3,7 +3,7 @@ import {
   HttpException, Inject, Injectable, Logger, OnModuleDestroy, ServiceUnavailableException, UnauthorizedException,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { checkInvite, isCurrent, setPassword, subject, username, verify } from './accounts.js';
+import { checkInvite, isCurrent, loginId, setPassword, subject, verify } from './accounts.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isDeepStrictEqual } from 'node:util';
 import { Pool, type PoolClient } from 'pg';
@@ -22,6 +22,11 @@ type Session = { username: string; fingerprint: string; expires: number };
 export type EditorRequest = IncomingMessage & { member: Member; session: Session };
 
 const duration = 8 * 60 * 60;
+
+function peer(req: IncomingMessage) {
+  const ip = req.headers['x-real-ip'];
+  return typeof ip === 'string' && req.headers['x-forwarded-proto'] === 'https' ? ip : '';
+}
 
 function cookie(req: IncomingMessage) {
   return req.headers.cookie?.match(/(?:^|; *)site_editor=([a-f0-9]{64})(?:;|$)/)?.[1] ?? '';
@@ -94,8 +99,8 @@ export class Editor implements OnModuleDestroy {
   async login(req: IncomingMessage, res: ServerResponse, input: { username: unknown; password: unknown }) {
     checkOrigin(req);
     this.configured();
-    const name = typeof input?.username === 'string' ? input.username.trim().toLowerCase() : '';
-    const fingerprint = await verify(name, input?.password);
+    const name = loginId(input?.username);
+    const fingerprint = await verify(name, input?.password, peer(req));
     if (!fingerprint) throw new UnauthorizedException('账号或密码错误，或账号尚未启用。');
     await this.transaction(db => this.active(db, name));
     return this.start(req, res, name, fingerprint);
@@ -103,8 +108,8 @@ export class Editor implements OnModuleDestroy {
 
   async activate(req: IncomingMessage, res: ServerResponse, input: { username: unknown; password: unknown; token: unknown }) {
     checkOrigin(req);
-    const name = username(input?.username);
-    if (!checkInvite(name, input.token)) throw new BadRequestException('邀请已过期或已使用，请联系管理员重新生成。');
+    const name = loginId(input?.username);
+    if (!name || !checkInvite(name, input?.token)) throw new BadRequestException('邀请已过期或已使用，请联系管理员重新生成。');
     await this.transaction(db => this.active(db, name));
     const fingerprint = await setPassword(name, input.password, { token: input.token });
     return this.start(req, res, name, fingerprint);
@@ -112,14 +117,14 @@ export class Editor implements OnModuleDestroy {
 
   async password(req: EditorRequest, res: ServerResponse, input: { current: unknown; password: unknown }) {
     const { username: name, fingerprint } = req.session;
-    if (await verify(name, input?.current) !== fingerprint) throw new BadRequestException('当前密码错误。');
+    if (await verify(name, input?.current, peer(req)) !== fingerprint) throw new BadRequestException('当前密码错误。');
     if (input.current === input.password) throw new BadRequestException('请使用与原密码不同的新密码。');
-    const next = await setPassword(name, input.password, { fingerprint });
+    const next = await setPassword(name, input.password, { fingerprint, peer: peer(req) });
     return this.start(req, res, name, next);
   }
 
   private start(req: IncomingMessage, res: ServerResponse, name: string, fingerprint: string) {
-    if (!isCurrent(name, fingerprint)) throw new UnauthorizedException('凭据已变更，请重新登录。');
+    if (!isCurrent(name, fingerprint, peer(req))) throw new UnauthorizedException('凭据已变更，请重新登录。');
     this.sessions.delete(cookie(req));
     const now = Date.now();
     for (const [key, session] of this.sessions) if (session.expires <= now) this.sessions.delete(key);
@@ -144,7 +149,7 @@ export class Editor implements OnModuleDestroy {
     this.configured();
     const token = cookie(req);
     const session = this.sessions.get(token);
-    if (!session || session.expires <= Date.now() || !isCurrent(session.username, session.fingerprint)) {
+    if (!session || session.expires <= Date.now() || !isCurrent(session.username, session.fingerprint, peer(req))) {
       this.sessions.delete(token);
       throw new UnauthorizedException('请登录工作台。');
     }
@@ -155,7 +160,7 @@ export class Editor implements OnModuleDestroy {
 
   async writer(db: PoolClient, req: EditorRequest) {
     const member = await this.active(db, req.session.username);
-    if (this.sessions.get(cookie(req)) !== req.session || !isCurrent(req.session.username, req.session.fingerprint)) {
+    if (this.sessions.get(cookie(req)) !== req.session || !isCurrent(req.session.username, req.session.fingerprint, peer(req))) {
       throw new UnauthorizedException('请重新登录。');
     }
     return member;

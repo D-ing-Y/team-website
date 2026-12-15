@@ -6,7 +6,8 @@ import { api, RequestError } from './api';
 
 const states = { active: '使用中', disabled: '已停用', expired: '邀请已过期', pending: '等待设置密码' };
 
-export default function Accounts({ username, close, expired }: {
+export default function Accounts({ username, owner, temporary, passwordChanged, close, expired }: {
+  owner: boolean; temporary: boolean; passwordChanged: () => void;
   username: string; close: () => void; expired: () => void;
 }) {
   const { message } = App.useApp();
@@ -18,7 +19,6 @@ export default function Accounts({ username, close, expired }: {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const owner = username === 'admin';
 
   async function run(operation: () => Promise<void>) {
     setBusy(true); setError('');
@@ -44,7 +44,7 @@ export default function Accounts({ username, close, expired }: {
   }
 
   const team = <>
-    <p className="hint">为每位同学或园方老师分配独立账号。受邀人可以编辑和发布内容，只有 admin 可以管理账号。</p>
+    <p className="hint">为每位同学或园方老师分配独立账号。受邀人可以编辑和发布内容，只有主管理员可以管理账号。</p>
     <form className="line invite" onSubmit={e => { e.preventDefault(); void manage(name, 'invite'); }}>
       <Input aria-label="新账号" placeholder="新账号，例如 teacher01" value={name} maxLength={32}
         autoCapitalize="none" spellCheck={false} onChange={e => setName(e.target.value)} />
@@ -59,7 +59,7 @@ export default function Accounts({ username, close, expired }: {
       }}>复制链接</Button>
       <p>链接只能使用一次，关闭后无法再次查看。如未保存，可重新邀请。</p>
     </div>}
-    {accounts.filter(a => a.username !== 'admin').map(a => (
+    {accounts.filter(a => a.username !== username).map(a => (
       <div className="member-row line spread" key={a.username}>
         <div><strong>{a.username}</strong><p className="hint">{states[a.state]}</p></div>
         <div className="line">
@@ -80,6 +80,7 @@ export default function Accounts({ username, close, expired }: {
     e.preventDefault();
     void run(async () => {
       await api('password', 'PUT', { current, password });
+      passwordChanged();
       void message.success('密码已更新，其他设备需重新登录。');
       close();
     });
@@ -98,7 +99,7 @@ export default function Accounts({ username, close, expired }: {
 
   return <Drawer open title={`${owner ? '账号管理' : '我的账号'} · ${username}`} onClose={close} size={470}>
     {error && <Alert type="error" showIcon title={error} />}
-    {owner ? <Tabs onChange={() => setError('')} items={[
+    {owner ? <Tabs defaultActiveKey={temporary ? 'password' : 'team'} onChange={() => setError('')} items={[
       { key: 'team', label: '团队成员', children: team },
       { key: 'password', label: '修改密码', children: security },
     ]} /> : security}

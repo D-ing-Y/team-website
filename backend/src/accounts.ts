@@ -2,12 +2,15 @@ import { BadRequestException, ConflictException, HttpException, ServiceUnavailab
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { isIP } from 'node:net';
 import type { Account } from '../../shared/site.js';
 
-type Credential =
+type Credential = { login?: string } & (
   | { state: 'pending'; digest: string; expires: number }
   | { state: 'active'; salt: string; digest: string }
-  | { state: 'disabled' };
+  | { state: 'temporary'; salt: string; digest: string; expires: number; network: string }
+  | { state: 'disabled' }
+);
 
 const root = resolve('accounts');
 const names = /^[a-z][a-z0-9_-]{2,31}$/;
@@ -47,11 +50,29 @@ function replace(name: string, value: Credential) {
   } catch { throw busy(); }
 }
 
+// admin 是原有主管理员的内部标识。修改登录名不会把编辑者提升为主管理员。
+export function loginName(id: string) {
+  return id === 'admin' ? read(id)?.login ?? id : id;
+}
+
+export function loginId(input: unknown) {
+  const value = typeof input === 'string' ? input.trim().toLowerCase() : '';
+  if (value === loginName('admin').toLowerCase()) return 'admin';
+  return value === 'admin' || !names.test(value) ? '' : value;
+}
+
+export function temporaryUntil(id: string) {
+  const c = read(id);
+  return c?.state === 'temporary' ? new Date(c.expires).toISOString() : null;
+}
+
 export function accountList(): Account[] {
   return readdirSync(root).filter(n => n.endsWith('.json')).sort().map(n => {
     const username = n.slice(0, -5);
     const stored = read(username)!;
-    return { username, state: stored.state === 'pending' && stored.expires <= Date.now() ? 'expired' : stored.state };
+    const state = 'expires' in stored && stored.expires <= Date.now() ? 'expired' :
+      stored.state === 'temporary' ? 'active' : stored.state;
+    return { username: loginName(username), state };
   });
 }
 
@@ -60,7 +81,7 @@ export function invite(name: string, reset: boolean) {
   if (existing && !reset) throw new ConflictException('账号已存在，请使用重置邀请。');
   if (!existing && reset) throw new ConflictException('未找到该账号。');
   const token = randomBytes(32).toString('base64url');
-  replace(name, { state: 'pending', digest: sha(token), expires: Date.now() + 48 * 3600_000 });
+  replace(name, { state: 'pending', login: existing?.login, digest: sha(token), expires: Date.now() + 48 * 3600_000 });
   return { token };
 }
 
@@ -82,18 +103,20 @@ async function derive(password: string, salt: string) {
   } finally { inflight--; }
 }
 
-export function isCurrent(name: string, fingerprint: string) {
+export function isCurrent(name: string, fingerprint: string, peer: string) {
   const c = read(name);
-  return c?.state === 'active' && sha(c.digest) === fingerprint;
+  if (!c || (c.state !== 'active' && c.state !== 'temporary') || sha(c.digest) !== fingerprint) return false;
+  return c.state === 'active' || (c.expires > Date.now() && isIP(peer) !== 0 && sha(c.salt + ':' + peer) === c.network);
 }
 
-export async function verify(name: string, password: unknown): Promise<string | null> {
+export async function verify(name: string, password: unknown, peer: string): Promise<string | null> {
   if (typeof password !== 'string' || !password || password.length > 128) return null;
   const c = names.test(name) ? read(name) : null;
-  const hash = await derive(password, c?.state === 'active' ? c.salt : '00'.repeat(16));
-  if (c?.state !== 'active' || !timingSafeEqual(hash, Buffer.from(c.digest, 'hex'))) return null;
+  const ready = c?.state === 'active' || c?.state === 'temporary';
+  const hash = await derive(password, ready ? c.salt : '00'.repeat(16));
+  if (!ready || !timingSafeEqual(hash, Buffer.from(c.digest, 'hex'))) return null;
   const fingerprint = sha(c.digest);
-  return isCurrent(name, fingerprint) ? fingerprint : null;
+  return isCurrent(name, fingerprint, peer) ? fingerprint : null;
 }
 
 export function checkInvite(name: string, token: unknown) {
@@ -102,18 +125,35 @@ export function checkInvite(name: string, token: unknown) {
     token.length === 43 && timingSafeEqual(Buffer.from(sha(token)), Buffer.from(c.digest));
 }
 
-export async function setPassword(name: string, password: unknown, proof: { token: unknown } | { fingerprint: string }) {
+// 仅供后端容器内的首次交接。没有 HTTP 入口，不能覆盖已启用的账号。
+export async function provisionOwner(login: string, password: string, peer: string, token: string) {
+  const key = username(login);
   function check() {
-    if ('token' in proof ? !checkInvite(name, proof.token) : !isCurrent(name, proof.fingerprint)) throw invalid();
+    if (!checkInvite('admin', token) || (key !== 'admin' && read(key))) throw invalid();
   }
   check();
+  if (!isIP(peer) || password.length < 6 || password.length > 128) throw new BadRequestException('请核对交接信息。');
+  const salt = randomBytes(16).toString('hex');
+  const digest = (await derive(password, salt)).toString('hex');
+  check();
+  const expires = Date.now() + 24 * 3600_000;
+  replace('admin', { state: 'temporary', login: login.trim(), salt, digest, expires, network: sha(salt + ':' + peer) });
+  return new Date(expires).toISOString();
+}
+
+export async function setPassword(name: string, password: unknown, proof: { token: unknown } | { fingerprint: string; peer: string }) {
+  function check() {
+    if ('token' in proof ? !checkInvite(name, proof.token) : !isCurrent(name, proof.fingerprint, proof.peer)) throw invalid();
+  }
+  check();
+  const login = loginName(name);
   if (typeof password !== 'string' || password.trim().length < 12 || password.length > 128 ||
-      password.toLowerCase().includes(name) || new Set(password).size < 4) {
+      password.toLowerCase().includes(login.toLowerCase()) || new Set(password).size < 4) {
     throw new BadRequestException('请设置 12–128 位密码，避免包含账号或只有重复字符。');
   }
   const salt = randomBytes(16).toString('hex');
   const digest = (await derive(password, salt)).toString('hex');
   check();
-  replace(name, { state: 'active', salt, digest });
+  replace(name, { state: 'active', login, salt, digest });
   return sha(digest);
 }
