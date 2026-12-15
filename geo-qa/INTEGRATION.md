@@ -2,7 +2,7 @@
 
 **合并前先读 [GEO 后端开发规划](BACKEND_PLAN.md)。** 本次只做 V1 单服务器接入，预留 V2 独立平台切换。下文的“业务批次”指一次业务运行。若采用 `geo.batch` 单平台模型，一次运行按采样配置拆成多条批次，共用同一个 `run_key`。
 
-适用于接收 `codex/geo-qa-service` 的网站开发者。问答服务基线为 `ee99d2a`，来自 `team-website` 的 `main`（`a32feef`）。这份交付只新增 `geo-qa/`，保留此前的测试页面、独立 Compose 和问答接口。根目录官网、网关和数据库均未修改。同事的网站和数据库尚未进入此版本，下文对网站侧的字段、路由、写入和部署安排都是待联调建议。
+适用于接收 `feat/geo-qa-service` 的网站开发者。问答服务基线为 `ee99d2a`，来自 `team-website` 的 `main`（`a32feef`）。这份交付只新增 `geo-qa/`，保留此前的测试页面、独立 Compose 和问答接口。根目录官网、网关和数据库均未修改。同事的网站和数据库尚未进入此版本，下文对网站侧的字段、路由、写入和部署安排都是待联调建议。
 
 **先做一条完整链路。** 用[请求](examples/request.json)、[受理](examples/accepted.json)、[暂停](examples/paused.json)、[完成](examples/completed.json)四份虚构数据串通页面和数据库。随后接入一个个人账号，验证一题一平台，最后再试多个平台。无需先改动四个采集器。
 
@@ -14,7 +14,7 @@
 
 | 分支 | 内容 | 负责人 |
 | --- | --- | --- |
-| `codex/geo-qa-service` | 此次可独立运行的问答服务、文档与示例 | 问答服务作者 |
+| `feat/geo-qa-service` | 此次可独立运行的问答服务、文档与示例 | 问答服务作者 |
 | `feat/site-db-base` | 同事当前能运行的页面、后端、数据库迁移和虚构种子 | 网站作者 |
 | `feat/geo-integration` | 合入两份原版后适配接口、数据库和页面，最终向 `main` 提 PR | 网站作者主导，双方评审 |
 
@@ -32,7 +32,7 @@
 git status -sb
 git fetch origin
 git switch -c feat/geo-integration origin/feat/site-db-base
-git merge --no-ff origin/codex/geo-qa-service -m "合入四平台问答原版，保留两个开发起点"
+git merge --no-ff origin/feat/geo-qa-service -m "合入四平台问答原版，保留两个开发起点"
 git diff --stat origin/feat/site-db-base...HEAD
 ```
 
@@ -40,7 +40,7 @@ git diff --stat origin/feat/site-db-base...HEAD
 
 ```sh
 git bundle verify ../geo-qa-service.bundle
-git fetch ../geo-qa-service.bundle refs/heads/codex/geo-qa-service:refs/heads/handoff/geo-qa-service
+git fetch ../geo-qa-service.bundle refs/heads/feat/geo-qa-service:refs/heads/handoff/geo-qa-service
 git merge --no-ff handoff/geo-qa-service -m "合入四平台问答原版，保留两个开发起点"
 ```
 
