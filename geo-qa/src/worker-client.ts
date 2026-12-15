@@ -1,0 +1,44 @@
+import { failure, outcomeSchema, type WebPlatform } from './types.js';
+import { loginState, type LoginCommand, type LoginState } from './site-contract.js';
+
+export function workerClient(token: string, urls: Record<WebPlatform, string | undefined>) {
+  const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+  async function status(platform: WebPlatform, signal: AbortSignal, profile?: string): Promise<LoginState> {
+    const url = urls[platform];
+    if (!url) return { state: 'offline' };
+    const path = new URL('/ready', url);
+    if (profile) path.searchParams.set('profile', profile);
+    const res = await fetch(path, { headers, signal, redirect: 'error' });
+    if (!res.ok) return { state: 'offline' };
+    const data = await res.json() as { ready: boolean; platform: string; state?: string };
+    if (data.platform !== platform) return { state: 'offline' };
+    return loginState.parse({ state: data.state ?? (data.ready ? 'ready' : 'idle') });
+  }
+  return {
+    async ask(platform: WebPlatform, question: string, signal: AbortSignal, profile?: string) {
+      const url = urls[platform];
+      if (!url) return failure('worker_not_configured');
+      const res = await fetch(new URL('/ask', url), {
+        method: 'POST', headers, signal, body: JSON.stringify({ platform, question, profile }), redirect: 'error',
+      });
+      if (!res.ok) return failure('worker_http_' + res.status);
+      const parsed = outcomeSchema.safeParse(await res.json());
+      if (!parsed.success) return failure('invalid_worker_response');
+      return parsed.data;
+    },
+    status,
+    async ready(platform: WebPlatform, signal: AbortSignal, profile?: string) {
+      return (await status(platform, signal, profile)).state === 'ready';
+    },
+    async login(platform: WebPlatform, profile: string, command: LoginCommand): Promise<LoginState> {
+      const url = urls[platform];
+      if (!url) return { state: 'offline' };
+      const res = await fetch(new URL('/login', url), {
+        method: 'POST', headers, signal: AbortSignal.timeout(45_000),
+        body: JSON.stringify({ ...command, profile }), redirect: 'error',
+      });
+      if (!res.ok) return { state:'offline', error:'worker_http_' + res.status };
+      return loginState.parse(await res.json());
+    },
+  };
+}

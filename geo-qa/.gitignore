@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+profiles/
+test-results/
+*.log
+.DS_Store
+
+# 本地待测问题可能包含业务信息
+questions.json

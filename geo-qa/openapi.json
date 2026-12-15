@@ -1,0 +1,837 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "四平台联网问答 API",
+    "version": "1.2.0",
+    "description": "豆包、元宝、千问使用网页登录，DeepSeek 使用官方 API。/v1/runs 固定调用全部四个平台，/site/runs 可选择平台。仅 completed 与 verified 同时成立时计为联网回答。"
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/site/config": {
+      "get": {
+        "security": [
+          {
+            "workspace": []
+          }
+        ],
+        "summary": "当前浏览器的 API 设置",
+        "responses": {
+          "200": {
+            "description": "返回 DeepSeek 配置状态和模型名，不返回密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deepseek": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "model": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "model"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "deepseek"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "无效的本机工作区或来源"
+          }
+        }
+      }
+    },
+    "/site/config/{platform}": {
+      "put": {
+        "security": [
+          {
+            "workspace": []
+          }
+        ],
+        "summary": "加密保存 API Key 和模型",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deepseek"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "返回 DeepSeek 配置状态和模型名，不返回密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deepseek": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "model": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "model"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "deepseek"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "无效的本机工作区或来源"
+          }
+        }
+      },
+      "delete": {
+        "security": [
+          {
+            "workspace": []
+          }
+        ],
+        "summary": "移除密钥",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deepseek"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "返回 DeepSeek 配置状态和模型名，不返回密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deepseek": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "model": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "model"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "deepseek"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "无效的本机工作区或来源"
+          }
+        }
+      }
+    },
+    "/site/login/{platform}": {
+      "get": {
+        "security": [
+          {
+            "workspace": []
+          }
+        ],
+        "summary": "检查网页登录状态",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "doubao",
+                "yuanbao",
+                "qwen"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "登录状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "login",
+                        "loading",
+                        "ready",
+                        "busy",
+                        "offline"
+                      ]
+                    },
+                    "image": {
+                      "type": "string",
+                      "format": "starts_with",
+                      "pattern": "^data:image\\/jpeg;base64,.*"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "无效的本机工作区或来源"
+          }
+        }
+      },
+      "post": {
+        "security": [
+          {
+            "workspace": []
+          }
+        ],
+        "summary": "操作当前工作区的登录窗口，手动完成登录",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "doubao",
+                "yuanbao",
+                "qwen"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "start",
+                      "frame",
+                      "click",
+                      "key",
+                      "text",
+                      "scroll",
+                      "drag",
+                      "refresh",
+                      "close",
+                      "disconnect"
+                    ]
+                  },
+                  "x": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "y": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "toX": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "toY": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "key": {
+                    "type": "string",
+                    "maxLength": 18
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "deltaY": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "状态或登录窗口画面",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "login",
+                        "loading",
+                        "ready",
+                        "busy",
+                        "offline"
+                      ]
+                    },
+                    "image": {
+                      "type": "string",
+                      "format": "starts_with",
+                      "pattern": "^data:image\\/jpeg;base64,.*"
+                    },
+                    "width": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "height": {
+                      "type": "number",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "无效的本机工作区或来源"
+          }
+        }
+      }
+    },
+    "/site/runs": {
+      "post": {
+        "security": [
+          {
+            "workspace": []
+          }
+        ],
+        "summary": "使用个人配置测试选定平台",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "questions": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    }
+                  },
+                  "platforms": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "doubao",
+                        "yuanbao",
+                        "qwen",
+                        "deepseek"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "questions",
+                  "platforms"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已接受",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "无效的本机工作区或来源"
+          },
+          "409": {
+            "description": "尚未就绪或已有测试执行中"
+          }
+        }
+      }
+    },
+    "/site/runs/{run_id}": {
+      "get": {
+        "security": [
+          {
+            "workspace": []
+          }
+        ],
+        "summary": "查询自己的测试结果",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "测试进度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "无效的本机工作区或来源"
+          },
+          "404": {
+            "description": "无权查看、已过期或不存在"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "security": [],
+        "operationId": "health",
+        "summary": "服务存活检查，不代表各平台可用",
+        "responses": {
+          "200": {
+            "description": "服务在线"
+          }
+        }
+      }
+    },
+    "/v1/runs": {
+      "post": {
+        "operationId": "createRun",
+        "summary": "异步提交 1 至 10 题，原文及重复题保留",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Questions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "批次已进入内存队列",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请提交 1 至 10 条非空问题"
+          },
+          "401": {
+            "description": "Bearer Token 缺失或错误"
+          },
+          "413": {
+            "description": "请求体过大"
+          }
+        }
+      }
+    },
+    "/v1/runs/{run_id}": {
+      "get": {
+        "operationId": "getRun",
+        "summary": "获取进度、当前结果与等待管理员登录的平台",
+        "description": "question_index 从 0 开始。发送前等待登录的项不计入 finished。批次完成仅表示所有项已结束，结果保留 1 小时。",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "批次进度和按题号排序的结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer Token 缺失或错误"
+          },
+          "404": {
+            "description": "批次不存在、已过期或服务已重启"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "workspace": {
+        "type": "apiKey",
+        "name": "X-Workspace",
+        "in": "header"
+      },
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Questions": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "Accepted": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "total"
+        ],
+        "additionalProperties": false
+      },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40
+          },
+          "finished": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 40
+          },
+          "paused_platforms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "doubao",
+                "yuanbao",
+                "qwen"
+              ]
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "answer_status": {
+                  "type": "string",
+                  "enum": [
+                    "completed",
+                    "partial",
+                    "failed",
+                    "needs_login"
+                  ]
+                },
+                "search_status": {
+                  "type": "string",
+                  "enum": [
+                    "verified",
+                    "unverified",
+                    "failed"
+                  ]
+                },
+                "answer": {
+                  "type": "string"
+                },
+                "search_evidence": {
+                  "nullable": true,
+                  "type": "string",
+                  "enum": [
+                    "source_panel",
+                    "search_completed",
+                    "tool_result"
+                  ]
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "site": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "url",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "citations": {
+                  "type": "array",
+                  "items": {}
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "question_index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9
+                },
+                "question": {
+                  "type": "string"
+                },
+                "platform": {
+                  "type": "string",
+                  "enum": [
+                    "doubao",
+                    "yuanbao",
+                    "qwen",
+                    "deepseek"
+                  ]
+                },
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "official_api",
+                    "consumer_web"
+                  ]
+                }
+              },
+              "required": [
+                "answer_status",
+                "search_status",
+                "answer",
+                "search_evidence",
+                "sources",
+                "error",
+                "question_index",
+                "question",
+                "platform",
+                "channel"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "total",
+          "finished",
+          "paused_platforms",
+          "results"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}
