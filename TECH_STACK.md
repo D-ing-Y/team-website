@@ -1,20 +1,21 @@
 # 技术选型与维护边界
 
-技术选型由项目负责人统一维护。首期交付一所幼儿园的官网，优先复用已有的 PostgreSQL 五表、公开视图和发布校验。第一个可运行场景是从数据库读取已发布招生简章，在官网展示并在管理端检查。
+技术选型由项目负责人统一维护。官网、工作台与检测服务在同一仓库开发。工作台和检测站独立部署，通过服务接口传递问题和回答，各自管理数据库。
 
-| 模块 | 采用方案 | 选择依据与文件 |
+| 模块 | 采用方案 | 实现边界 |
 | --- | --- | --- |
-| 官网 | Next.js 16 App Router、React 19、TypeScript | 服务端输出可直接阅读的 HTML，适配招生简章与园所介绍。见 `frontend/app/`。 |
-| 管理端 | React 19、Vite 8、Ant Design 6 | 复用表单、状态和列表组件。首期提供公开内容检查页，静态产物位于 `/admin/`。 |
-| 后端 | NestJS 12、TypeScript、node-postgres（pg 8） | 一个 API 应用，按业务逐步拆分模块。参数化 SQL 可直接沿用视图与触发器。 |
-| 数据库 | PostgreSQL 17、UTF-8、SQL 迁移 | 表结构、内容版本与发布规则由 `database/migrations/` 管理。 |
-| 运行与依赖 | Node.js 24 LTS、npm、TypeScript 5.9 | 三个应用独立安装，精确依赖由各自的 `package-lock.json` 锁定。 |
-| 入口与部署 | Nginx 1.30、Docker Engine、Compose v2 | 单个回环入口，统一转发官网、管理端、API。联调与开发共用服务名和镜像来源。 |
-| 接口与协作 | HTTP JSON、OpenAPI 3.0.3、GitHub PR | `docs/openapi.yaml` 是前后端共享的请求与响应约定。 |
+| 官网 | Next.js 16 App Router、React 19、TypeScript | 服务端输出 HTML，展示公开招生简章。见 `frontend/app/`。 |
+| 工作台 | React 19、Vite 8、Ant Design 6 | 发布检查、数据总览和 GEO管理使用 `/admin/` 前缀，通过同源接口请求数据。 |
+| 工作台后端 | NestJS 12、TypeScript、node-postgres 8 | 读取服务与写入进程 collector 分开运行。读取使用只读角色，collector 负责设置、任务和同步。 |
+| 独立 GEO 站 | NestJS 12、TypeScript、静态 HTML/CSS/JavaScript、Zod、Playwright、Xvfb、x11vnc、noVNC、ws | 维护管理员会话、平台密钥、网页登录、检测执行和客户计次。DeepSeek 使用 API，其他三个平台使用各自的浏览器进程。 |
+| 数据库 | 两套 PostgreSQL 17、UTF-8、SQL 迁移 | 工作台使用 `database/migrations/`，独立站使用 `geo-qa/database/migrations/`。每套由各自的 migrate 服务升级。 |
+| 运行与依赖 | Node.js 24 LTS、npm、TypeScript | 各应用分别用 `npm ci` 安装依赖，精确版本由各自的 `package-lock.json` 锁定。 |
+| 入口与部署 | Nginx 1.30、Docker Engine、Compose v2 | Nginx 转发官网、工作台和业务 API。维护站单独绑定本机地址，后台通过私有网络访问检测服务。 |
+| 接口与协作 | HTTP JSON、OpenAPI 3.0.3、GitHub PR | `docs/openapi.yaml` 约定工作台接口，`geo-qa/openapi.v2.json` 约定检测服务接口。 |
 
 ## 选型变更
 
-- Node 主版本要同步核对 `.nvmrc`、三个应用的 package.json、Dockerfile 和锁文件。基础镜像按受支持的版本线更新补丁，锁文件固定应用依赖。需要二进制完全可复现的发布应记录镜像摘要。
-- 数据库升级主版本需要单独的备份、恢复演练和迁移计划。PostgreSQL 17 的数据目录使用 `/var/lib/postgresql/data`。
-- 首期接口仅提供公开只读能力。后台写入、登录鉴权、文件存储、异步任务和多园区能力按需求单独设计。引入缓存或队列时说明当前瓶颈、数据一致性和故障恢复方式。
-- 新选型在 PR 中列明变更理由、影响模块、迁移与回退步骤，负责人确认后更新本文及运行配置。
+- Node 主版本调整时同步核对 `.nvmrc`、各应用的 package.json、Dockerfile 和锁文件。基础镜像按受支持的版本线更新补丁，需要完全可复现时记录镜像摘要。Playwright 升级时同步重建匹配的浏览器镜像。
+- PostgreSQL 17 的数据目录为 `/var/lib/postgresql/data`。主版本升级前分别完成备份、恢复演练和迁移计划，不交叉复用两个数据库的卷。
+- 工作台的免登录模式仅限受控本机开发。未来工作台统一认证负责客户和信息科权限，GEO 站按客户核对服务凭证。新的账号池、缓存、队列或其他基础服务需另行评估。
+- 新选型在 PR 中列明变更理由、影响模块、迁移和回退步骤，负责人确认后更新本文及运行配置。

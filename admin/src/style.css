@@ -1,47 +1,67 @@
 * { box-sizing: border-box; }
-
-body {
-  margin: 0;
-  background: #f4f7f6;
-  color: #183632;
-  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
-}
-
-.wrap {
-  max-width: 880px;
-  margin: auto;
-  padding-inline: 22px;
-}
-
-header {
-  background: white;
-  border-bottom: 1px solid #dfe8e5;
-}
-
-header .wrap {
-  height: 64px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 17px;
-  font-weight: 600;
-}
-
-header .anticon { font-size: 23px; color: #146557; }
-main { padding-block: clamp(28px, 6vw, 54px); }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+body { margin: 0; }
 h1, h2 { margin: 0; overflow-wrap: anywhere; }
-h1 { font-size: 28px; }
-h2 { font-size: 21px; }
-section { margin-block: 12px 24px; }
 
-article {
+.publication { max-width: 880px; margin: auto; }
+.publication .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.publication section { margin-block: 12px 24px; }
+.publication article {
   background: white;
   padding: clamp(20px, 4vw, 36px);
   border-radius: 14px;
-  border: 1px solid #dfe8e5;
+  border: 1px solid var(--border);
 }
+.publication time { display: block; color: var(--muted); font-size: 13px; margin: 10px 0 26px; }
+.publication p { color: #37465d; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
+.publication article .ant-btn { margin-top: 12px; }
 
-time { display: block; color: #5c716d; font-size: 13px; margin: 10px 0 26px; }
-p { color: #374e49; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
-article .ant-btn { margin-top: 12px; }
+.geo {
+  --blue: #315ff5;
+  --muted: #64748d;
+  --border: #e6ebf3;
+  display: grid;
+  grid-template-columns: clamp(180px, 14vw, 240px) minmax(0, 1fr);
+  min-height: 100vh;
+  background: #f5f7fb;
+  color: #1c2942;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.geo aside { background: white; border-right: 1px solid var(--border); padding: 0 16px; }
+.identity, .geo nav a { display: flex; align-items: center; gap: 10px; }
+.identity { height: 78px; font-size: 19px; font-weight: 700; padding-left: 8px; border-bottom: 1px solid var(--border); }
+.identity .anticon { font-size: 30px; color: var(--blue); }
+.geo nav small { display: block; margin: 30px 12px 10px; color: var(--muted); }
+.geo nav a { color: #46556d; padding: 12px 14px; border-radius: 9px; text-decoration: none; margin-bottom: 6px; }
+.geo nav a .anticon { font-size: 17px; }
+.geo nav a:hover, .geo nav a[aria-current] { color: var(--blue); background: #eff4ff; font-weight: 600; }
+.geo main { padding: 26px clamp(16px, 2vw, 40px) 36px; min-width: 0; max-width: 2000px; width: 100%; margin: 0 auto; }
+.geo h1 { font-size: 24px; margin-right: auto; }
+.geo .panel {
+  background: #fff; padding: 20px; min-width: 0; border: 1px solid var(--border);
+  border-radius: 14px; box-shadow: 0 2px 5px #14264b04;
+}
+.geo h2 { font-size: 16px; font-weight: 600; }
+.platform-icon { object-fit: contain; flex: none; }
+.geo-answer { --muted: #64748d; padding: 20px 0; border-bottom: 1px solid #e2e8f2; white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; }
+.geo-answer a { display: block; margin-top: 8px; font-size: 12px; }
+.geo-answer h3 { margin: 6px 0; }
+.geo-answer details { color: #47648a; margin-top: 5px; }
+.geo-answer summary { cursor: pointer; }
+@media (max-width: 1100px) {
+  .geo { display: block; }
+  .geo aside, .geo nav { display: flex; align-items: center; gap: 10px; }
+  .geo aside { padding-inline: 22px; flex-wrap: wrap; }
+  .identity { height: 60px; font-size: 16px; padding: 0; border: none; margin-right: 12px; }
+  .geo nav small { display: none; }
+  .geo nav a { padding: 8px 12px; margin: 0; }
+  .geo .panel { padding: 16px; }
+}
+@media (max-width: 680px) {
+  .geo main { padding: 14px 12px; }
+  .geo aside { padding: 8px 12px; }
+  .geo nav { gap: 4px; width: 100%; }
+  .geo nav a { flex: 1; justify-content: center; padding: 7px 0; font-size: 13px; gap: 5px; flex-direction: column; }
+  .identity { display: none; }
+  .geo h1 { font-size: 21px; }
+}

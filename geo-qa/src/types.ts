@@ -42,7 +42,18 @@ export const runSchema = createdSchema.extend({
   results: z.array(resultSchema),
 });
 export type Run = z.infer<typeof runSchema>;
-export type Ask = (platform: Platform, question: string, signal: AbortSignal) => Promise<Outcome>;
+// Managed workers only. An opaque per-run/per-platform/per-question key, never
+// derived from the prompt (two equal questions are distinct turns).
+export const continuationSchema = z.strictObject({ key: z.string().min(1).max(200), resume: z.boolean() });
+export type Continuation = z.infer<typeof continuationSchema>;
+export type Ask = (platform: Platform, question: string, signal: AbortSignal, continuation?: Continuation) => Promise<Outcome>;
+// An unknown error (including a lost HTTP response) must default to read-only recovery.
+const beforeSend = new Set([
+  'needs_login', 'worker_busy', 'worker_not_configured', 'browser_unavailable', 'manual_control',
+  'new_chat_failed', 'qwen_mode_conflict', 'qwen_mode_switch_failed', 'qwen_mode_unknown',
+  'quick_mode_unavailable', 'internet_toggle_unavailable', 'input_failed', 'timeout_before_send',
+]);
+export const retryBeforeSend = (error: string | null) => !!error && beforeSend.has(error);
 export function failure(error: string, status: Outcome['answer_status'] = 'failed'): Outcome {
   return {
     answer_status: status, search_status: 'unverified', answer: '', search_evidence: null,

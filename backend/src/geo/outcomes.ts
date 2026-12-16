@@ -2,13 +2,13 @@ import { type Platform, type Mention } from './metrics.js';
 
 export interface Batch {
   id: string;
-  owner: string;
   names: string[];
   questions: string[];
   platforms: Platform[];
   upstream_id: string;
   instance: string;
   total: number;
+  status: 'running' | 'uncertain' | 'completed' | 'interrupted';
 }
 
 // Conservative local annotations. List order on its own does not prove a recommendation.
@@ -82,14 +82,32 @@ export function snapshot(raw: Record<string, unknown>, batch: Batch) {
         ![null,'source_panel','search_completed','tool_result'].includes(r.search_evidence) ||
         !(r.error === null || typeof r.error === 'string')) throw new Error('invalid result');
     keys.add(key);
-    if (!(r.answer_status === 'needs_login' && r.error === 'needs_login')) done++;
+    const waiting = r.answer_status === 'needs_login' && r.error === 'needs_login';
+    if (!waiting) done++;
+    // Store customer-facing outcomes only. Internal errors and connection reasons belong to GEO.
+    const state = r.answer_status !== 'needs_login' ? r.answer_status : waiting ? 'paused' : 'failed';
     const payload = {
-      question_index: r.question_index, platform: r.platform, channel: r.channel, question: r.question,
-      answer: r.answer, answer_status: r.answer_status, search_status: r.search_status,
-      search_evidence: r.search_evidence, error: r.error, sources: links(r.sources), citations: links(r.citations ?? []),
+      question_index: r.question_index, platform: r.platform, question: r.question,
+      answer: r.answer.trim() ? r.answer : '', answer_status: state, search_status: r.search_status,
+      search_evidence: r.search_evidence, error: state === 'failed' ? '未能获取回答' : null,
+      sources: links(r.sources), citations: links(r.citations ?? []),
     };
     return { payload, mentions: annotate(r.answer, batch.names) };
   });
   if (done !== finished) throw new Error('invalid progress');
   return { status, finished, paused, items };
+}
+
+// Keep historical partials and diagnostics in storage only. A pause is an
+// outstanding item. A final but unusable response counts as processed, not valid.
+export function customerResults(items: ReturnType<typeof snapshot>['items'][number]['payload'][]) {
+  return items.filter(item => item.answer_status !== 'paused').map(item => {
+    const valid = item.answer_status === 'completed' && item.search_status === 'verified' && !!item.answer.trim();
+    return {
+      question_index: item.question_index, platform: item.platform, question: item.question,
+      answer: valid ? item.answer : '', answer_status: valid ? 'completed' : 'empty',
+      search_status: valid ? 'verified' : 'unverified', search_evidence: valid ? item.search_evidence : null,
+      sources: valid ? item.sources : [], citations: valid ? item.citations : [], error: null,
+    };
+  });
 }

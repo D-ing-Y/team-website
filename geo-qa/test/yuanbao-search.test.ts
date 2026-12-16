@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { askWeb } from '../src/web/index.js';
 import { enableInternet } from '../src/web/yuanbao-search.js';
-import { yuanbao } from './web-pages.js';
+import { loadChatPage, yuanbao } from './web-pages.js';
 
 let browser: Browser;
 before(async () => { browser = await chromium.launch({ headless: process.env.TEST_HEADED !== '1' }); });
@@ -12,7 +12,7 @@ after(async () => { await browser?.close(); });
 async function fixture(run: (page: Page) => Promise<void>) {
   const page = await browser.newPage({ offline: true });
   try {
-    await page.setContent(yuanbao);
+    await loadChatPage(page, yuanbao);
     await run(page);
   } finally {
     await page.context().close();

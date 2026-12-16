@@ -1,4 +1,21 @@
-# 独立测试站部署与登录
+# 独立部署 GEO 维护站
+
+本机集成环境在仓库根目录运行下面的命令。首次初始化会同时设置工作台与检测站的客户绑定。`--local` 只适用于受控本机，它会开启本机工作台免登录访问。
+
+```bash
+bash scripts/init-geo.sh --local
+cd geo-qa
+docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml up -d --build --wait
+docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml exec -T api node --input-type=module < deploy/check.mjs
+```
+
+[维护站](http://127.0.0.1:3001/)的唯一管理员为 `DingYi`，首次生成的密码保存在当前目录受保护的 `.env` 文件中，变量名为 `GEO_ADMIN_PASSWORD`。登录后在平台管理中配置 DeepSeek 和三个网页账号。新站独立维护平台身份，不导入旧个人登录。
+
+查看[两套系统的启动和升级步骤](../../docs/geo-dashboard.md)及[备份与停用说明](../../docs/DOCKER.md)。以下为 3000 端口旧测试站的独立部署步骤，仅用于兼容测试，务必与维护站分开项目和卷。
+
+---
+
+## 旧版资料 · 独立测试站部署与登录
 
 在 `geo-qa/` 目录执行命令。测试站和 API 共用 [http://127.0.0.1:3000](http://127.0.0.1:3000)，与官网分开运行。Compose 只向主机回环地址发布 3000 端口。豆包、千问、元宝各有独立的工作容器、网络和浏览器卷，用户在测试站内登录。仅 DeepSeek 使用官方 API。
 

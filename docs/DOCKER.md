@@ -1,6 +1,6 @@
 # Docker 开发与联调手册
 
-面向四位开发者和操作仓库的 Agent。首期为单园官网。团队用 Git 共享源码、锁文件、Dockerfile、Compose 和 SQL，每个环境使用自己的密码与数据库卷。所有命令从仓库根目录运行。操作前先确认当前 Docker 主机和项目，尤其是远程 SSH 会话。
+面向四位开发者和操作仓库的 Agent。涵盖单园官网工作台和独立 GEO 检测站。团队用 Git 共享源码、锁文件、Dockerfile、Compose 和 SQL，每个环境使用自己的密码与数据库卷。所有命令从仓库根目录运行。操作前先确认当前 Docker 主机和项目，尤其是远程 SSH 会话。
 
 ## 1. 先判断在哪台机器上工作
 
@@ -8,10 +8,11 @@
 | --- | --- | --- |
 | 个人日常开发 | 个人电脑、独立工作副本 | 基础 Compose 叠加开发配置，开启 Watch |
 | 干净构建验收 | 个人电脑或隔离环境 | 基础 Compose，构建运行镜像，通过网关验证 |
+| 本机 GEO 联调 | 受控个人电脑 | 官网叠加 compose.geo.yaml，独立站叠加 compose.integration.yaml，两个项目分别保留本地配置与卷 |
 | 四人共同联调 | 云服务器，由部署负责人操作 | 固定项目名 team-website，基础 Compose，使用受控 .env |
 | 访问云端测试站 | 各成员自己电脑 | SSH 转发到云服务器回环端口，各用各的 SSH 账号 |
 
-运行下列命令。Docker 需要已启动，命令行需能连接到所选 Docker 引擎。项目使用 Compose v2，建议 2.32 或以上，开发机可用 Docker Desktop 或 Linux 上的 Engine 与 Compose 插件。初始化脚本用 Bash 和 OpenSSL。Windows 建议在 WSL2 文件系统里克隆并执行。
+运行下列命令。Docker 需要已启动，命令行需能连接到所选 Docker 引擎。项目使用 Compose v2，建议 2.32 或以上，开发机可用 Docker Desktop 或 Linux 上的 Engine 与 Compose 插件。官网初始化使用 Bash 和 OpenSSL。GEO 初始化另需本机安装 Node.js 24。Windows 建议在 WSL2 文件系统里克隆并执行。
 
 ```bash
 git status -sb
@@ -36,9 +37,9 @@ docker compose ps -a
 docker compose logs --tail 30 migrate
 ```
 
-- 脚本只在 .env 缺失时生成密码。`--demo` 允许插入虚构的招生简章和四个平台的总览样本。空库开发若希望自行录入内容，首次执行使用 `bash scripts/init-env.sh`。
+- 脚本只在 .env 缺失时生成密码。`--demo` 允许插入虚构的招生简章和旧演示样本，GEO 工作台只读取本园的实际检测。空库开发若希望自行录入内容，首次执行使用 `bash scripts/init-env.sh`。
 - `config --quiet` 成功时通常没有输出。完整 `config` 会展开密码，排查时只取 `--services`、`--images` 或 `--volumes`。
-- 等五个常驻服务变成 healthy。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次依次执行 001_single_site.sql、002_geo_answers.sql 和 003_geo_runs.sql，后续正常复跑只需看到完成提示。
+- 等五个常驻服务变成 healthy。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次依次执行 001_single_site.sql、002_geo_answers.sql、003_geo_runs.sql 和 004_geo_settings.sql，后续正常复跑只需看到完成提示。
 
 浏览器打开 [官网](http://127.0.0.1:8080/)、[招生简章](http://127.0.0.1:8080/admissions) 和 [管理端](http://127.0.0.1:8080/admin/)。在管理端点击“刷新”和“在官网查看”，核对标题、日期和段落。若改过 WEB_PORT，相应替换地址中的 8080。
 
@@ -55,9 +56,38 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 
 主机已装 Node 24 时也可运行 `node scripts/verify.mjs http://127.0.0.1:8080 --published`。验收参数只检查状态，不会写入或下架内容。
 
-### 数据总览
+### 本机 GEO 联调
 
-访问 [数据总览](http://127.0.0.1:8080/admin/dashboard)。基础 Compose 可读演示和历史。需发起提问时，先备份，再从根目录运行 `bash scripts/start-geo.sh`。它叠加 compose.geo.yaml 启用常驻 collector，并以 yqt-lianwen 项目运行 geo-qa/compose.yaml 和 compose.integration.yaml，不发布额外端口。旧版一次性采集任务请停用。下载慢时可用 `GEO_NPM_MIRROR=1 GEO_DEBIAN_MIRROR=1 bash scripts/start-geo.sh`。完整配置、验收和回退见[数据总览与联问工作台](geo-dashboard.md)。
+已有环境先备份，停止旧排期，等在途任务结束并确认结果已入库。保留项目名、客户编号、数据库卷、密钥卷、浏览器卷和两份本地配置。只在受控个人电脑上使用 `--local`，它会把 `GEO_LOCAL_ACCESS=true` 写入本地配置。该模式允许能访问本机工作台的人查看数据和发起可能产生费用的检测。默认关闭。切回关闭状态需显式设为 `false` 并重建 backend 和 collector。省略 `--local` 会沿用已有值。
+
+```bash
+node --version
+bash scripts/init-geo.sh --local
+bash scripts/start-geo.sh --local
+```
+
+初始化补充缺少的配置并核对客户绑定。启动脚本也会执行初始化，再逐项完成两套 Compose 解析、镜像构建、容器启动、迁移和只读检查。遇到不匹配的客户编号、摘要或网络时，先检查工作副本和配置备份。不要覆盖已有数据库密码或把不同环境的配置混用。
+
+下载慢时可用 `GEO_NPM_MIRROR=1 GEO_DEBIAN_MIRROR=1 bash scripts/start-geo.sh --local`。已有可信、同架构且匹配当前 Playwright 版本的 Chromium 基础镜像时，可运行 `CHROMIUM_BASE=geo-qa-chromium-base:1.66.0 bash scripts/start-geo.sh --local` 复用缓存。
+
+在仓库根目录用以下 Bash 函数分别管理两个项目。独立站提供私有网络，手工启动时先启动独立站，再启动工作台。以下检查不会提交任务。
+
+```bash
+website_geo() {
+  docker compose -f compose.yaml -f compose.geo.yaml "$@"
+}
+detector_geo() {
+  (cd geo-qa && docker compose -p "${GEO_QA_PROJECT:-yqt-lianwen}" -f compose.yaml -f compose.integration.yaml "$@")
+}
+detector_geo config --quiet
+website_geo config --quiet
+detector_geo ps -a
+website_geo ps -a
+detector_geo exec -T api node --input-type=module < geo-qa/deploy/check.mjs
+website_geo exec -T backend node --input-type=module - http://gateway --connected < scripts/verify-geo.mjs
+```
+
+两个 migrate 服务应成功退出，工作台六个常驻服务和检测站五个常驻服务应健康。访问 [GEO管理](http://127.0.0.1:8080/admin/geo)、[数据总览](http://127.0.0.1:8080/admin/dashboard) 和[维护站](http://127.0.0.1:3001/)。本次集成副本官网使用 8082。维护站请按配置的 `127.0.0.1` 地址登录。健康检查通过只代表进程、接口和数据库可用，实际平台登录和提问需要管理员另行验证。详见[操作与核对用量](geo-dashboard.md)。
 
 ## 3. 容器设计与边界
 
@@ -65,14 +95,26 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | --- | --- | --- | --- |
 | database | PostgreSQL 17，具名卷 postgres_data | database:5432 | pg_isready 通过 TCP 确认服务可用 |
 | migrate | Node + pg，按序执行 SQL 并授权 | 无 HTTP 端口 | 等数据库健康，成功退出 |
-| backend | NestJS，业务账号 website_reader | backend:3000 | 等迁移成功，/api/health 能读到公开视图 |
+| backend | NestJS，官网与 GEO 分别使用 website_reader、geo_reader | backend:3000 | 等迁移成功，/api/health 能读到公开视图 |
 | frontend | Next.js，服务端按请求渲染 | frontend:3000 | 等后端健康，/healthz 返回 200 |
 | admin | 构建模式由 Nginx 提供静态文件，开发模式由 Vite 提供 | admin:5173/admin/ | 独立启动，/admin/ 返回 200 |
 | gateway | Nginx 同源入口和 WebSocket 代理 | gateway:80 | 等三个应用健康，反代 /api/health 成功 |
+| collector | GEO 叠加配置中的常驻进程，使用 geo_collector | collector:3000 | 迁移完成后检查本地存储，持续同步检测结果 |
 
-只发布 `127.0.0.1:${WEB_PORT}:80`。官网使用 / 和 /admissions，管理端与其资源使用 /admin/，后端保留 /api/ 前缀。Docker 通过服务名解析地址。容器内的 localhost 指向该容器自身。管理端浏览器使用相对路径，Next.js 服务端读取 INTERNAL_API_URL，API 使用 PGHOST=database。主机 5432 无需监听，也不需要另装 PostgreSQL。
+工作台仅发布 `127.0.0.1:${WEB_PORT}:80`。官网使用 / 和 /admissions，管理端与其资源使用 /admin/，后端保留 /api/ 前缀。Docker 通过服务名解析地址。容器内的 localhost 指向该容器自身。管理端浏览器使用相对路径，Next.js 服务端读取 INTERNAL_API_URL，API 使用 PGHOST=database。主机 5432 无需监听，也不需要另装 PostgreSQL。
 
 `backend/Dockerfile` 从仓库根目录构建，使用根 .dockerignore 限制输入。migration 目标包含脚本与 SQL，runtime 目标运行编译后的 API 和生产依赖。官网运行 Next standalone 和静态资源，管理端运行 Vite 构建产物。三个应用的开发目标都包含 TypeScript 和开发依赖。网关配置来自 deploy/nginx.conf。镜像与数据库卷为两个独立生命周期。
+
+独立站由 `geo-qa/compose.yaml` 和 `geo-qa/compose.integration.yaml` 组成，默认项目名 `yqt-lianwen`。仅发布 `127.0.0.1:${GEO_ADMIN_PORT}:3000`。工作台 collector 通过独立的 Docker 网络连接 `geo-qa-api:3000`，不经宿主机端口。
+
+| 独立站服务 | 运行内容 | 运行边界 |
+| --- | --- | --- |
+| storage | PostgreSQL 17，数据库 detector | 仅站内网络访问，使用 detector_data 卷 |
+| migrate | 独立数据库迁移、角色授权和客户绑定 | 等 storage 健康，成功退出后启动 api |
+| api | 管理员会话、平台配置、客户任务、回传与用量 | 密钥使用 vault 加密卷，服务接口按客户凭证校验 |
+| doubao、qwen、yuanbao | 独立浏览器进程 | 各自使用独立登录卷和平台网络，仅 api 调用 |
+
+旧版个人测试台仅单独使用 `geo-qa/compose.yaml`，默认端口 3000。保留其独立项目名和登录卷。不要用旧版命令接管新版维护站项目。
 
 ## 4. 环境变量与密钥
 
@@ -83,27 +125,37 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | POSTGRES_PASSWORD | database、migrate | 新数据库的 postgres 管理员密码 |
 | APP_DB_PASSWORD | migrate、backend | 首次建立 website_reader 的密码，后端以 PGPASSWORD 接收 |
 | SITE_NAME | frontend、backend、collector | 官网园名，默认示范幼儿园 |
-| WEB_PORT | gateway | 唯一宿主机监听端口，默认 8080 |
-| SEED_DEMO | migrate、backend | true 提供未登录演示数据，个人工作区另行认证 |
-| GEO_TOKEN | backend、collector | 旧版真实数据只读令牌，不能与个人令牌复用 |
-| GEO_DB_PASSWORD | migrate、collector | geo_collector 独立密码 |
-| GEO_COMPETITORS | backend、collector | 竖线分隔的竞品名称 |
-| GEO_USERS | backend、collector | 个人账号与令牌，由 init-geo.sh 初始化 |
-| GEO_WORKSPACE_SECRET | collector | 稳定派生工作区，需备份 |
-| GEO_API_BASE_URL、GEO_API_KEY | collector | 联问内网源地址和可选网关令牌 |
-| GEO_PREVIOUS_API_BASE_URL、GEO_PREVIOUS_API_KEY | collector | 旧实例未结束任务的可选查询配置 |
-| GEO_NETWORK | 两套 Compose | 默认 yqt-geo-private，自定义时在 shell 中 export |
-| geo-qa/.env | 联问 | API_TOKEN、WORKER_TOKEN、VAULT_SECRET 独立生成，保留已有值 |
+| WEB_PORT | gateway、backend、collector | 官网工作台入口端口，默认 8080。用于本机 Host 和 Origin 校验 |
+| SEED_DEMO | 工作台 migrate | 允许填入虚构招生简章和旧演示样本，后者不会进入客户统计 |
+| GEO_LOCAL_ACCESS | backend、collector | 默认 false。只在受控本机使用 true，非本机部署保持关闭 |
+| GEO_DB_PASSWORD | 工作台 migrate、collector | geo_collector 独立密码 |
+| GEO_COMPETITORS | backend、collector | 竖线分隔的竞品名称，最多 19 个 |
+| GEO_CUSTOMER_ID | 两套项目 | 同一个稳定的客户 UUID。轮换凭证时保持不变 |
+| GEO_API_BASE_URL、GEO_API_KEY | collector | 后台访问的检测服务源地址、独立客户凭证。地址不含路径，默认 http://geo-qa-api:3000 |
+| GEO_PREVIOUS_API_BASE_URL、GEO_PREVIOUS_API_KEY | collector | 旧 V2 实例未结束任务的可选查询配置 |
+| GEO_NETWORK | 两套 Compose | 默认 yqt-geo-private。两个项目必须使用同一名称 |
+| geo-qa/.env | 独立站 | API_TOKEN 用于旧测试站。新版使用 WORKER_TOKEN 与 VAULT_SECRET，保留已有值 |
+| GEO_ADMIN_PORT | 独立站 api | 默认 3001，绑定本机回环地址 |
+| GEO_MANAGED | 独立站 api、三个网页进程 | 由 compose.integration.yaml 固定为 true，使用托管账号和实时接管。独立站 API 的构建目标为 `managed-api`，旧版独立测试用 `api`。这两个镜像只包含各自的页面和接口。x11vnc 与 Chromium 同镜像，构建时需可访问 Debian 软件源。无新增主机端口或卷。 |
+| GEO_ADMIN_PASSWORD、GEO_ADMIN_DIGEST | 独立站初始化、api | 仅管理员 DingYi 本机使用密码，初始化脚本生成摘要，容器只接收摘要 |
+| GEO_SERVICE_DIGEST、GEO_CUSTOMER_NAME | 独立站 migrate | 客户服务凭证的 SHA-256 摘要和客户名称 |
+| GEO_POSTGRES_PASSWORD | 独立站 storage、migrate | 独立数据库管理员密码 |
+| GEO_READER_PASSWORD、GEO_WRITER_PASSWORD | 独立站 migrate、api | detection_reader 和 detection_writer 各自独立的密码 |
+| CHROMIUM_BASE | start-geo.sh | 可选已有的可信浏览器基础镜像，默认按 Dockerfile 构建 |
 | GEO_NPM_MIRROR、GEO_DEBIAN_MIRROR | start-geo.sh | 仅在命令前设置为 1 启用 npm 和浏览器、Debian 构建镜像源 |
 | GEO_PLAYWRIGHT_MIRROR | start-geo.sh | 默认跟随 GEO_NPM_MIRROR，可在命令前单独设为 0 或 1 |
-| GEO_QA_PROJECT | start-geo.sh | 联问独立项目名，默认 yqt-lianwen，自定义时在 shell 中 export |
+| GEO_QA_PROJECT | start-geo.sh | 独立检测站项目名，默认 yqt-lianwen，自定义时在 shell 中 export |
 | COMPOSE_PROJECT_NAME | Compose | 同机多副本时写入每份 .env，每人使用不同的英文小写项目名和端口 |
 
-容器内数据库名固定为 kindergarten，角色和服务名在 compose.yaml 统一设置。真实密码、令牌及数据库导出禁止进入 Git、镜像、Agent 对话和公开日志。已有卷使用初始化时设置的密码。在 .env 直接换值不会重设数据库角色密码。需要轮换时由负责人先备份，在容器里用 psql 的 `\password` 交互命令更新指定角色，再同步 .env 并重建受影响服务。意外遗失配置先找回原有密钥。
+同机运行多套集成副本时，分别设置工作台项目名、维护站项目名、私有网络和两个回环入口端口。两套本地配置文件各自保存，权限为 0600。旧版个人工作区令牌已不参与鉴权。不要在聊天中提供管理员密码或在终端输出配置文件。
+
+工作台数据库名为 kindergarten，检测站数据库名为 detector。真实密码、令牌及数据库导出禁止进入 Git、镜像、Agent 对话和公开日志。已有卷使用初始化时设置的密码。在 .env 直接换值不会重设数据库角色密码。需要轮换时由负责人先备份，在容器里用 psql 的 `\password` 交互命令更新指定角色，再同步 .env 并重建受影响服务。意外遗失配置先找回原有密钥。
+
+修改管理员密码后重新执行初始化以更新摘要，再重建独立站 api。客户服务凭证轮换前先等批次结束，妥善保存原配置。工作台更新随机的 64 位小写十六进制凭证，独立站配置其 SHA-256 摘要。保持两端客户 ID 一致。重新运行初始化、迁移和启动检查。独立站迁移会撤销该客户的旧凭证，已撤销的摘要不能复用。
 
 ## 5. 每天如何改代码
 
-先在个人分支上启动开发模式。第一个终端保留 Watch 和日志，第二个终端进入同一目录执行检查。
+以下命令适用于基础官网开发。运行 GEO 集成环境时，使用第 2 节的启动脚本重建，避免基础配置替换正在运行的服务。第一个终端保留 Watch 和日志，第二个终端进入同一目录执行检查。
 
 ```bash
 docker compose -f compose.yaml -f compose.dev.yaml up --build --watch
@@ -143,7 +195,7 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
 
 ## 6. 数据库升级、备份和恢复
 
-新迁移命名方式与历史校验规则见 [数据库说明](database.md)。先在个人副本演练。迁移镜像在构建时复制 SQL，修改脚本后要重新构建。共享环境先备份，检查拟执行的代码，确认旧 API 与新结构的兼容性。可能破坏兼容性时先安排维护窗口。
+新迁移命名方式与历史校验规则见 [数据库说明](database.md)。先在个人副本演练。迁移镜像在构建时复制 SQL，修改脚本后要重新构建。共享环境先备份，检查拟执行的代码，确认旧 API 与新结构的兼容性。可能破坏兼容性时先安排维护窗口。以下更新命令仅用于基础官网。GEO 环境请按第 2 节的独立启动步骤更新。
 
 ```bash
 docker compose up -d --build
@@ -162,7 +214,19 @@ docker compose exec -T database pg_dump -U postgres -d kindergarten -Fc > "$back
 docker compose exec -T database pg_restore --list < "$backup"
 ```
 
-恢复演练在新的隔离 Compose 项目中执行。替换示例项目名并保持每次演练独立。新建数据库时只启动 database，等待 pg_isready 成功再恢复。以下命令使用上一步的 backup 变量。恢复目标需为空，禁止覆盖共享库。
+检测站需单独备份。在同一个终端定义第 2 节的 `detector_geo` 函数后执行。
+
+```bash
+umask 077
+mkdir -p "$HOME/team-db-backups"
+detector_backup="$HOME/team-db-backups/detector-$(date +%Y%m%d-%H%M%S).dump"
+detector_geo exec -T storage pg_dump -U postgres -d detector -Fc > "$detector_backup"
+detector_geo exec -T storage pg_restore --list < "$detector_backup"
+```
+
+独立站数据库备份可能包含未确认的临时原文，需限制访问并管理备份留存。数据库之外单独备份受保护配置、vault 及浏览器卷，确保备份时无任务写入。严禁让多个服务实例同时使用同一浏览器目录。两套数据库、两个迁移服务和各自的卷不可交叉使用。
+
+以下是官网数据库的恢复演练，在新的隔离 Compose 项目中执行。替换示例项目名并保持每次演练独立。新建数据库时只启动 database，等待 pg_isready 成功再恢复。以下命令使用上一步的 backup 变量。恢复目标需为空，禁止覆盖共享库。
 
 ```bash
 docker compose -p restore-check up -d --wait database
@@ -175,6 +239,8 @@ docker compose -p restore-check down
 恢复后由迁移服务创建或复用本环境的只读角色并授予视图权限。down 保留具名卷，再做恢复演练时更换项目名。仅当拥有明确授权且确认备份可用时才能删除指定卷。避免对共享环境运行 down -v、volume prune 和 system prune。
 
 ## 7. 云服务器交接与更新
+
+本节仅覆盖官网和发布检查。远端配置应保持 `GEO_LOCAL_ACCESS=false`，禁止将本机免登录环境直接迁入云端。
 
 **预览期间。** 在 GitHub 合并前，登录云服务器后用以下命令检查正在运行的环境。预览目录名与实际项目名不同，所有 Compose 命令都要带 `-p team-website`，包括第 6 节的备份命令。省略它可能让 Compose 选中另一套容器和数据卷。请勿在此目录执行个人开发的初始化和 Watch 命令。
 
@@ -231,8 +297,13 @@ ssh -N -L 127.0.0.1:18080:127.0.0.1:8080 用户名@服务器地址
 | 官网没有招生页 | 检查 /api/pages 的 404、SEED_DEMO 和当前上线指针。已存在的页面不会由演示脚本重新发布。 |
 | 网关 502 或页面无变化 | 看 gateway 和对应应用日志，核对 Compose 模式、项目名、监听目录、容器健康及服务地址。 |
 | 端口冲突或出现空数据库 | 核对 WEB_PORT、项目名与卷名。修改 Compose 项目名会选择另一套容器和数据卷。 |
+| 工作台 GEO 接口 403 | 在受控本机确认 GEO_LOCAL_ACCESS、WEB_PORT、访问地址和同源请求。配置变更后重建 backend 与 collector。 |
+| 平台全部暂不可用 | 检查 collector、私有网络和独立站 api。由管理员核对客户绑定、各平台配置和当前任务。 |
+| 接管窗口无法连接 | 确认已刷新维护站并登录、使用配置中的本机地址，检查网页进程和 API 健康状态。接管使用同源 WebSocket，切勿映射 5900、3100 或浏览器调试端口。旧标签页关闭后再点击接管。 |
+| 检测站登录失败 | 核对 127.0.0.1、GEO_ADMIN_PORT 与本人配置，确认已刷新密码摘要并重建 api。 |
+| 结果已回传但数据总览为空 | 核对客户、SITE_NAME、日期与平台。只有完整、联网已验证且正文非空的回答进入分析。 |
 | Git 拉取后页面仍是旧版 | 确认服务器运行目录、HEAD 与镜像构建时间，再重新构建受影响服务。 |
 
 ## 9. 给接手 Agent 的交接格式
 
-记录工作副本、Git 分支、Compose 项目名、模式、改动服务、是否迁移、执行命令和可复查结果。敏感信息使用变量名。清楚说明哪些检查只验证了配置、哪些已在引擎上实际运行、哪些已在浏览器验证。当前范围是受控联调站，公网域名、HTTPS、管理端登录及写入权限另行配置。
+记录工作副本、Git 分支、Compose 项目名、模式、改动服务、是否迁移、执行命令和可复查结果。敏感信息使用变量名。清楚说明哪些检查只验证了配置、哪些已在引擎上实际运行、哪些已在浏览器验证。本机免登录只供开发。生产部署还需工作台统一登录、员工权限及受控 HTTPS 入口。

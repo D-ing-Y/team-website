@@ -1,4 +1,4 @@
-import { failure, outcomeSchema, type WebPlatform } from './types.js';
+import { failure, outcomeSchema, type Continuation, type WebPlatform } from './types.js';
 import { loginState, type LoginCommand, type LoginState } from './site-contract.js';
 
 export function workerClient(token: string, urls: Record<WebPlatform, string | undefined>) {
@@ -14,12 +14,24 @@ export function workerClient(token: string, urls: Record<WebPlatform, string | u
     if (data.platform !== platform) return { state: 'offline' };
     return loginState.parse({ state: data.state ?? (data.ready ? 'ready' : 'idle') });
   }
+  async function takeover(platform: WebPlatform, profile: string, action: 'open' | 'close'): Promise<LoginState> {
+    const url = urls[platform];
+    if (!url) return { state: 'offline' };
+    const res = await fetch(new URL('/takeover', url), {
+      method: 'POST', headers, signal: AbortSignal.timeout(45_000),
+      body: JSON.stringify({ profile, action }), redirect: 'error',
+    });
+    if (!res.ok) return { state: 'offline' };
+    return loginState.parse(await res.json());
+  }
   return {
-    async ask(platform: WebPlatform, question: string, signal: AbortSignal, profile?: string) {
+    openLive: (platform: WebPlatform, profile: string) => takeover(platform, profile, 'open'),
+    closeLive: (platform: WebPlatform, profile: string) => takeover(platform, profile, 'close'),
+    async ask(platform: WebPlatform, question: string, signal: AbortSignal, profile?: string, continuation?: Continuation) {
       const url = urls[platform];
       if (!url) return failure('worker_not_configured');
       const res = await fetch(new URL('/ask', url), {
-        method: 'POST', headers, signal, body: JSON.stringify({ platform, question, profile }), redirect: 'error',
+        method: 'POST', headers, signal, body: JSON.stringify({ platform, question, profile, continuation }), redirect: 'error',
       });
       if (!res.ok) return failure('worker_http_' + res.status);
       const parsed = outcomeSchema.safeParse(await res.json());

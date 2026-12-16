@@ -1,3 +1,7 @@
+# 浏览器接管
+
+维护站的 noVNC 客户端由 [@novnc/novnc 1.7.0](https://github.com/novnc/noVNC/tree/v1.7.0) 构建，遵循 MPL-2.0。维护站提供 `/novnc-LICENSE.txt`。浏览器镜像的 x11vnc 由 Debian 安装，版权说明见镜像内 `/usr/share/doc/x11vnc/copyright`。
+
 # 第三方图标
 
 平台标识来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，使用 `@lobehub/icons-static-svg@1.107.0` 中的 doubao-color、deepseek-color、yuanbao-color 和 qwen-color。各品牌的商标权由相应权利人持有。

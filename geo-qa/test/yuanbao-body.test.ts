@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { askWeb } from '../src/web/index.js';
 import { readYuanbaoAnswer } from '../src/web/yuanbao-answer.js';
-import { yuanbao } from './web-pages.js';
+import { loadChatPage, yuanbao } from './web-pages.js';
 
 let browser: Browser;
 before(async () => { browser = await chromium.launch({ headless: process.env.TEST_HEADED !== '1' }); });
@@ -16,7 +16,7 @@ type Scenario = 'preview' | 'generating' | 'multiple' | 'no-toolbar' | 'replaced
 async function fixture(scenario: Scenario, run: (page: Page) => Promise<void>) {
   const page = await browser.newPage({ offline: true });
   try {
-    await page.setContent(yuanbao);
+    await loadChatPage(page, yuanbao);
     await page.evaluate(({ scenario, preview, finalText }) => {
       // The inline handler creates a normal turn. Change it synchronously before
       // the first adapter poll, without submitting anything outside this fixture.

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { failure, isWeb, platforms, type Ask, type Outcome, type Platform, type Result,
+import { failure, retryBeforeSend, isWeb, platforms, type Ask, type Outcome, type Platform, type Result,
   type Run, type WebPlatform } from './types.js';
 
 export interface RunnerOptions {
@@ -9,15 +9,26 @@ export interface RunnerOptions {
   timeoutMs: number;
   pollMs?: number;
   ttlMs?: number;
+  // Opt in only on the managed service. The standalone v1 scheduler is unchanged.
+  recoveryMs?: number;
+  held?: (platform: WebPlatform) => boolean;
 }
 
+export type Alert = {
+  platform: WebPlatform; reason: string; deadline: string; questionIndex: number;
+  stage: 'before_send' | 'after_send';
+};
+
 type Batch = {
+  deadline: number;
+  pause?: (platform: WebPlatform, index:number, reason:string) => Promise<void>;
   id: string;
   total: number;
   finished: number;
   records: Map<number, Result>;
   pending: Set<Platform>;
   expiry?: NodeJS.Timeout;
+  persist?: (result: Result) => Promise<void>;
 };
 
 // Abort cooperating adapters first, allowing a brief window for returning partial text.
@@ -54,6 +65,8 @@ export class Runs {
   // One promise chain per platform, shared across batches.
   private readonly tails = new Map<Platform, Promise<void>>();
   private readonly paused = new Set<WebPlatform>();
+  private readonly issues = new Map<WebPlatform, Alert>();
+  get alerts() { return [...this.issues.values()]; }
   private readonly stop = new AbortController();
 
   constructor(private readonly options: RunnerOptions) {}
@@ -61,11 +74,11 @@ export class Runs {
   get empty() { return this.batches.size === 0; }
   get running() { return [...this.batches.values()].some(b => b.finished < b.total); }
 
-  submit(questions: string[], selected: readonly Platform[] = platforms) {
+  submit(questions: string[], selected: readonly Platform[] = platforms, persist?: Batch['persist'], pause?: Batch['pause']) {
     const id = randomUUID();
     const total = questions.length * selected.length;
     const batch: Batch = {
-      id, total, finished: 0, records: new Map(), pending: new Set(selected),
+      id, total, persist, pause, deadline: Date.now() + (this.options.recoveryMs ?? 0), finished: 0, records: new Map(), pending: new Set(selected),
     };
     this.batches.set(id, batch);
     for (const platform of selected) {
@@ -102,15 +115,74 @@ export class Runs {
     }
   }
 
+  // One absolute deadline for the batch, never another ten minutes per question or retry.
+  private async recover(batch: Batch, platform: WebPlatform, index: number, question: string): Promise<Outcome> {
+    const key = batch.id + ':' + platform + ':' + index;
+    let resume = false;
+    let last: Outcome | undefined;
+    let unverified: Outcome | undefined;
+    let retries = 0;
+    const signal = this.stop.signal;
+    const remaining = () => Math.max(0, batch.deadline - Date.now());
+    const wait = async (ms:number) => sleep(Math.min(remaining(),ms),undefined,{signal}).catch(()=>{});
+    try {
+      while (!signal.aborted && remaining() > 0) {
+        if (last) {
+          await wait(this.options.pollMs ?? Math.min(12_000, 3000 * (1 + Math.floor(retries / 3))));
+          if (signal.aborted || !remaining()) break;
+          if (this.options.held?.(platform)) continue;
+          if (last.answer_status === 'needs_login' || last.error === 'manual_control' || last.error === 'worker_busy') {
+            const probe = AbortSignal.any([signal,AbortSignal.timeout(Math.min(5_000,remaining()))]);
+            if (!await this.options.ready(platform,probe).catch(()=>false)) continue;
+          }
+        }
+        if (!remaining() || signal.aborted) break;
+        const outcome = this.options.held?.(platform) ? failure('manual_control')
+          : await boundedAsk(s => this.options.ask(platform,question,s,{key,resume}),
+            Math.min(this.options.timeoutMs + 1500,remaining()),signal);
+        if (outcome.answer_status === 'completed' && outcome.answer.trim()) {
+          if (outcome.search_status === 'verified' || unverified) return outcome;
+          unverified = outcome; // A delayed source panel gets one more read, never a new prompt.
+        }
+        if (outcome.error === 'continuation_lost') {
+          if (unverified) return unverified;
+          if (last?.answer) return {...last,answer_status:'partial',error:'continuation_lost'};
+          return last?.error==='send_uncertain' ? last : outcome;
+        }
+        // Once a send may have occurred this flag can never be reset, even on transport failure.
+        resume ||= !retryBeforeSend(outcome.error);
+        last = outcome;
+        retries++;
+        const reason = outcome.error || (unverified ? 'unverified' : 'empty_answer');
+        this.issues.set(platform,{platform,reason,deadline:new Date(batch.deadline).toISOString(),
+          stage:resume ? 'after_send' : 'before_send',questionIndex:index});
+        if (!this.paused.has(platform)) {
+          this.paused.add(platform);
+          if (batch.pause) {
+            while (!signal.aborted && remaining()) {
+              try { await batch.pause(platform,index,reason); break; }
+              catch { await wait(3000); }
+            }
+          }
+        }
+      }
+      return unverified ?? { ...failure('recovery_timeout', last?.answer ? 'partial' : 'failed'), answer:last?.answer ?? '' };
+    } finally {
+      this.paused.delete(platform);
+      this.issues.delete(platform);
+    }
+  }
+
   private async process(batch: Batch, questions: string[], platform: Platform) {
     const web = isWeb(platform);
     for (let i = 0; i < questions.length; ) {
       const key = i * platforms.length + platforms.indexOf(platform);
-      if (web) await this.waitUntilReady(platform);
+      const managed = web && !!this.options.recoveryMs;
+      if (web && !managed) await this.waitUntilReady(platform);
       if (this.stop.signal.aborted) return;
       batch.records.delete(key);
       // Worker enforces the same question deadline, leave transport time for its partial result.
-      const result = await boundedAsk(
+      const result = managed ? await this.recover(batch,platform,i,questions[i]) : await boundedAsk(
         signal => this.options.ask(platform, questions[i], signal),
         this.options.timeoutMs + (web ? 1500 : 0), this.stop.signal,
       );
@@ -118,7 +190,17 @@ export class Runs {
         ...result, question_index: i, question: questions[i], platform,
         channel: web ? 'consumer_web' : 'official_api',
       });
-      if (web && result.answer_status === 'needs_login') {
+      // A failed database write must never repeat the platform call.
+      while (batch.persist && !this.stop.signal.aborted) {
+        try {
+          await batch.persist(batch.records.get(key)!);
+          break;
+        } catch {
+          console.warn('GEO 结果写入待重试');
+          await sleep(3000, undefined, {signal:this.stop.signal}).catch(() => {});
+        }
+      }
+      if (web && !managed && result.answer_status === 'needs_login') {
         this.paused.add(platform);
         // Only an explicit pre-send login interruption permits continuing this question.
         if (result.error === 'needs_login') continue;
@@ -128,6 +210,10 @@ export class Runs {
     }
     batch.pending.delete(platform);
     if (!batch.pending.size && !this.stop.signal.aborted) {
+      if (batch.persist) {
+        this.batches.delete(batch.id);
+        return;
+      }
       batch.expiry = setTimeout(() => this.batches.delete(batch.id), this.options.ttlMs ?? 3_600_000);
       batch.expiry.unref();
     }

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Locator, Page } from 'playwright';
 import type { Outcome, Source, WebPlatform } from '../types.js';
+import { activeQwen } from './qwen-answer.js';
 import { doubao, qwen, selectors, yuanbao } from './selectors.js';
 
 type Search = Pick<Outcome, 'sources' | 'search_status' | 'search_evidence'>;
@@ -40,7 +41,7 @@ async function readCards(platform: WebPlatform, panel: Locator, reqId: string, i
       }), { id: reqId, body: doubao.body, inline });
     for (const card of cards) add(items, card.url, card.title, card.site);
   } else if (platform === 'qwen') {
-    const cards = await panel.locator(qwen.cards).filter({ visible: true })
+    const cards = await panel.locator(qwen.cards + activeQwen).filter({ visible: true })
       .evaluateAll(nodes => nodes.map(node => node.getAttribute('data-click-extra')));
     for (const raw of cards) {
       if (!raw) continue;
@@ -66,14 +67,15 @@ async function readCards(platform: WebPlatform, panel: Locator, reqId: string, i
 
 
 // A matching phrase or link inside a generated answer is never platform evidence.
-const outsideAnswer = ':not(.qk-markdown, .qk-markdown *, .hyc-content-md, .hyc-content-md *, .hyc-content-md-done, .hyc-content-md-done *)';
+const outsideQwen = ':not(:is(' + qwen.body + '), :is(' + qwen.body + ') *)';
+const outsideAnswer = outsideQwen + ':not(.hyc-content-md, .hyc-content-md *, .hyc-content-md-done, .hyc-content-md-done *)';
 
 export async function extractSearch(
   platform: WebPlatform, page: Page, turn: Locator, signal: AbortSignal, entryWaitMs = 0,
 ): Promise<Search> {
   const ui = selectors[platform];
   const isDoubao = platform === 'doubao';
-  const outside = isDoubao ? ':not(' + doubao.body + ', ' + doubao.body + ' *)' : outsideAnswer;
+  const outside = platform === 'qwen' ? outsideAnswer + activeQwen : isDoubao ? ':not(' + doubao.body + ', ' + doubao.body + ' *)' : outsideAnswer;
   let panel = page.locator(ui.panel + outside).filter({ visible: true }).first();
   const workflow = turn.locator(doubao.workflow + outside + ':not(a[href], a[href] *)')
     .filter({ hasText: doubaoSummary, visible: true }).first();
@@ -105,12 +107,12 @@ export async function extractSearch(
         result.search_evidence = 'search_completed';
       }
       if (platform === 'qwen') {
-        const anchor = turn.locator(qwen.reference + outsideAnswer).first();
+        const anchor = turn.locator(qwen.reference + outside).filter({ visible: true }).last();
         reqId = await anchor.evaluateAll(([el]) => el?.id.slice('reference-link-anchor-'.length) ?? '');
         if (reqId) {
-          const count = turn.getByText(/^\s*\d+\s*[篇条]来源\s*$/).filter({ visible: true }).first();
-          trigger = await count.isVisible() && !await count.evaluate(el => !!el.closest('.qk-markdown'))
-            ? count : anchor;
+          const count = turn.getByText(/^\s*\d+\s*[篇条]来源\s*$/).and(turn.locator(outside))
+            .filter({ visible: true }).first();
+          trigger = await count.isVisible() ? count : anchor;
           if (await trigger.isVisible() || await panel.isVisible()) break;
         }
       } else if (isDoubao) {

@@ -56,7 +56,7 @@ async function migrate() {
     await db.query('CREATE ROLE geo_reader LOGIN PASSWORD ' + pg.escapeLiteral(readKey));
   }
   await db.query('GRANT USAGE ON SCHEMA geo TO geo_reader');
-  await db.query('GRANT SELECT ON geo.samples, geo.history, geo.history_item TO geo_reader');
+  await db.query('GRANT SELECT ON geo.samples, geo.history, geo.history_item, geo.settings TO geo_reader');
 
   const writer = process.env.GEO_DB_PASSWORD;
   if (writer) {
@@ -67,7 +67,7 @@ async function migrate() {
     }
     await db.query('GRANT USAGE ON SCHEMA geo TO geo_collector');
     await db.query('REVOKE INSERT ON geo.collection FROM geo_collector');
-    await db.query('GRANT SELECT, INSERT, UPDATE ON geo.run TO geo_collector');
+    await db.query('GRANT SELECT, INSERT, UPDATE ON geo.run, geo.settings TO geo_collector');
     await db.query('GRANT SELECT, INSERT, DELETE ON geo.result TO geo_collector');
   }
   if (process.env.SEED_DEMO === 'true') {

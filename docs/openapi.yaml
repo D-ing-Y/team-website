@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: 单园官网与管理端读取接口
-  version: 0.3.0
-  description: 官网公开内容与管理端 GEO 总览。真实监测数据需要独立访问令牌。
+  title: 单园官网与 GEO 工作台
+  version: 0.4.0
+  description: 官网公开内容与当前园所的 GEO 数据。开发期 GEO 接口仅在显式启用的本机环境开放，工作台提供客户身份。写请求必须是同源 JSON 请求。
 servers:
   - url: /
 paths:
@@ -86,8 +86,7 @@ paths:
   /api/geo/overview:
     get:
       operationId: getGeoOverview
-      summary: 按北京时间自然日统计当前园所，含今天。无令牌时仅允许访问已启用的演示数据。
-      security: [{ geoToken: [] }, {}]
+      summary: 按北京时间自然日统计当前园所，含今天，只统计本园实际检测。
       parameters:
         - $ref: '#/components/parameters/Days'
         - $ref: '#/components/parameters/Platform'
@@ -98,13 +97,12 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Overview' }
         '400': { description: 周期、平台或重复参数无效 }
-        '401': { description: 未提供有效访问令牌 }
+        '403': { $ref: '#/components/responses/LocalOnly' }
         '503': { description: 数据库或监测配置不可用 }
   /api/geo/answers:
     get:
       operationId: getGeoAnswers
-      summary: 相同筛选条件下的 AI 原话，按日期倒序，每页 10 条。只有演示模式免令牌。
-      security: [{ geoToken: [] }, {}]
+      summary: 相同筛选条件下的 AI 原话，按日期倒序，每页 10 条。
       parameters:
         - $ref: '#/components/parameters/Days'
         - $ref: '#/components/parameters/Platform'
@@ -132,12 +130,11 @@ paths:
                     sentiment: { type: string, nullable: true }
                     citations: { type: array, items: { type: string, format: uri } }
         '400': { description: 筛选条件或页码无效 }
-        '401': { description: 未提供有效访问令牌 }
+        '403': { $ref: '#/components/responses/LocalOnly' }
         '503': { description: 数据库或监测配置不可用 }
   /api/geo/runs:
     get:
-      summary: 当前工作区历史，分页按创建时间降序
-      security: [{ geoToken: [] }]
+      summary: 当前园所历史，分页按创建时间降序
       parameters:
         - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
       responses:
@@ -146,12 +143,11 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/GeoRun' } }
-        '401': { description: 需要个人操作令牌 }
+        '403': { $ref: '#/components/responses/LocalOnly' }
         '400': { description: 页码无效 }
         '503': { description: 暂时无法读取历史 }
     post:
-      summary: 按工作区和提交编号幂等创建批次。受理状态未知时禁止自动重发。
-      security: [{ geoToken: [] }]
+      summary: 按园所和提交编号幂等创建本地批次。仅确认未受理时可在 10 分钟内重试，受理状态未知时只查询原编号。
       requestBody:
         required: true
         content:
@@ -175,18 +171,17 @@ paths:
                 properties:
                   id: { type: string, format: uuid }
         '400': { description: 无效参数 }
-        '401': { description: 需要个人操作令牌 }
-        '409': { description: 提交编号冲突、有进行中的任务或账号未就绪 }
-        '503': { description: 写入或联问服务不可用 }
+        '403': { $ref: '#/components/responses/LocalOnly' }
+        '409': { description: 提交编号冲突或本园已有进行中的任务 }
+        '503': { description: 暂时无法确认本地任务 }
   /api/geo/runs/{id}:
     get:
-      summary: 读取当前工作区的已保存快照与历史原文，返回本地编号
-      security: [{ geoToken: [] }]
+      summary: 读取当前园所的已保存快照与历史原文，返回本地编号
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: 未验证、失败和暂停项也保留。结果中的来源和正文引用分别存放。
+          description: 等待期间统一显示检测中，不返回运维状态。结束后无有效回答的条目仅给出空结果。来源和正文引用分别存放。
           content:
             application/json:
               schema:
@@ -198,97 +193,63 @@ paths:
                       results:
                         type: array
                         items: { $ref: '#/components/schemas/GeoResult' }
-        '401': { description: 需要个人操作令牌 }
+        '403': { $ref: '#/components/responses/LocalOnly' }
         '404': { description: 批次不存在或无权读取 }
         '503': { description: 暂时无法读取历史 }
-  /api/geo/qa/config:
+  /api/geo/settings:
     get:
-      summary: 当前个人工作区 DeepSeek 状态
-      security: [{ geoToken: [] }]
+      operationId: getGeoSettings
+      summary: 读取本园共享设置，首次返回空数组、版本 0 和空时间
       responses:
-        '200': { $ref: '#/components/responses/Config' }
-        '401': { description: 需要个人操作令牌 }
-        '503': { description: 联问不可用 }
-  /api/geo/qa/config/deepseek:
+        '200': { $ref: '#/components/responses/Settings' }
+        '403': { $ref: '#/components/responses/LocalOnly' }
+        '503': { description: 暂时无法读取设置 }
     put:
-      summary: 保存当前工作区密钥，仅联问加密存储
-      security: [{ geoToken: [] }]
+      operationId: saveGeoSettings
+      summary: 用读取到的版本保存草稿，允许空数组。不会发起检测。
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [key, model]
-              properties:
-                key: { type: string, writeOnly: true }
-                model: { type: string }
+            schema: { $ref: '#/components/schemas/GeoSettings' }
       responses:
-        '200': { $ref: '#/components/responses/Config' }
-        '400': { description: 配置无效 }
-        '401': { description: 需要个人操作令牌 }
-        '409': { description: 工作区忙 }
-        '503': { description: 联问不可用 }
-    delete:
-      summary: 移除个人 DeepSeek 配置
-      security: [{ geoToken: [] }]
-      responses:
-        '200': { $ref: '#/components/responses/Config' }
-        '401': { description: 需要个人操作令牌 }
-        '409': { description: 工作区忙 }
-        '503': { description: 联问不可用 }
-  /api/geo/qa/login/{platform}:
-    parameters:
-      - { in: path, name: platform, required: true, schema: { type: string, enum: [doubao, qwen, yuanbao] } }
+        '200': { $ref: '#/components/responses/Settings' }
+        '400': { description: 设置无效 }
+        '403': { $ref: '#/components/responses/LocalOnly' }
+        '409': { description: 设置已更新，请重新读取 }
+        '503': { description: 暂时无法保存设置 }
+  /api/geo/platforms:
     get:
-      summary: 检查网页账号
-      security: [{ geoToken: [] }]
+      operationId: getGeoPlatforms
+      summary: 返回平台可用性，隐藏账号及维护详情
       responses:
-        '200': { $ref: '#/components/responses/Login' }
-        '401': { description: 需要个人操作令牌 }
-        '503': { description: 联问不可用 }
-    post:
-      summary: 个人网页登录操作，字段同联问站点契约，text 上限 128
-      security: [{ geoToken: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '../geo-qa/openapi.json#/paths/~1site~1login~1{platform}/post/requestBody/content/application~1json/schema' }
-      responses:
-        '200': { $ref: '#/components/responses/Login' }
-        '400': { description: 无效操作 }
-        '401': { description: 需要个人操作令牌 }
-        '409': { description: 工作区忙 }
-        '503': { description: 联问不可用 }
+        '200':
+          description: 是否可接收检测。服务短暂中断时可使用最近 10 分钟的可用性。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [platforms]
+                properties:
+                  platforms:
+                    type: array
+                    items:
+                      type: object
+                      required: [platform, available]
+                      properties:
+                        platform: { $ref: '#/components/schemas/Platform' }
+                        available: { type: boolean }
+        '403': { $ref: '#/components/responses/LocalOnly' }
+        '503': { description: 暂时无法读取平台状态 }
 components:
   responses:
-    Config:
-      description: 不返回密钥
+    LocalOnly:
+      description: 本机访问未启用或请求来源不符合要求。
+    Settings:
+      description: 设置及最新版本号
       content:
         application/json:
-          schema:
-            type: object
-            properties:
-              deepseek:
-                type: object
-                properties:
-                  configured: { type: boolean }
-                  model: { type: string }
-    Login:
-      description: 临时画面禁止缓存
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              state: { type: string, enum: [idle, loading, login, ready, busy, offline] }
-              image: { type: string }
-              width: { type: number }
-              height: { type: number }
-              error: { type: string }
-  securitySchemes:
-    geoToken: { type: http, scheme: bearer }
+          schema: { $ref: '#/components/schemas/GeoSettings' }
   parameters:
     Days:
       in: query
@@ -300,19 +261,28 @@ components:
       description: 省略时统计所有平台
       schema: { $ref: '#/components/schemas/Platform' }
   schemas:
+    GeoSettings:
+      type: object
+      additionalProperties: false
+      required: [questions, platforms, version, updatedAt]
+      properties:
+        questions: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 4000 } }
+        platforms: { type: array, maxItems: 4, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time, nullable: true, readOnly: true }
     GeoRun:
       type: object
       required: [id, status, createdAt, questions, platforms, finished, total, paused]
       properties:
         id: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
-        status: { type: string, enum: [submitting, running, completed, rejected, uncertain, interrupted] }
-        issue: { type: string, nullable: true }
+        status: { type: string, enum: [running, completed, ended], description: 检测中、全部处理完毕或提前结束 }
+        issue: { type: string, nullable: true, description: 仅保留兼容字段，始终为 null }
         questions: { type: array, items: { type: string } }
         platforms: { type: array, items: { $ref: '#/components/schemas/Platform' } }
         finished: { type: integer }
         total: { type: integer }
-        paused: { type: array, items: { $ref: '#/components/schemas/Platform' } }
+        paused: { type: array, maxItems: 0, description: 兼容字段，始终为空, items: { $ref: '#/components/schemas/Platform' } }
     GeoLink:
       type: object
       properties:
@@ -325,10 +295,9 @@ components:
         question_index: { type: integer }
         question: { type: string }
         platform: { $ref: '#/components/schemas/Platform' }
-        channel: { type: string, enum: [official_api, consumer_web] }
         answer: { type: string }
-        answer_status: { type: string, enum: [completed, partial, failed, needs_login] }
-        search_status: { type: string, enum: [verified, unverified, failed] }
+        answer_status: { type: string, enum: [completed, empty] }
+        search_status: { type: string, enum: [verified, unverified] }
         search_evidence: { type: string, nullable: true }
         error: { type: string, nullable: true }
         sources: { type: array, items: { $ref: '#/components/schemas/GeoLink' } }
@@ -347,12 +316,9 @@ components:
         top5: { type: number }
     Overview:
       type: object
-      required: [brand, demo, start, end, questions, ranking, trend, platforms, sentiment, citations]
+      required: [brand, start, end, questions, ranking, trend, platforms, sentiment, citations, sourceCount]
       properties:
         brand: { type: string }
-        demo: { type: boolean }
-        operator: { type: boolean }
-        connected: { type: boolean }
         sourceCount: { type: integer }
         start: { type: string, format: date }
         end: { type: string, format: date }

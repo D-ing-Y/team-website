@@ -1,7 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Alert, Badge, Button, ConfigProvider, Empty, Skeleton, Tag } from 'antd';
-import { ExportOutlined, ReadOutlined, ReloadOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined, ExportOutlined, HomeOutlined, PieChartOutlined, RadarChartOutlined,
+  ReloadOutlined, SlidersOutlined,
+} from '@ant-design/icons';
 import './style.css';
 
 type Page = {
@@ -59,7 +62,7 @@ function PagePreview({ result }: { result?: Result<Page | null> }) {
   );
 }
 
-function App() {
+function Publication() {
   const [attempt, setAttempt] = useState(0);
   const [health, setHealth] = useState<Result<boolean>>();
   const [page, setPage] = useState<Result<Page | null>>();
@@ -87,35 +90,57 @@ function App() {
   }
 
   return (
-    <>
-      <header><div className="wrap"><ReadOutlined /> 官网工作台<Button style={{ marginLeft: 'auto' }} href="/admin/dashboard">数据总览</Button></div></header>
-      <main className="wrap">
-        <div className="row">
-          <h1>发布检查</h1>
-          <Button type="primary" loading={!page || !health} icon={<ReloadOutlined />} onClick={refresh}>
-            刷新
-          </Button>
-        </div>
-        <section aria-label="服务状态" aria-live="polite">
-          {!health && <Badge status="processing" text="正在检查服务" />}
-          {health && ('error' in health
-            ? <Alert type="warning" showIcon title="服务检查失败，请检查后端与数据库连接。" />
-            : <Badge status="success" text="接口与数据库连接正常" />)}
-        </section>
-        <article aria-label="招生简章公开版本" aria-live="polite">
-          <PagePreview result={page} />
-        </article>
-      </main>
-    </>
+    <div className="publication">
+      <div className="row">
+        <h1>发布检查</h1>
+        <Button type="primary" loading={!page || !health} icon={<ReloadOutlined />} onClick={refresh}>
+          刷新
+        </Button>
+      </div>
+      <section aria-label="服务状态" aria-live="polite">
+        {!health && <Badge status="processing" text="正在检查服务" />}
+        {health && ('error' in health
+          ? <Alert type="warning" showIcon title="服务检查失败，请检查后端与数据库连接。" />
+          : <Badge status="success" text="接口与数据库连接正常" />)}
+      </section>
+      <article aria-label="招生简章公开版本" aria-live="polite">
+        <PagePreview result={page} />
+      </article>
+    </div>
   );
 }
 
-const dashboard = ['/admin/dashboard', '/admin/dashboard/'].includes(location.pathname);
-const GeoPage = lazy(() => import('./geo/Dashboard'));
-if (dashboard) document.title = '数据总览 · 官网工作台';
+const Dashboard = lazy(() => import('./geo/Dashboard'));
+const Management = lazy(() => import('./geo/Management'));
+const publication = { path: '/admin/', label: '发布检查', icon: <CheckCircleOutlined />, Page: Publication };
+const analysis = [
+  { path: '/admin/dashboard', label: '数据总览', icon: <PieChartOutlined />, Page: Dashboard },
+  { path: '/admin/geo', label: 'GEO管理', icon: <SlidersOutlined />, Page: Management },
+];
+const current = analysis.find(item => item.path === location.pathname.replace(/\/$/, '')) ?? publication;
+function navLink(item: typeof current) {
+  return <a key={item.path} href={item.path} aria-current={current === item ? 'page' : undefined}>
+    {item.icon}{item.label}
+  </a>;
+}
+document.title = current.label + ' · 官网工作台';
 
 createRoot(document.getElementById('root')!).render(
-  <ConfigProvider theme={{ token: { colorPrimary: '#146557', borderRadius: 8 } }}>
-    {dashboard ? <Suspense fallback={<Skeleton active />}><GeoPage /></Suspense> : <App />}
+  <ConfigProvider theme={{ token: { colorPrimary: '#3864fa', borderRadius: 8, controlHeight: 36 } }}>
+    <div className="geo">
+      <aside>
+        <div className="identity"><RadarChartOutlined />官网工作台</div>
+        <nav aria-label="官网工作台">
+          <small>数据分析</small>
+          {analysis.map(navLink)}
+          <small>内容管理</small>
+          {navLink(publication)}
+          <a href="/"><HomeOutlined />返回官网</a>
+        </nav>
+      </aside>
+      <main>
+        <Suspense fallback={<Skeleton active />}><current.Page /></Suspense>
+      </main>
+    </div>
   </ConfigProvider>
 );

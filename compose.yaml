@@ -52,8 +52,9 @@ services:
       <<: *pg-client
       SITE_NAME: ${SITE_NAME:-示范幼儿园}
       GEO_COMPETITORS: ${GEO_COMPETITORS:-}
-      GEO_USERS: ${GEO_USERS:-}
-      GEO_TOKEN: ${GEO_TOKEN:-}
+      GEO_LOCAL_ACCESS: ${GEO_LOCAL_ACCESS:-false}
+      GEO_CUSTOMER_ID: ${GEO_CUSTOMER_ID:-}
+      WEB_PORT: ${WEB_PORT:-8080}
       SEED_DEMO: ${SEED_DEMO:-false}
       PGUSER: website_reader
       PGPASSWORD: ${APP_DB_PASSWORD:?业务账号密码不能为空}

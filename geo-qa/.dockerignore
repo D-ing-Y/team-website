@@ -20,3 +20,10 @@ public/**
 **/*.key
 **/*.pem
 **/*.p12
+
+!database/
+!database/migrate.mjs
+!database/migrations/
+!database/migrations/*.sql
+
+!openapi.v2.json

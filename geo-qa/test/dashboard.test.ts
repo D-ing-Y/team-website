@@ -26,6 +26,8 @@ test('测试台用豆包网页登录、单独配置 DeepSeek，恢复测试结�
   const commands: string[] = [];
   let allowLogin = false;
   const workers: ReturnType<typeof workerClient> = {
+    async openLive() { return { state:'offline' }; },
+    async closeLive() { return { state:'idle' }; },
     async status(platform, _signal, profile) {
       seen.add(platform);
       return {state: profile && signedIn.has(profile + platform) ? 'ready' : 'idle'};

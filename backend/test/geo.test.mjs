@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dateRange, summarize } from '../dist/geo/metrics.js';
-import { annotate, snapshot } from '../dist/geo/outcomes.js';
-import { identity, workspace } from '../dist/geo/auth.js';
-import { submission } from '../dist/geo/sync.js';
+import { annotate, snapshot, customerResults } from '../dist/geo/outcomes.js';
+import { customerOwner, localAccess } from '../dist/geo/auth.js';
+import { submission, settings } from '../dist/geo/sync.js';
+import { GeoService, NotAccepted } from '../dist/geo/provider.js';
 import { readFileSync } from 'node:fs';
 
 const dates = dateRange(3, Date.parse('2026-12-31T16:00:00Z'));
@@ -38,6 +39,7 @@ test('ties, nested recommendations, sentiment, domains and platform denominators
   assert.deepEqual(result.citations, [{ domain: 'example.org', count: 5 }]);
   assert.deepEqual(result.platforms.map(p => p.rate), [50, 0, 100, 0]);
   assert.equal(result.questions, 1);
+  assert.deepEqual(result.trend[2].rates, [83.3, 83.3, 0]);
 });
 
 const fixture = name => JSON.parse(readFileSync(new URL('../../geo-qa/examples/' + name + '.json', import.meta.url)));
@@ -79,13 +81,130 @@ test('规则标注保留不确定性，不将提及顺序、否定或纯列表�
   assert.equal(annotate('甲和乙。',names)[0].sentiment,undefined);
 });
 
-test('个人令牌、工作区、演示与原只读令牌分离', () => {
-  const a='1'.repeat(64), b='2'.repeat(64);
-  Object.assign(process.env,{GEO_USERS:'tenant/alice:'+a+',other/bob:'+b, GEO_TOKEN:'legacy-test',
-    GEO_WORKSPACE_SECRET:'3'.repeat(64), SEED_DEMO:'true'});
-  assert.equal(identity(),'demo');
-  assert.throws(()=>identity(undefined,true));
-  assert.throws(()=>identity('Bearer legacy-test',true));
-  assert.equal(identity('Bearer '+a,true),'tenant/alice');
-  assert.notEqual(workspace(identity('Bearer '+a)), workspace(identity('Bearer '+b)));
+test('本机访问显式启用，写请求需要同源 Origin 和 JSON', () => {
+  const base = { host: '127.0.0.1:8082', origin: 'http://127.0.0.1:8082', 'content-type': 'application/json' };
+  Object.assign(process.env, { WEB_PORT:'8082', GEO_LOCAL_ACCESS:'false' });
+  assert.equal(localAccess('GET', base), false);
+  process.env.GEO_LOCAL_ACCESS = 'true';
+  assert.equal(localAccess('GET', { host: base.host }), true);
+  assert.equal(localAccess('GET', { host: '127.0.0.1:9090' }), false);
+  assert.equal(localAccess('GET', { host: 'gateway' }), false);
+  assert.equal(localAccess('GET', { host: 'example.invalid' }), false);
+  assert.equal(localAccess('GET', { ...base, 'sec-fetch-site': 'cross-site' }), false);
+  assert.equal(localAccess('POST', base), true);
+  assert.equal(localAccess('PUT', { ...base, origin: 'http://127.0.0.1:3001' }), false);
+  assert.equal(localAccess('PUT', { ...base, origin: undefined }), false);
+  assert.equal(localAccess('POST', { ...base, 'content-type': 'text/plain' }), false);
+});
+
+test('客户 ID 来自服务端配置，与旧个人和演示记录隔离', () => {
+  process.env.GEO_CUSTOMER_ID = 'demo';
+  assert.equal(customerOwner(), 'customer:demo');
+  for (const invalid of ['', 'site/admin', 'x:y']) {
+    process.env.GEO_CUSTOMER_ID = invalid;
+    assert.throws(() => customerOwner());
+  }
+});
+
+test('设置支持空草稿、版本校验，不接受外部客户或无效问题', () => {
+  const draft = { questions: [], platforms: [], version: 0 };
+  assert.deepEqual(settings(draft), draft);
+  for (const fields of [{version: -1}, {version:1.5}, {version:'1'}, {customerId:'abc'}, {questions: [' ']},
+    {questions:['题'.repeat(4001)]},{platforms:['other']}, {platforms:['qwen','qwen']}]) {
+    assert.throws(() => settings({...draft,...fields}));
+  }
+  assert.throws(() => submission({ requestId: batch.upstream_id, questions: [], platforms: [] }));
+});
+
+test('平台状态只提供名称与可用性，不传递上游维护详情', async t => {
+  const id = process.env.GEO_CUSTOMER_ID = 'tenant-1';
+  const key = 'a'.repeat(64);
+  const service = new GeoService('http://geo.invalid', key);
+  const mock = t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, 'http://geo.invalid/v2/platforms');
+    assert.equal(init.headers.Authorization, 'Bearer ' + key);
+    assert.equal(init.headers['X-Expected-Customer-Id'], id);
+    assert.equal(init.redirect, 'error');
+    return Response.json({platforms: [
+      {platform:'qwen', available: true, detail: 'internal'},
+      {platform:'doubao', available: false, reason:'needs_login'},
+      {platform:'other', available:true}
+    ]});
+  });
+  assert.deepEqual(await service.availability(), { platforms: [
+    { platform:'deepseek', available:false }, {platform:'doubao', available:false},
+    { platform:'qwen', available:true }, {platform:'yuanbao', available:false}
+  ]});
+  assert.equal(mock.mock.calls.length, 1);
+});
+
+test('暂停与失败信息脱敏，不把登录操作传给客户', () => {
+  const items = snapshot(fixture('paused'), batch).items;
+  const row = items.find(({payload})=>payload.platform === 'yuanbao');
+  assert.equal(row.payload.answer_status,'paused');
+  assert.equal(row.payload.error,null);
+  assert.equal('channel' in row.payload, false);
+  const final = fixture('completed');
+  final.results[0].error = 'operator-only';
+  final.results[0].answer_status = 'needs_login';
+  const result = snapshot(final, batch);
+  assert.equal(result.items[0].payload.answer_status, 'failed');
+  assert.equal(result.items[0].payload.error, '未能获取回答');
+});
+
+test('历史快照隐藏暂停、异常内容和无效原文，保留正常回答', () => {
+  const live = snapshot(fixture('paused'), batch).items.map(i=>i.payload);
+  const visible = customerResults(live);
+  assert.equal(visible.length, 3);
+  assert.equal(visible.some(item => item.platform === 'yuanbao'), false);
+  assert.equal(visible.filter(item => item.answer_status === 'completed').length, 2);
+  const terminal = ['partial','failed','completed'].map(answer_status => ({
+    ...live[0],answer_status,answer:'operator-only',search_status:'unverified',error:'needs_login',
+    sources:[{url:'https://example.org/internal'}], citations:[{url:'https://example.org/internal'}],
+  }));
+  const result = customerResults(terminal);
+  assert.equal(result.every(item => item.answer_status === 'empty' && item.error === null),true);
+  assert.doesNotMatch(JSON.stringify(result), /operator-only|needs_login|internal/);
+});
+
+test('临时断开时沿用最近平台列表，失败不会续期，明确关闭立即生效', async t => {
+  const client = new GeoService('http://geo.invalid','a'.repeat(64));
+  let now = 1000, online = true, ready = true;
+  t.mock.method(Date,'now',()=>now);
+  client.request = async () => {
+    if (!online) throw new Error();
+    return {platforms:[{platform:'qwen',available:ready}]};
+  };
+  const available = async () => (await client.availability()).platforms.filter(p=>p.available).length;
+  assert.equal(await available(),1);
+  online = false;
+  now += 590000;
+  assert.equal(await available(),1);
+  now += 10000;
+  assert.equal(await available(),0);
+  online = true;
+  assert.equal(await available(),1);
+  ready = false;
+  assert.equal(await available(),0);
+});
+
+test('仅 DNS 与建立连接失败视为未发送，连接重置仍需按原编号查询', async t => {
+  const client = new GeoService('http://geo.invalid','a'.repeat(64));
+  let code = 'ECONNREFUSED';
+  t.mock.method(globalThis,'fetch',async () => { throw new TypeError('fetch failed',{cause:{code}}); });
+  await assert.rejects(client.request('runs','POST',{}),NotAccepted);
+  code = 'ENOTFOUND';
+  await assert.rejects(client.request('runs','POST',{}),NotAccepted);
+  code = 'ECONNRESET';
+  await assert.rejects(client.request('runs','POST',{}),TypeError);
+});
+
+test('只在上游明确拒绝时允许重新排队，查询 404 与服务 5xx 保持原任务', async t => {
+  const client = new GeoService('http://geo.invalid','a'.repeat(64));
+  let status;
+  t.mock.method(globalThis,'fetch',async () => Response.json({}, {status}));
+  for (status of [401, 403, 409]) await assert.rejects(client.request('runs','POST',{}),NotAccepted);
+  for (status of [404, 500, 503]) {
+    await assert.rejects(client.request('runs','POST',{}), e => !(e instanceof NotAccepted));
+  }
 });

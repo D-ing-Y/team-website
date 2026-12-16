@@ -10,8 +10,8 @@ try {
 }
 
 for (const [name, base, path] of [
-  ['api', process.env.SITE_ORIGIN, '/health'],
-  ['网站', process.env.SITE_ORIGIN, '/'],
+  ['api', process.env.GEO_MANAGED ? "http://127.0.0.1:3000" : process.env.SITE_ORIGIN, '/health'],
+  ['网站', process.env.GEO_MANAGED ? "http://127.0.0.1:3000" : process.env.SITE_ORIGIN, '/'],
   ['doubao', process.env.DOUBAO_WORKER_URL, '/health'],
   ['qwen', process.env.QWEN_WORKER_URL, '/health'],
   ['yuanbao', process.env.YUANBAO_WORKER_URL, '/health'],

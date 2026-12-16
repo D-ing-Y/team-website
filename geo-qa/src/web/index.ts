@@ -1,4 +1,8 @@
+import { readDoubaoAnswer } from './doubao-turn.js';
+import { conversationPath, notePause, observeConversation, type WebTurn } from './conversation.js';
+import { hasVerification } from './verification.js';
 import { readYuanbaoAnswer } from './yuanbao-answer.js';
+import { findQwenTurn, readQwenAnswer } from './qwen-answer.js';
 import { ensureQwenQuick } from './qwen-mode.js';
 import { enableInternet } from './yuanbao-search.js';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,13 +11,15 @@ import { failure, type Outcome, type WebPlatform } from '../types.js';
 import { doubao, qwen, selectors, yuanbao } from './selectors.js';
 import { extractSearch } from './sources.js';
 
+export type { WebTurn } from './conversation.js';
+
 const action = { timeout: 3000 };
 const visible = (page: Page, css: string) => page.locator(css).filter({ visible: true }).first();
 const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 export async function needsLogin(platform: WebPlatform, page: Page): Promise<boolean> {
   const ui = selectors[platform];
-  if (await visible(page, ui.login).isVisible()) return true;
+  if (await visible(page, ui.login).isVisible() || await hasVerification(platform, page)) return true;
   if (platform === 'doubao' && await visible(page, doubao.signIn).isVisible()) return true;
   // A promotion can mark the login button aria-hidden even while it is on screen.
   const prompts = page.getByText(/^(?:(?:立即|微信扫码|微信|未)?登录|登录可同步历史对话.*|请使用微信扫描二维码登录|请拖动下方滑块完成验证|通过验证以确保正常访问|验证失败)$/)
@@ -130,18 +136,14 @@ async function yuanbaoQuickMode(page: Page, signal: AbortSignal) {
   }
 }
 
-async function currentTurn(platform: WebPlatform, page: Page, question: string): Promise<Locator | null> {
+async function currentTurn(platform: WebPlatform, page: Page, question: string, previous?: Locator): Promise<Locator | null> {
+  if (platform === 'qwen') return findQwenTurn(page, question, previous);
   const ui = selectors[platform];
   const user = visible(page, ui.user);
   if (!await user.isVisible()) return null;
   const wrapper = user.locator(ui.prompt).first();
   const text = await (await wrapper.isVisible() ? wrapper : user).innerText(action);
   if (normalize(text) !== normalize(question)) return null;
-  if (platform === 'qwen') {
-    const id = await user.getAttribute('data-chat-question-wrap', action);
-    if (!id) return null;
-    return visible(page, '[data-chat-answers-wrap=' + JSON.stringify(id) + ']');
-  }
   // New chat was empty. Only accept an assistant bubble following this question.
   const turn = visible(page, ui.assistant);
   if (!await turn.isVisible()) return null;
@@ -153,13 +155,13 @@ async function currentTurn(platform: WebPlatform, page: Page, question: string):
 }
 
 export async function askWeb(
-  platform: WebPlatform, page: Page, question: string, signal: AbortSignal,
+  platform: WebPlatform, page: Page, question: string, signal: AbortSignal, beforeClick?: (turn: WebTurn) => void,
 ): Promise<Outcome> {
   const ui = selectors[platform];
   let sent = false;
-  let answer = '';
   let stage = 'new_chat_failed';
-  const gate = () => ({ ...failure(sent ? 'login_after_send' : 'needs_login', 'needs_login'), answer });
+  const gate = () => failure(sent ? 'login_after_send' : 'needs_login', 'needs_login');
+  const turn: WebTurn = {};
   try {
     signal.throwIfAborted();
     if (await needsLogin(platform, page)) return gate();
@@ -194,19 +196,75 @@ export async function askWeb(
     const send = visible(page, ui.send);
     await send.click({ ...action, trial: true });
     if (await needsLogin(platform, page)) return gate();
+    // Hydration may restore an earlier conversation after newChat() returned.
+    // Never append a question to restored history, even for identical prompts.
+    if (await visible(page, [ui.user, ui.assistant].join(', ')).isVisible()) return failure('new_chat_failed');
     signal.throwIfAborted();
     // A click whose acknowledgement is lost must never be reissued.
     sent = true;
     stage = 'send_uncertain';
+    beforeClick?.(turn);
     await send.click(action);
+  } catch {
+    if (!signal.aborted && await needsLogin(platform, page).catch(() => false)) return gate();
+    return signal.aborted ? failure('timeout', 'partial') : failure(stage);
+  }
+  return readWebAnswer(platform, page, question, signal, turn);
+}
 
-    stage = 'answer_interrupted';
+type AnswerSnapshot = {
+  text: string;
+  complete: boolean;
+  generating?: boolean;
+  interrupted?: boolean;
+  reference?: string;
+};
+
+function snapshot(platform: WebPlatform, page: Page, turn: Locator): Promise<AnswerSnapshot | null> {
+  if (platform === 'qwen') return readQwenAnswer(turn);
+  if (platform === 'yuanbao') return readYuanbaoAnswer(page, turn);
+  return readDoubaoAnswer(page, turn);
+}
+
+// Resume enters here directly. Do not navigate, touch the composer or retry a
+// send, even if the platform never acknowledged the first click.
+export async function readWebAnswer(
+  platform: WebPlatform, page: Page, question: string, signal: AbortSignal, binding: WebTurn,
+): Promise<Outcome> {
+  const ui = selectors[platform];
+  let answer = '';
+  let qwenState = 'awaiting_turn';
+  const gate = () => {
+    notePause(binding, page);
+    return { ...failure('login_after_send', 'needs_login'), answer };
+  };
+  const pause = () => {
+    notePause(binding, page);
+    return { ...failure('manual_control_after_send', 'partial'), answer };
+  };
+  try {
     const checkAt = Date.now() + 18_000;
     let checked = false;
     let markedSince = 0;
     while (!signal.aborted) {
+      if (binding.pause) return pause();
       if (await needsLogin(platform, page)) return gate();
-      const turn = await currentTurn(platform, page, question);
+      const path = conversationPath(page);
+      const turn = await currentTurn(platform, page, question, binding.qwen);
+      if (binding.qwen && turn !== binding.qwen) {
+        answer = '';
+        markedSince = 0;
+      }
+      // Do not pair a pre-navigation DOM snapshot with a post-navigation URL.
+      if (path !== conversationPath(page)) { markedSince = 0; continue; }
+      const state = await observeConversation(platform, binding, path, turn);
+      if (state === 'lost') return failure('continuation_lost');
+      if (state === 'waiting') {
+        answer = '';
+        markedSince = 0;
+        await delay(250, undefined, { signal });
+        continue;
+      }
       if (!checked && !answer && Date.now() >= checkAt) {
         // Report selector drift once, without logging any text, URL, ID or browser state.
         checked = true;
@@ -215,57 +273,61 @@ export async function askWeb(
         console.info('web_waiting', platform, { matched: !!turn, user: found[0], assistant: found[1], body: found[2], done: found[3] });
       }
       if (turn && await turn.isVisible()) {
+        // A long Qwen answer can unmount its user bubble. Only retain its
+        // per-turn locator after the draft stage.
+        if (platform === 'qwen') binding.qwen = turn;
         // Read the final text *after* the marker. A stream can finish between
         // Playwright calls and the previous poll can still hold a partial answer.
-        let current = '';
-        let done = false;
-        if (platform === 'yuanbao') {
-          const snapshot = await readYuanbaoAnswer(page, turn);
-          current = snapshot.text;
-          done = snapshot.complete;
-        } else {
-          done = await turn.locator(ui.done).filter({ visible: true }).count() > 0;
-          const bodies = turn.locator(ui.body).filter({ visible: true });
-          const body = bodies.last();
-          current = platform === 'doubao'
-            ? await bodies.evaluateAll(nodes => nodes
-              .filter(el => !nodes.some(ancestor => ancestor !== el && ancestor.contains(el)))
-              .map(el => (el as HTMLElement).innerText.trim()).filter(Boolean).join('\n\n'))
-            : await body.isVisible() ? (await body.innerText(action)).trim() : '';
-          if (platform === 'doubao' && await visible(page, doubao.stop).isVisible()) done = false;
+        const reading = await snapshot(platform, page, turn);
+        const current = reading?.text ?? '';
+        if (platform === 'qwen' && reading) {
+          if (reading.interrupted) {
+            if (binding.pause) return pause();
+            if (await needsLogin(platform, page)) return gate();
+            notePause(binding, page);
+            return { ...failure('qwen_retry_required', 'partial'), answer: current };
+          }
+          qwenState = !current ? 'empty_body' : reading.generating ? 'generating'
+            : reading.complete ? 'settling' : 'awaiting_toolbar';
         }
-        if (platform !== 'qwen') {
-          // Even the action bar can appear before the last chunk.
-          markedSince = done && current && current === answer ? markedSince || Date.now() : 0;
-          done = !!markedSince && Date.now() - markedSince >= 500;
-        }
+        // A feedback bar can precede the final chunk. Require consecutive stable reads.
+        markedSince = reading?.complete && current && current === answer ? markedSince || Date.now() : 0;
+        const done = !!markedSince && Date.now() - markedSince >= (platform === 'qwen' ? 1000 : 500);
         if (current) answer = current;
         if (done && current) {
           // The source toolbar may be mounted just after the feedback controls.
           await delay(300, undefined, { signal });
+          if (binding.pause) return pause();
           if (await needsLogin(platform, page)) return gate();
+          if (path !== conversationPath(page)) { markedSince = 0; continue; }
           const search = await extractSearch(platform, page, turn, signal, 1200).catch(() => null);
           signal.throwIfAborted();
           if (await needsLogin(platform, page)) return gate();
           // A disappearing search control can coincide with replacement of the
           // preamble. Re-read even if opening the sources failed.
-          if (platform === 'yuanbao') {
-            const latest = await readYuanbaoAnswer(page, turn);
-            if (!latest.complete || latest.text !== current) {
-              markedSince = 0;
-              if (latest.text) answer = latest.text;
-              continue;
-            }
+          if (binding.pause) return pause();
+          const confirmed = platform === 'doubao' ? await currentTurn(platform, page, question) : turn;
+          const latest = confirmed && await snapshot(platform, page, confirmed);
+          if (!latest?.complete || latest.text !== current || latest.reference !== reading?.reference) {
+            markedSince = 0;
+            if (latest?.text) answer = latest.text;
+            continue;
           }
+          if (path !== conversationPath(page)) { markedSince = 0; continue; }
           const completed = { ...failure('source_panel_unavailable', 'completed'), answer };
           if (!search) return completed;
           return { ...completed, ...search, error: search.search_status === 'failed' ? 'search_failed' : null };
         }
+      } else {
+        markedSince = 0;
       }
       await delay(250, undefined, { signal });
     }
   } catch {
     if (!signal.aborted && await needsLogin(platform, page).catch(() => false)) return gate();
   }
-  return { ...failure(signal.aborted ? 'timeout' : stage, signal.aborted || answer ? 'partial' : 'failed'), answer };
+  if (platform === 'qwen') {
+    console.info('qwen_incomplete', { state: qwenState, timeout: signal.aborted, hasText: !!answer });
+  }
+  return { ...failure(signal.aborted ? 'timeout' : 'answer_interrupted', signal.aborted || answer ? 'partial' : 'failed'), answer };
 }

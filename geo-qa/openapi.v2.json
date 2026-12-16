@@ -1,0 +1,1606 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "GEO 检测中心",
+    "version": "2.1.0",
+    "description": "独立部署。客户由服务凭证确定，运维操作仅限管理员会话。任务号是客户范围内的请求 UUID。"
+  },
+  "security": [
+    {
+      "service": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "service": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "adminSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "geo_ops_session"
+      }
+    },
+    "schemas": {
+      "Questions": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "Accepted": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "total"
+        ],
+        "additionalProperties": false
+      },
+      "Run": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "completed"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 40
+          },
+          "finished": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 40
+          },
+          "paused_platforms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "doubao",
+                "yuanbao",
+                "qwen"
+              ]
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "answer_status": {
+                  "type": "string",
+                  "enum": [
+                    "completed",
+                    "partial",
+                    "failed",
+                    "needs_login"
+                  ]
+                },
+                "search_status": {
+                  "type": "string",
+                  "enum": [
+                    "verified",
+                    "unverified",
+                    "failed"
+                  ]
+                },
+                "answer": {
+                  "type": "string"
+                },
+                "search_evidence": {
+                  "nullable": true,
+                  "type": "string",
+                  "enum": [
+                    "source_panel",
+                    "search_completed",
+                    "tool_result"
+                  ]
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "site": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "url",
+                      "site"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "citations": {
+                  "type": "array",
+                  "items": {}
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "question_index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9
+                },
+                "question": {
+                  "type": "string"
+                },
+                "platform": {
+                  "type": "string",
+                  "enum": [
+                    "doubao",
+                    "yuanbao",
+                    "qwen",
+                    "deepseek"
+                  ]
+                },
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "official_api",
+                    "consumer_web"
+                  ]
+                }
+              },
+              "required": [
+                "answer_status",
+                "search_status",
+                "answer",
+                "search_evidence",
+                "sources",
+                "error",
+                "question_index",
+                "question",
+                "platform",
+                "channel"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "total",
+          "finished",
+          "paused_platforms",
+          "results"
+        ],
+        "additionalProperties": false
+      },
+      "DetectionRequest": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 4000,
+              "pattern": "\\S"
+            }
+          },
+          "platforms": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "doubao",
+                "yuanbao",
+                "qwen",
+                "deepseek"
+              ]
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$"
+          }
+        },
+        "required": [
+          "questions",
+          "platforms",
+          "requestId"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "security": [],
+        "operationId": "health",
+        "summary": "服务存活检查，不代表各平台可用",
+        "responses": {
+          "200": {
+            "description": "服务在线"
+          }
+        }
+      }
+    },
+    "/v2/platforms": {
+      "get": {
+        "summary": "脱敏可用性，网页平台短时恢复期间保留最近十分钟就绪状态",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Expected-Customer-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "只校验已认证的客户身份，不选择客户"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "可用平台",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "platforms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "doubao",
+                              "yuanbao",
+                              "qwen",
+                              "deepseek"
+                            ]
+                          },
+                          "available": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "platform",
+                          "available"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "platforms"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "服务凭证无效"
+          },
+          "403": {
+            "description": "工作台客户不匹配"
+          }
+        }
+      }
+    },
+    "/v2/runs": {
+      "post": {
+        "summary": "按客户与请求编号幂等受理，问题长度不超过 4000 字符",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Expected-Customer-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "只校验已认证的客户身份，不选择客户"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "受理回执，进度以 GET 为准",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "无效请求"
+          },
+          "401": {
+            "description": "服务凭证无效"
+          },
+          "403": {
+            "description": "工作台客户不匹配"
+          },
+          "409": {
+            "description": "平台不可用、有运行中的任务或请求编号冲突"
+          }
+        }
+      }
+    },
+    "/v2/runs/{id}": {
+      "get": {
+        "summary": "获取进度与已结束条目，等待恢复的条目只记入暂停平台",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Expected-Customer-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "只校验已认证的客户身份，不选择客户"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "批次快照",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "服务凭证无效"
+          },
+          "403": {
+            "description": "工作台客户不匹配"
+          },
+          "404": {
+            "description": "不存在或不属于当前客户"
+          },
+          "410": {
+            "description": "已确认接收或超过七天保留期"
+          }
+        }
+      }
+    },
+    "/v2/runs/{id}/ack": {
+      "post": {
+        "summary": "完成入库后幂等确认并清理原文",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Expected-Customer-Id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "只校验已认证的客户身份，不选择客户"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已清理",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "服务凭证无效"
+          },
+          "403": {
+            "description": "工作台客户不匹配"
+          },
+          "404": {
+            "description": "任务不存在"
+          },
+          "409": {
+            "description": "任务尚未结束"
+          }
+        }
+      }
+    },
+    "/ops/config": {
+      "get": {
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "summary": "维护站的 API 设置",
+        "responses": {
+          "200": {
+            "description": "返回 DeepSeek 配置状态和模型名，不返回密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deepseek": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "model": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "model"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "deepseek"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      }
+    },
+    "/ops/config/{platform}": {
+      "put": {
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "summary": "加密保存 API Key 和模型",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deepseek"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key",
+                  "model"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "返回 DeepSeek 配置状态和模型名，不返回密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deepseek": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "model": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "model"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "deepseek"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      },
+      "delete": {
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "summary": "移除密钥",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deepseek"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "返回 DeepSeek 配置状态和模型名，不返回密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deepseek": {
+                      "type": "object",
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "model": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "model"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "deepseek"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      }
+    },
+    "/ops/runs": {
+      "post": {
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "summary": "使用统一账号测试选定平台",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "questions": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "\\S"
+                    }
+                  },
+                  "platforms": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "doubao",
+                        "yuanbao",
+                        "qwen",
+                        "deepseek"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "questions",
+                  "platforms"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已接受",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "409": {
+            "description": "尚未就绪或已有测试执行中"
+          }
+        }
+      }
+    },
+    "/ops/runs/{run_id}": {
+      "get": {
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "summary": "查询内部测试结果",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "测试进度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入不合法"
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "404": {
+            "description": "无权查看、已过期或不存在"
+          }
+        }
+      }
+    },
+    "/ops/alerts": {
+      "get": {
+        "summary": "当前任务需要处理的异常与恢复截止时间",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "管理员告警",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "qwen",
+                              "doubao",
+                              "yuanbao"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "deadline": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "questionIndex": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "stage": {
+                            "type": "string",
+                            "enum": [
+                              "before_send",
+                              "after_send"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "platform",
+                          "reason",
+                          "deadline",
+                          "questionIndex",
+                          "stage"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      }
+    },
+    "/ops/login/{platform}": {
+      "get": {
+        "summary": "只读登录状态",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "qwen",
+                "doubao",
+                "yuanbao"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "login",
+                        "loading",
+                        "busy",
+                        "ready",
+                        "offline"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      },
+      "post": {
+        "summary": "断开指定平台账号",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "qwen",
+                "doubao",
+                "yuanbao"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "disconnect"
+                    ]
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "login",
+                        "loading",
+                        "busy",
+                        "ready",
+                        "offline"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "409": {
+            "description": "任务或接管进行中"
+          }
+        }
+      }
+    },
+    "/ops/takeover/{platform}": {
+      "post": {
+        "summary": "签发同源单次 noVNC WebSocket 路径，30 秒内连接，最长接管 10 分钟",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "qwen",
+                "doubao",
+                "yuanbao"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "仅对当前管理员会话有效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "409": {
+            "description": "浏览器正忙"
+          },
+          "503": {
+            "description": "无法启动接管"
+          }
+        }
+      },
+      "delete": {
+        "summary": "释放对应接管并恢复检测",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "qwen",
+                "doubao",
+                "yuanbao"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已释放",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      }
+    },
+    "/ops/session": {
+      "get": {
+        "summary": "检查维护站会话",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "会话状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authenticated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "authenticated"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ops/login": {
+      "post": {
+        "summary": "管理员登录",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "签发会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authenticated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "authenticated"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "429": {
+            "description": "登录尝试过多"
+          }
+        }
+      }
+    },
+    "/ops/logout": {
+      "post": {
+        "summary": "注销会话",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已注销",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "authenticated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "authenticated"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      }
+    },
+    "/ops/tasks": {
+      "get": {
+        "summary": "客户任务和异常统计，每页二十条",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "任务列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "customerId": {
+                            "type": "string"
+                          },
+                          "customerName": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "finished": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "total": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "platforms": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "doubao",
+                                "yuanbao",
+                                "qwen",
+                                "deepseek"
+                              ]
+                            }
+                          },
+                          "paused": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "doubao",
+                                "yuanbao",
+                                "qwen",
+                                "deepseek"
+                              ]
+                            }
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "running",
+                              "completed",
+                              "interrupted"
+                            ]
+                          },
+                          "acknowledged": {
+                            "type": "boolean"
+                          },
+                          "valid": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "issues": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "platform": {
+                                  "type": "string",
+                                  "enum": [
+                                    "doubao",
+                                    "yuanbao",
+                                    "qwen",
+                                    "deepseek"
+                                  ]
+                                },
+                                "reason": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "platform",
+                                "reason",
+                                "count"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "customerId",
+                          "customerName",
+                          "createdAt",
+                          "finished",
+                          "total",
+                          "platforms",
+                          "paused",
+                          "status",
+                          "acknowledged",
+                          "valid",
+                          "issues"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      }
+    },
+    "/ops/usage": {
+      "get": {
+        "summary": "按北京时间汇总，默认当天",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "start",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "in": "query"
+          },
+          {
+            "name": "end",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "in": "query"
+          },
+          {
+            "name": "customerId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query"
+          },
+          {
+            "name": "platform",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "doubao",
+                "yuanbao",
+                "qwen",
+                "deepseek"
+              ]
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "有效与无效次数",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "customers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "customerId": {
+                            "type": "string"
+                          },
+                          "customerName": {
+                            "type": "string"
+                          },
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "doubao",
+                              "yuanbao",
+                              "qwen",
+                              "deepseek"
+                            ]
+                          },
+                          "valid": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "failed": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "total": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "day",
+                          "customerId",
+                          "customerName",
+                          "platform",
+                          "valid",
+                          "failed",
+                          "total"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "customers",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      }
+    }
+  }
+}

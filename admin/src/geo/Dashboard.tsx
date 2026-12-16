@@ -1,13 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { Button, ConfigProvider, Drawer, Empty, Input, Modal, Pagination, Select, Skeleton, Tooltip } from 'antd';
+import { Button, Drawer, Empty, Pagination, Select, Skeleton, Tooltip } from 'antd';
 import {
-  ArrowRightOutlined, BarChartOutlined, BulbOutlined, CalendarOutlined, CheckCircleOutlined,
-  DownloadOutlined, HomeOutlined, InfoCircleOutlined, LogoutOutlined,
-  PieChartOutlined, RadarChartOutlined, ReloadOutlined, SafetyCertificateOutlined,
-  StarOutlined, TrophyOutlined,
+  ArrowRightOutlined, BarChartOutlined, BulbOutlined, CalendarOutlined,
+  DownloadOutlined, InfoCircleOutlined, ReloadOutlined, StarOutlined, TrophyOutlined,
 } from '@ant-design/icons';
 import { labels, pct, useGeo, type Answer, type Overview, type Platform } from './data';
-import { Workspace, Links } from './Workspace';
+import { Links, PlatformIcon } from './Shared';
 import { Trend } from './Trend';
 import './dashboard.css';
 
@@ -25,9 +23,9 @@ function Title({ children, tip, icon }: { children: ReactNode; tip: string; icon
   </div>;
 }
 
-function Answers({ query, token, total }: { query: string; token: string; total: number }) {
+function Answers({ query, total }: { query: string; total: number }) {
   const [page, setPage] = useState(1);
-  const result = useGeo<Answer[]>('answers?' + query + '&page=' + page, token);
+  const result = useGeo<Answer[]>('answers?' + query + '&page=' + page);
   if (!result) return <Skeleton active />;
   if ('error' in result) return <Empty description="原话读取失败，请关闭后重试" />;
   return <>
@@ -67,34 +65,31 @@ function Sentiment({ data, total }: { data: Overview['sentiment']; total: number
   </div>;
 }
 
-function Panels({ data, query, token }: { data: Overview; query: string; token: string }) {
+function Panels({ data, query }: { data: Overview; query: string }) {
   const [open, show] = useState(false);
   const own = data.ranking.find(row => row.brand === data.brand)!;
   const citations = data.citations.reduce((n, item) => n + item.count, 0);
   const active = data.platforms.filter(p => p.total);
-  const best = [...active].sort((a, b) => b.rate - a.rate)[0];
-  const value = (rate: number) => own.total ? pct(rate) : '—';
+  const best = active.sort((a, b) => b.rate - a.rate)[0];
   return <>
     <div className="geo-meta">
-      <strong>{data.brand}</strong>{data.demo && <span className="demo">演示数据</span>}
-      {data.operator && <span>仅统计完整且联网已验证的回答 · 品牌、推荐和情感由规则识别</span>}
+      <strong>{data.brand}</strong>
       <span>{data.start} 至 {data.end}</span>
       <span>{data.questions} 个问题　·　{own.total} 条回答　·　{active.length} 个平台有数据</span>
     </div>
     <div className="insights">
       <BulbOutlined />
-      <div><strong>{!own.total ? '当前范围内暂无回答' : own.mentions ?
+      <div><strong>{own.mentions ?
         `在 ${own.total} 条回答中，AI 有 ${own.mentions} 次提及${data.brand}` : '当前范围内，AI 尚未提及本园'}</strong>
-        <div>{!own.total ? '请调整筛选条件，或确认采集任务已完成。' :
-          best && best.rate && active.length > 1 ?
+        <div>{best && best.rate && active.length > 1 ?
           `${labels[best.platform]} 的提及率最高，达到 ${pct(best.rate)}。本园在 ${data.ranking.length} 个品牌中排名第 ${own.rank}。` :
           '按回答统计，每条回答中同一品牌只计一次。'}</div></div>
-      <Button type="primary" disabled={!own.total} onClick={() => show(true)}>看 AI 原话 <ArrowRightOutlined /></Button>
+      <Button type="primary" onClick={() => show(true)}>看 AI 原话 <ArrowRightOutlined /></Button>
     </div>
     <div className="geo-grid">
       <div className="panel kpi">
         <Title tip="提及本园的回答数 ÷ 有效回答数" icon={<BarChartOutlined />}>提及率</Title>
-        <strong>{value(own.rate)}</strong>
+        <strong>{pct(own.rate)}</strong>
         <div>提及 <em>{own.mentions}</em> / {own.total} 条回答</div>
       </div>
       <div className="panel kpi">
@@ -104,25 +99,25 @@ function Panels({ data, query, token }: { data: Overview; query: string; token: 
       </div>
       <div className="panel kpi">
         <Title tip="明确给出推荐位的回答占全部有效回答的比例。前三、前五均包含首推。" icon={<StarOutlined />}>推荐率</Title>
-        <strong>{value(own.recommended)}</strong>
-        <div className="placements">首推 {value(own.first)}<span>前三 {value(own.top3)}</span>前五 {value(own.top5)}</div>
+        <strong>{pct(own.recommended)}</strong>
+        <div className="placements">首推 {pct(own.first)}<span>前三 {pct(own.top3)}</span>前五 {pct(own.top5)}</div>
       </div>
       <div className="panel trends">
         <Title tip="按北京时间统计，缺少样本的日期留空。点击图例可隐藏品牌。">提及率趋势</Title>
-        {own.total ? <Trend data={data} /> : <Empty description="暂无趋势数据" />}
+        <Trend data={data} />
       </div>
       <div className="panel ranking">
         <Title tip="以同一组问题和回答为分母，按提及率排序">品牌排名</Title>
         <div className="scroll"><table><thead><tr><th>品牌</th><th>提及率 ↓</th><th>首推</th><th>前三</th></tr></thead>
           <tbody>{data.ranking.map(item => <tr key={item.brand} className={item.brand === data.brand ? 'own' : ''}>
             <td><span className="place" data-rank={item.rank}>{item.rank ?? '–'}</span>{item.brand}</td>
-            <td>{value(item.rate)}</td><td>{value(item.first)}</td><td>{value(item.top3)}</td>
+            <td>{pct(item.rate)}</td><td>{pct(item.first)}</td><td>{pct(item.top3)}</td>
           </tr>)}</tbody></table></div>
       </div>
-      <div className="panel performance">
+      <div className="panel">
         <Title tip="按平台分别统计本园提及率，分数为提及次数 / 回答数">各平台表现</Title>
         {data.platforms.map(({ platform, total, mentions, rate }) => <div key={platform} className="platform">
-          <span className={platform}>{labels[platform][0]}</span>
+          <PlatformIcon platform={platform} />
           <strong>{labels[platform]}</strong>
           <div className="bar"><div style={{ width: rate + '%' }} /></div>
           <small>{mentions}/{total}</small><strong>{total ? pct(rate) : '—'}</strong>
@@ -141,78 +136,55 @@ function Panels({ data, query, token }: { data: Overview; query: string; token: 
           </div>)}</div>
       </div>
     </div>
+    <div className="metric-note">仅统计完整且联网已验证的回答。品牌提及、推荐位和情感由规则识别，可查阅 AI 原话核对。</div>
     <Drawer title={'AI 原话 · ' + own.total + ' 条回答'} open={open} size={540} onClose={() => show(false)}>
-      {open && <Answers query={query} token={token} total={own.total} />}
+      {open && <Answers query={query} total={own.total} />}
     </Drawer>
   </>;
 }
 
-function Dashboard() {
-  const [days, period] = useState(30);
-  const [platform, select] = useState<Platform | ''>('');
-  const [attempt, refresh] = useState(0);
-  const [token, authorize] = useState('');
-  const [access, prompt] = useState(false);
-  const [workspace, open] = useState<boolean | null>(null);
-  const query = 'days=' + days + (platform ? '&platform=' + platform : '');
-  const result = useGeo<Overview>('overview?' + query, token, attempt);
-  return <div className="geo">
-    <aside>
-      <div className="identity"><RadarChartOutlined />官网工作台</div>
-      <nav>
-        <small>数据分析</small>
-        <a aria-current="page" href="/admin/dashboard"><PieChartOutlined />数据总览</a>
-        <small>内容管理</small>
-        <a href="/admin/"><CheckCircleOutlined />发布检查</a>
-        <a href="/"><HomeOutlined />返回官网</a>
-      </nav>
-      {result && 'data' in result && <Button type="primary" className="qa-launch"
-        onClick={() => result.data.operator ? open(result.data.connected) : prompt(true)}>
-        {result.data.operator ? '联问工作台' : '进入个人工作区'}</Button>}
-      {token && <Button icon={<LogoutOutlined />} onClick={() => { open(null); authorize(''); }}>退出总览</Button>}
-    </aside>
-    <main>
-      <div className="geo-toolbar">
-        <h1>数据总览</h1>
-        <Select aria-label="平台" value={platform} onChange={select} options={[{ value: '', label: '全部平台' }, ...platformOptions]} />
-        <Select aria-label="时间范围" prefix={<CalendarOutlined />} value={days} onChange={period}
-          options={[7, 30, 90].map(value => ({ value, label: '近 ' + value + ' 天' }))} />
-        <Button aria-label="刷新" icon={<ReloadOutlined />} loading={!result} onClick={() => refresh(attempt + 1)} />
-        <Button icon={<DownloadOutlined />} disabled={!result || 'error' in result} onClick={() => window.print()}>导出总览</Button>
-      </div>
-      {!result ? <Skeleton active paragraph={{ rows: 10 }} /> : 'data' in result ?
-        <Panels data={result.data} token={token} query={query} /> : result.error === 401 ?
-        <form className="panel geo-login" onSubmit={e => {
-          e.preventDefault();
-          authorize(String(new FormData(e.currentTarget).get('token')).trim());
-          refresh(attempt + 1);
-        }}>
-          <h2><SafetyCertificateOutlined /> 访问数据总览</h2>
-          <p>{token ? '访问令牌无效，请重试。' : '请输入管理端访问令牌，刷新页面后需重新输入。'}</p>
-          <Input.Password name="token" placeholder="总览访问令牌" autoComplete="off" required />
-          <Button type="primary" htmlType="submit">查看总览</Button>
-        </form> : <Empty description="总览读取失败，请检查网络、服务和总览配置">
-          <Button onClick={() => refresh(attempt + 1)}>重新加载</Button>
-        </Empty>}
-    </main>
-    <Modal title="进入个人工作区" open={access} destroyOnHidden footer={null} onCancel={() => prompt(false)}>
-      <form className="qa" onSubmit={e => {
-        e.preventDefault();
-        authorize(String(new FormData(e.currentTarget).get('token')).trim());
-        prompt(false);
-      }}>
-        <small>请输入个人操作令牌。工作区的提问与历史独立保存，刷新后需重新输入。</small>
-        <Input.Password required name="token" autoComplete="off" placeholder="个人操作令牌" />
-        <Button type="primary" htmlType="submit">进入工作区</Button>
-      </form>
-    </Modal>
-    {workspace !== null && token && <Workspace token={token} connected={workspace} close={() => open(null)}
-      refresh={() => refresh(n => n + 1)} />}
+function NoResults({ reset }: { reset?: () => void }) {
+  return <div className="panel overview-empty">
+    <svg width="184" height="116" viewBox="0 0 184 116" fill="none" aria-hidden="true">
+      <rect x="31" y="22" width="114" height="79" rx="11" transform="rotate(-9 31 22)" fill="#e5eeff"/>
+      <rect x="40" y="20" width="112" height="78" rx="10" stroke="#b0c7ff" strokeWidth="2" fill="#fff"/>
+      <path d="M53 34h20M79 34h4" strokeWidth="5" strokeLinecap="round" stroke="#b0c7ff"/>
+      <path d="M53 49h83M53 66h83M53 83h83" stroke="#d9e5ff" strokeDasharray="4 3"/>
+      <path d="m55 76 21-15 15 6 21-19 16 5" stroke="#4774fc" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
+      <circle cx="138" cy="76" r="19" fill="#f3f7ff" stroke="#7499ff" strokeWidth="4"/>
+      <path d="m152 90 13 13" stroke="#4774fc" strokeWidth="7" strokeLinecap="round"/>
+      <path d="M130 76h16M138 68v16" stroke="#99b3fd" strokeWidth="3" strokeLinecap="round"/>
+    </svg>
+    <h2>当前范围内暂无检测数据</h2>
+    <div>{reset ? '请调整平台或时间范围，查看其他检测结果。' : '在 GEO管理中设置问题、选择平台并开始检测，获得有效回答后即可查看分析。'}</div>
+    <div className="empty-actions">
+      {reset && <Button onClick={reset}>重置筛选</Button>}
+      <Button type="primary" href="/admin/geo">前往 GEO管理 <ArrowRightOutlined /></Button>
+    </div>
   </div>;
 }
 
-export default function GeoPage() {
-  return <ConfigProvider theme={{ token: { colorPrimary: '#3864fa', borderRadius: 8, controlHeight: 36 } }}>
-    <Dashboard />
-  </ConfigProvider>;
+export default function Dashboard() {
+  const [days, period] = useState(30);
+  const [platform, select] = useState<Platform | ''>('');
+  const [attempt, refresh] = useState(0);
+  const query = 'days=' + days + (platform ? '&platform=' + platform : '');
+  const result = useGeo<Overview>('overview?' + query, attempt);
+  const hasAnswers = result && 'data' in result && result.data.platforms.some(p => p.total > 0);
+  const filtered = platform !== '' || days !== 30;
+  return <>
+    <div className="geo-toolbar">
+      <h1>数据总览</h1>
+      <Select aria-label="平台" value={platform} onChange={select} options={[{ value: '', label: '全部平台' }, ...platformOptions]} />
+      <Select aria-label="时间范围" prefix={<CalendarOutlined />} value={days} onChange={period}
+        options={[7, 30, 90].map(value => ({ value, label: '近 ' + value + ' 天' }))} />
+      <Button aria-label="刷新" icon={<ReloadOutlined />} loading={!result} onClick={() => refresh(attempt + 1)} />
+      <Button icon={<DownloadOutlined />} disabled={!hasAnswers} onClick={() => window.print()}>导出总览</Button>
+    </div>
+    {!result ? <Skeleton active paragraph={{ rows: 8 }} /> : 'error' in result ?
+      <Empty description={result.error === 403 ? '当前无法访问园所数据' : '总览读取失败，请稍后重试'}>
+        <Button onClick={() => refresh(attempt + 1)}>重新加载</Button>
+      </Empty> : hasAnswers ? <Panels data={result.data} query={query} /> :
+      <NoResults reset={filtered ? () => { select(''); period(30); } : undefined} />}
+  </>;
 }

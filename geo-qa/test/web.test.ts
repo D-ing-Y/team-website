@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { askWeb, isReady, needsLogin } from '../src/web/index.js';
 import { extractSearch } from '../src/web/sources.js';
-import { qwen, yuanbao } from './web-pages.js';
+import { loadChatPage, qwen, yuanbao } from './web-pages.js';
 
 let browser: Browser;
 const headless = process.env.TEST_HEADED !== '1';
@@ -17,7 +17,7 @@ after(async () => { await browser?.close(); });
 async function fixture(html: string, run: (page: Page) => Promise<void>) {
   const page = await browser.newPage({ offline: true });
   try {
-    await page.setContent(html);
+    await loadChatPage(page, html);
     await run(page);
   } finally {
     await page.context().close();

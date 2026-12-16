@@ -1,3 +1,12 @@
+import type { Page } from 'playwright';
+
+// Offline fixtures use a real document URL so each send can create a SPA route.
+export async function loadChatPage(page: Page, html: string) {
+  const url = 'https://chat.example/';
+  await page.route(url, route => route.fulfill({ contentType:'text/html; charset=utf-8', body:html }));
+  await page.goto(url);
+}
+
 export const qwen = `
   <button onclick="thread.replaceChildren();panel.hidden=true">新建对话</button>
   <button id="mode" aria-label="思考研究" aria-haspopup="menu" onclick="quick.hidden=false">模式</button>
@@ -15,6 +24,7 @@ export const qwen = `
       const prompt = document.querySelector('[contenteditable]').innerText;
       document.body.dataset.prompt = prompt;
       document.body.dataset.sent = ++sent;
+      history.replaceState({}, '', '/c/fixture-' + sent);
       thread.innerHTML =
         '<div data-chat-question-wrap="id-' + sent + '"><span class="question-text-card"></span></div>' +
         '<div data-chat-answers-wrap="other"><div class="answer-common-card"><div class="qk-markdown">旧回答</div></div></div>' +
@@ -49,6 +59,7 @@ export const yuanbao = `
   <script>
     function submitQuestion() {
       document.body.dataset.sent = Number(document.body.dataset.sent || 0) + 1;
+      history.replaceState({}, '', '/chat/agent/fixture-' + document.body.dataset.sent);
       thread.innerHTML =
         '<div class="agent-chat__list__item--human"><div class="hyc-content-text"></div></div>' +
         '<div class="agent-chat__list__item--ai">' +
@@ -70,7 +81,7 @@ export const yuanbao = `
 // controls, while the response and reference markup still need account testing.
 export const doubao = `
   <div data-testid="create_conversation_button"><div role="button"
-    onclick="thread.replaceChildren();drawer.hidden=true;resetEditor()">新对话</div></div>
+    onclick="thread.replaceChildren();drawer.hidden=true;resetEditor();history.replaceState({}, '', '/chat/')">新对话</div></div>
   <div data-testid="conversation-mode-switch"><button onclick="chatMode.innerText='对话'">对话</button></div>
   <section data-testid="chat_input">
     <button id="chatMode" data-testid="chat_input_action_mode">对话</button>
@@ -99,6 +110,7 @@ export const doubao = `
       const text = editor.value ?? editor.innerText;
       state.prompt = text;
       state.sent = Number(state.sent || 0) + 1;
+      history.replaceState({}, '', '/chat/' + state.sent);
       thread.innerHTML =
         '<section data-testid="union_message"><div data-testid="send_message"><div data-testid="message_text_content"></div></div></section>' +
         '<section class="top-item-abcd" data-message-id="answer-' + state.sent + '">' +

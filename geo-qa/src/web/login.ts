@@ -2,6 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { BrowserContext, Frame, Page } from 'playwright';
 import { z } from 'zod';
 import { isReady, needsLogin } from './index.js';
+import { embeddedVerification, hasVerification } from './verification.js';
+import { blockedFrame, frameOf, observeQwenFrames, qwenFrameError, refreshQwenFrame } from './qwen-frame.js';
 import { doubao, qwen, selectors } from './selectors.js';
 import type { WebPlatform } from '../types.js';
 
@@ -39,18 +41,44 @@ const authHosts = {
     't.captcha.qq.com', 'ssl.captcha.qq.com', 'ui.ptlogin2.qq.com']),
 };
 
-function permitted(platform: WebPlatform, address: string) {
+function permitted(platform: WebPlatform, address: string, embedded = false) {
   const url = URL.parse(address);
   return url?.protocol === 'https:' && !url.port && !url.username && !url.password
-    && (url.origin === new URL(homes[platform]).origin || authHosts[platform].has(url.hostname));
+    && (url.origin === new URL(homes[platform]).origin || authHosts[platform].has(url.hostname)
+      || (embedded && embeddedVerification(platform, url)));
+}
+
+const permittedQwenFrame = (address: string) => permitted('qwen', address, true);
+
+export async function retryVerification(page: Page) {
+  return permitted('qwen', page.url()) && refreshQwenFrame(page, permittedQwenFrame);
 }
 
 // Apply only to isolated site profiles. The caller cannot supply a target URL.
 export async function restrictNavigation(platform: WebPlatform, context: BrowserContext) {
+  if (platform === 'qwen') observeQwenFrames(context);
   await context.route('**/*', route => {
     const request = route.request();
-    if (request.isNavigationRequest() && !permitted(platform, request.url())) return route.abort();
-    return route.fallback();
+    if (!request.isNavigationRequest() || permitted(platform, request.url())) return route.fallback();
+    // Challenge-only origins are never allowed as the main tab. A nested
+    // document must have a trusted chain all the way up to the provider.
+    const frame = frameOf(request);
+    let parent = frame?.parentFrame();
+    if (!frame || !parent) return route.abort();
+    let allowed = permitted(platform, request.url(), true);
+    while (allowed && parent) {
+      allowed = permitted(platform, parent.url(), !!parent.parentFrame());
+      parent = parent.parentFrame();
+    }
+    if (platform === 'qwen') {
+      if (!allowed) blockedFrame(frame);
+      // No URLs, authentication fields, tokens or DOM content in diagnostics.
+      const host = URL.parse(request.url())?.hostname;
+      const provider = ['qianwen.com', 'aliyun.com', 'aliyuncs.com', 'alibaba.com', 'alicdn.com', 'tongyi.com', 'taobao.com']
+        .find(name => host === name || host?.endsWith('.' + name)) ?? 'other';
+      console.info('qwen_embedded_document', provider, allowed ? 'permitted' : 'blocked');
+    }
+    return allowed ? route.fallback() : route.abort();
   });
 }
 
@@ -65,7 +93,7 @@ export async function openLogin(platform: WebPlatform, page: Page) {
   if (await loginState(platform, page) !== 'login' ||
       new URL(page.url()).origin !== new URL(homes[platform]).origin) return;
   const dialog = page.locator(selectors[platform].login).filter({ visible: true }).first();
-  if (await dialog.isVisible()) return;
+  if (await dialog.isVisible() || await hasVerification(platform, page)) return;
   // Only launch the provider's own sign-in UI. Verification is performed by the user.
   const trigger = page.getByText(/^(?:立即|微信)?登录$/);
   const login = (platform === 'doubao' ? page.locator(doubao.signIn).or(trigger) : trigger)
@@ -74,20 +102,28 @@ export async function openLogin(platform: WebPlatform, page: Page) {
 }
 
 async function allowedTarget(platform: WebPlatform, frame: Frame, point?: { x: number; y: number }): Promise<boolean> {
-  if (!permitted(platform, frame.url())) return false;
+  if (!permitted(platform, frame.url(), !!frame.parentFrame())) return false;
   const target = await frame.evaluateHandle(p => p ? document.elementFromPoint(p.x, p.y) : document.activeElement, point);
   try {
     const element = target.asElement();
     if (!element) return false;
-    const inner = await element.contentFrame();
-    if (inner) {
-      const box = await element.evaluate(el => el.getBoundingClientRect().toJSON());
-      return allowedTarget(platform, inner, point && { x: point.x - box.x, y: point.y - box.y });
-    }
     const ui = selectors[platform];
-    return element.evaluate((el, blocked) =>
+    const safe = await element.evaluate((el, blocked) =>
       !el.closest(blocked) && !el.closest('a[href], input[type=file]'),
-    [ui.editor, ui.send, ui.user, ui.assistant].join(', '));
+    [ui.editor, ui.send, ui.user, ui.assistant, ui.panel].join(', '));
+    if (!safe) return false;
+    const inner = await element.contentFrame();
+    if (!inner) return true;
+    if (!point) return allowedTarget(platform, inner);
+    const local = await element.evaluate((node, pos) => {
+      const el = node as HTMLElement;
+      const rect = el.getBoundingClientRect();
+      return {
+        x: (pos.x - rect.left) * el.offsetWidth / rect.width - el.clientLeft,
+        y: (pos.y - rect.top) * el.offsetHeight / rect.height - el.clientTop,
+      };
+    }, point);
+    return allowedTarget(platform, inner, local);
   } finally {
     await target.dispose();
   }
@@ -125,6 +161,10 @@ async function input(platform: WebPlatform, page: Page, action: LoginAction) {
 export async function loginFrame(platform: WebPlatform, page: Page, action: LoginAction): Promise<LoginResult> {
   let state = await loginState(platform, page);
   if (state !== 'login') return { state };
+  if (platform === 'qwen') {
+    const error = await qwenFrameError(page, permittedQwenFrame);
+    if (error) return { state, error };
+  }
   // This download promotion is often inserted well after the sign-in dialog.
   // Do not dismiss a verification dialog or shift the target of a pending user click.
   if (platform === 'qwen' && new URL(page.url()).origin === new URL(homes.qwen).origin
@@ -142,12 +182,18 @@ export async function loginFrame(platform: WebPlatform, page: Page, action: Logi
   state = await loginState(platform, page);
   const size = page.viewportSize();
   if (state !== 'login' || !size) return { state };
+  if (platform === 'qwen' && action.action !== 'frame') {
+    const error = await qwenFrameError(page, permittedQwenFrame);
+    if (error) return { state, error };
+  }
   const ui = selectors[platform];
+  const hidden = [ui.user, ui.assistant, ui.editor, ui.send, ui.panel];
+  if (platform === 'qwen') hidden.push('aside', 'nav', '[data-testid*="sidebar"]', '[data-testid*="left-panel"]');
   const jpeg = await page.screenshot({
     type: 'jpeg', quality: 85, scale: 'css', timeout: 5000,
     // Hide content in its own stacking layer. A screenshot mask over an editor
     // behind the modal could otherwise obscure the sign-in QR code.
-    style: [ui.user, ui.assistant, ui.editor].join(', ') + ' { visibility: hidden !important }',
+    style: hidden.join(', ') + ' { visibility: hidden !important }',
   });
   state = await loginState(platform, page);
   if (state !== 'login') return { state };

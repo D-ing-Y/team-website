@@ -7,25 +7,32 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && npm run bundle",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
     "start": "node dist/main.js",
     "worker": "node dist/worker.js",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "bundle": "esbuild node_modules/@novnc/novnc/core/rfb.js --bundle --format=esm --target=es2022 --outfile=dist/ops/novnc.js --minify --legal-comments=inline && cp node_modules/@novnc/novnc/LICENSE.txt dist/ops/novnc-LICENSE.txt"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
+    "pg": "8.23.1",
     "playwright": "1.66.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
+    "ws": "8.23.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "13.1.0",
+    "@novnc/novnc": "1.7.0",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
     "tsx": "4.23.16",
     "typescript": "5.9.3"
   }

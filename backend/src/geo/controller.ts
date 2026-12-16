@@ -1,15 +1,15 @@
 import {
-  BadRequestException, Controller, Get, Header, Headers, Logger, OnModuleDestroy, Param, NotFoundException,
-  Query, ServiceUnavailableException,
+  BadRequestException, Controller, Get, Logger, OnModuleDestroy, Param, NotFoundException,
+  Query, ServiceUnavailableException, UseGuards,
 } from '@nestjs/common';
-import { identity, uuid } from './auth.js';
+import { customerResults } from './outcomes.js';
+import { customerOwner, GeoLocalGuard, uuid } from './auth.js';
 import { createHmac } from 'node:crypto';
 import { Pool } from 'pg';
 import { brands, dateRange, platforms, summarize, type Mention, type Platform, type Sample } from './metrics.js';
 
-function scope(query: Record<string, unknown>, auth?: string) {
-  const owner = identity(auth);
-  const demo = owner === 'demo';
+function scope(query: Record<string, unknown>) {
+  const owner = customerOwner();
   const { days = '30', platform } = query;
   if (typeof days !== 'string' || !['7', '30', '90'].includes(days)
     || (platform !== undefined && !platforms.includes(platform as Platform))) {
@@ -17,22 +17,29 @@ function scope(query: Record<string, unknown>, auth?: string) {
   }
   let names: string[];
   try {
-    names = brands(demo);
+    names = brands();
   } catch {
     throw new ServiceUnavailableException('请核对园所和竞品配置');
   }
   const dates = dateRange(Number(days));
   const params = [owner, names[0], dates[0], dates.at(-1), platform ?? null];
-  return { owner, demo, names, dates, params, platform: platform as Platform | undefined };
+  return { names, dates, params, platform: platform as Platform | undefined };
 }
 
 const filter = `FROM geo.samples WHERE owner = $1 AND brand = $2
   AND day BETWEEN $3 AND $4 AND ($5::text IS NULL OR platform = $5)`;
 
-const history = `SELECT id, status, created_at AS "createdAt", questions, platforms, finished, total, paused, issue
+// Legacy clients expect paused/issue. Keep the fields inert for all rows,
+// including work in progress and snapshots created before this version.
+const history = `SELECT id,
+  CASE WHEN status IN ('submitting','uncertain','running') THEN 'running'
+       WHEN status='completed' THEN 'completed' ELSE 'ended' END AS status,
+  created_at AS "createdAt", questions, platforms, finished, total,
+  ARRAY[]::text[] AS paused, NULL::text AS issue
   FROM geo.history`;
 
 @Controller('api/geo')
+@UseGuards(GeoLocalGuard)
 export class GeoController implements OnModuleDestroy {
   private readonly db = new Pool({
     user: 'geo_reader',
@@ -47,10 +54,19 @@ export class GeoController implements OnModuleDestroy {
     await this.db.end();
   }
 
+  @Get('settings')
+  async settings() {
+    const owner = customerOwner();
+    try {
+      const { rows } = await this.db.query(
+        'SELECT questions, platforms, version, updated_at AS "updatedAt" FROM geo.settings WHERE owner=$1', [owner]);
+      return rows[0] ?? { questions: [], platforms: [], version: 0, updatedAt: null };
+    } catch { throw new ServiceUnavailableException('暂时无法读取设置'); }
+  }
+
   @Get('runs')
-  @Header('Cache-Control', 'no-store')
-  async history(@Headers('authorization') auth?: string, @Query('page') page: unknown = '1') {
-    const owner = identity(auth, true);
+  async history(@Query('page') page: unknown = '1') {
+    const owner = customerOwner();
     if (typeof page !== 'string' || !/^[1-9]\d{0,4}$/.test(page)) throw new BadRequestException('页码无效');
     try {
       return (await this.db.query(`${history} WHERE owner=$1 ORDER BY created_at DESC, id LIMIT 20 OFFSET $2`,
@@ -59,9 +75,8 @@ export class GeoController implements OnModuleDestroy {
   }
 
   @Get('runs/:id')
-  @Header('Cache-Control', 'no-store')
-  async detail(@Param('id') id: string, @Headers('authorization') auth?: string) {
-    const owner = identity(auth, true);
+  async detail(@Param('id') id: string) {
+    const owner = customerOwner();
     if (!uuid.test(id)) throw new NotFoundException();
     try {
       const { rows } = await this.db.query(
@@ -69,7 +84,7 @@ export class GeoController implements OnModuleDestroy {
           FROM geo.history_item WHERE run_id=h.id AND owner=$1),'[]') AS results
          FROM (${history} WHERE owner=$1 AND id=$2) h`, [owner, id]);
       if (!rows.length) throw new NotFoundException();
-      return rows[0];
+      return { ...rows[0], results: customerResults(rows[0].results) };
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
       throw new ServiceUnavailableException('无法读取批次');
@@ -77,22 +92,20 @@ export class GeoController implements OnModuleDestroy {
   }
 
   @Get('overview')
-  @Header('Cache-Control', 'no-store')
-  async overview(@Query() query: Record<string, unknown>, @Headers('authorization') auth?: string) {
-    const { owner, demo, names, dates, params, platform } = scope(query, auth);
+  async overview(@Query() query: Record<string, unknown>) {
+    const { names, dates, params, platform } = scope(query);
     try {
       const { rows } = await this.db.query<Sample>(
         `SELECT day::text, platform, question, mentions, citations, jsonb_array_length(sources) AS source_count ${filter}`, params);
-      return { demo, operator: owner.includes('/'), connected: process.env.GEO_QA_ENABLED === 'true', ...summarize(rows, names, dates, platform) };
+      return summarize(rows, names, dates, platform);
     } catch {
       throw new ServiceUnavailableException('暂时无法读取总览');
     }
   }
 
   @Get('answers')
-  @Header('Cache-Control', 'no-store')
-  async answers(@Query() query: Record<string, unknown>, @Headers('authorization') auth?: string) {
-    const { params, names } = scope(query, auth);
+  async answers(@Query() query: Record<string, unknown>) {
+    const { params, names } = scope(query);
     const { page = '1' } = query;
     if (typeof page !== 'string' || !/^[1-9]\d{0,4}$/.test(page) || Number(page) > 10000) {
       throw new BadRequestException('页码无效');

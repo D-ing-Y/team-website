@@ -228,3 +228,73 @@ test('豆包正文、外部链接及非本轮的组合提示均不算搜索证�
   }, hint + '<section id="turn"><div class="md-box-root">' + hint + toolCard('https://body.example/', '正文') +
     '</div><a href="https://outside.example/">' + hint + '</a></section>');
 });
+
+async function simulateRoute(page: Page, from: string, to: string, replaceAnswer = false) {
+  await page.evaluate(({from,to,replaceAnswer})=>{
+    document.body.dataset.sources='yes';
+    const submit=document.querySelector('[data-testid="chat_input_send_button"]')!;
+    submit.addEventListener('click',()=>{
+      history.replaceState({},'',from);
+      setTimeout(()=>{
+        if (replaceAnswer) {
+          const old=document.querySelector('#thread')!;
+          const copy=old.cloneNode(true) as HTMLElement;
+          copy.lastElementChild!.setAttribute('data-message-id','different');
+          old.replaceWith(copy);
+        }
+        history.replaceState({},'',to);
+      },550);
+    });
+  },{from,to,replaceAnswer});
+}
+
+test('豆包临时会话切换到正式地址，原题和回复未变，继续采集且只发一次', async () => {
+  await fixture(async page => {
+    await simulateRoute(page,'/chat/local_abc','/chat/1234567890');
+    const result=await send(page);
+    assert.equal(result.answer_status,'completed',result.error ?? '');
+    assert.equal(result.search_status,'verified');
+    assert.equal(result.answer,'测试回答 1');
+    assert.equal(await sends(page),'1');
+  });
+});
+
+test('豆包进入另一条正式对话，即使问题相同也不能认领回答', async () => {
+  await fixture(async page => {
+    await simulateRoute(page,'/chat/1234567890','/chat/9876543210');
+    assert.equal((await send(page)).error,'continuation_lost');
+    assert.equal(await sends(page),'1');
+  });
+});
+
+test('豆包临时地址跳转后题目相同但消息已被替换，拒绝串题', async () => {
+  await fixture(async page => {
+    await simulateRoute(page,'/chat/local_abc','/chat/1234567890',true);
+    assert.equal((await send(page)).error,'continuation_lost');
+    assert.equal(await sends(page),'1');
+  });
+});
+
+test('豆包临时消息卸载后同页挂载正式消息，等待原题和来源，不另发问题',async()=>{
+  await fixture(async page=>{
+    await page.evaluate(()=>{
+      document.body.dataset.sources='yes';
+      document.querySelector('[data-testid="chat_input_send_button"]')!.addEventListener('click',()=>{
+        history.replaceState({},'','/chat/local_draft');
+        const thread=document.querySelector('#thread')!;
+        thread.lastElementChild!.setAttribute('data-message-id','local_answer');
+        setTimeout(()=>{
+          const next=thread.cloneNode(true) as HTMLElement;
+          next.lastElementChild!.setAttribute('data-message-id','12345678');
+          thread.replaceChildren();
+          history.replaceState({},'','/chat/1234567890');
+          setTimeout(()=>thread.replaceWith(next),650);
+        },650);
+      });
+    });
+    const result=await send(page);
+    assert.equal(result.answer_status,'completed',result.error ?? '');
+    assert.equal(result.search_status,'verified');
+    assert.equal(await sends(page),'1');
+  });
+});
