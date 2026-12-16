@@ -36,9 +36,9 @@ docker compose ps -a
 docker compose logs --tail 30 migrate
 ```
 
-- 脚本只在 .env 缺失时生成密码。`--demo` 允许插入虚构的招生简章。空库开发若希望自行录入内容，首次执行使用 `bash scripts/init-env.sh`。
+- 脚本只在 .env 缺失时生成密码。`--demo` 允许插入虚构的招生简章和四个平台的总览样本。空库开发若希望自行录入内容，首次执行使用 `bash scripts/init-env.sh`。
 - `config --quiet` 成功时通常没有输出。完整 `config` 会展开密码，排查时只取 `--services`、`--images` 或 `--volumes`。
-- 等五个常驻服务变成 healthy。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次出现 `应用迁移 001_single_site.sql`，后续正常复跑只需看到完成提示。
+- 等五个常驻服务变成 healthy。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次依次执行 001_single_site.sql、002_geo_answers.sql 和 003_geo_runs.sql，后续正常复跑只需看到完成提示。
 
 浏览器打开 [官网](http://127.0.0.1:8080/)、[招生简章](http://127.0.0.1:8080/admissions) 和 [管理端](http://127.0.0.1:8080/admin/)。在管理端点击“刷新”和“在官网查看”，核对标题、日期和段落。若改过 WEB_PORT，相应替换地址中的 8080。
 
@@ -54,6 +54,10 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 - `--unpublished` 用于空库或已下架场景，要求页面 API 返回 404，首页与招生页均显示“暂无公开内容”。
 
 主机已装 Node 24 时也可运行 `node scripts/verify.mjs http://127.0.0.1:8080 --published`。验收参数只检查状态，不会写入或下架内容。
+
+### 数据总览
+
+访问 [数据总览](http://127.0.0.1:8080/admin/dashboard)。基础 Compose 可读演示和历史。需发起提问时，先备份，再从根目录运行 `bash scripts/start-geo.sh`。它叠加 compose.geo.yaml 启用常驻 collector，并以 yqt-lianwen 项目运行 geo-qa/compose.yaml 和 compose.integration.yaml，不发布额外端口。旧版一次性采集任务请停用。下载慢时可用 `GEO_NPM_MIRROR=1 GEO_DEBIAN_MIRROR=1 bash scripts/start-geo.sh`。完整配置、验收和回退见[数据总览与联问工作台](geo-dashboard.md)。
 
 ## 3. 容器设计与边界
 
@@ -78,9 +82,21 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | .env | 当前工作副本的 Compose | 本机生成并妥善保存，换目录先沿用原项目的密钥 |
 | POSTGRES_PASSWORD | database、migrate | 新数据库的 postgres 管理员密码 |
 | APP_DB_PASSWORD | migrate、backend | 首次建立 website_reader 的密码，后端以 PGPASSWORD 接收 |
-| SITE_NAME | frontend | 官网园名，默认示范幼儿园 |
+| SITE_NAME | frontend、backend、collector | 官网园名，默认示范幼儿园 |
 | WEB_PORT | gateway | 唯一宿主机监听端口，默认 8080 |
-| SEED_DEMO | migrate | 仅 true 才在路径空缺时填充演示内容 |
+| SEED_DEMO | migrate、backend | true 提供未登录演示数据，个人工作区另行认证 |
+| GEO_TOKEN | backend、collector | 旧版真实数据只读令牌，不能与个人令牌复用 |
+| GEO_DB_PASSWORD | migrate、collector | geo_collector 独立密码 |
+| GEO_COMPETITORS | backend、collector | 竖线分隔的竞品名称 |
+| GEO_USERS | backend、collector | 个人账号与令牌，由 init-geo.sh 初始化 |
+| GEO_WORKSPACE_SECRET | collector | 稳定派生工作区，需备份 |
+| GEO_API_BASE_URL、GEO_API_KEY | collector | 联问内网源地址和可选网关令牌 |
+| GEO_PREVIOUS_API_BASE_URL、GEO_PREVIOUS_API_KEY | collector | 旧实例未结束任务的可选查询配置 |
+| GEO_NETWORK | 两套 Compose | 默认 yqt-geo-private，自定义时在 shell 中 export |
+| geo-qa/.env | 联问 | API_TOKEN、WORKER_TOKEN、VAULT_SECRET 独立生成，保留已有值 |
+| GEO_NPM_MIRROR、GEO_DEBIAN_MIRROR | start-geo.sh | 仅在命令前设置为 1 启用 npm 和浏览器、Debian 构建镜像源 |
+| GEO_PLAYWRIGHT_MIRROR | start-geo.sh | 默认跟随 GEO_NPM_MIRROR，可在命令前单独设为 0 或 1 |
+| GEO_QA_PROJECT | start-geo.sh | 联问独立项目名，默认 yqt-lianwen，自定义时在 shell 中 export |
 | COMPOSE_PROJECT_NAME | Compose | 同机多副本时写入每份 .env，每人使用不同的英文小写项目名和端口 |
 
 容器内数据库名固定为 kindergarten，角色和服务名在 compose.yaml 统一设置。真实密码、令牌及数据库导出禁止进入 Git、镜像、Agent 对话和公开日志。已有卷使用初始化时设置的密码。在 .env 直接换值不会重设数据库角色密码。需要轮换时由负责人先备份，在容器里用 psql 的 `\password` 交互命令更新指定角色，再同步 .env 并重建受影响服务。意外遗失配置先找回原有密钥。

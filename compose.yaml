@@ -36,6 +36,7 @@ services:
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD:?管理员密码不能为空}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?业务账号密码不能为空}
+      GEO_DB_PASSWORD: ${GEO_DB_PASSWORD:-}
       SEED_DEMO: ${SEED_DEMO:-false}
     depends_on:
       database:
@@ -49,6 +50,11 @@ services:
     restart: unless-stopped
     environment:
       <<: *pg-client
+      SITE_NAME: ${SITE_NAME:-示范幼儿园}
+      GEO_COMPETITORS: ${GEO_COMPETITORS:-}
+      GEO_USERS: ${GEO_USERS:-}
+      GEO_TOKEN: ${GEO_TOKEN:-}
+      SEED_DEMO: ${SEED_DEMO:-false}
       PGUSER: website_reader
       PGPASSWORD: ${APP_DB_PASSWORD:?业务账号密码不能为空}
     depends_on:

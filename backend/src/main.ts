@@ -2,8 +2,9 @@ import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PublicController } from './public.controller.js';
+import { GeoController } from './geo/controller.js';
 
-@Module({ controllers: [PublicController] })
+@Module({ controllers: [PublicController, GeoController] })
 class AppModule {}
 
 async function bootstrap() {

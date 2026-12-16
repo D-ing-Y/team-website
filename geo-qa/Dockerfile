@@ -6,6 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 
 FROM base AS dependencies
+ARG NPM_CONFIG_REGISTRY
 RUN npm ci --no-audit --no-fund
 
 FROM dependencies AS build
@@ -14,18 +15,24 @@ COPY src ./src
 RUN npm run build
 
 FROM base AS runtime
+ARG NPM_CONFIG_REGISTRY
 ENV NODE_ENV=production
 # The first npm ci already downloaded the locked production dependencies.
 RUN --mount=type=bind,from=dependencies,source=/root/.npm,target=/root/.npm,rw npm ci --offline --omit=dev --no-audit --no-fund
 
 FROM runtime AS browser-install
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright DISPLAY=:99 PROFILE_DIR=/home/node/profile
-RUN echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/80-retries \
+ARG GEO_DEBIAN_MIRROR=0
+RUN if [ "$GEO_DEBIAN_MIRROR" = 1 ]; then sed -i 's|http://deb.debian.org/|http://mirrors.tuna.tsinghua.edu.cn/|g' /etc/apt/sources.list.d/debian.sources; fi \
+    && echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/80-retries \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates fonts-noto-cjk x11-utils xvfb \
-    && ./node_modules/.bin/playwright install --with-deps --no-shell chromium \
+    && ./node_modules/.bin/playwright install-deps chromium \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -m 0700 -o node -g node "$PROFILE_DIR"
+ARG GEO_PLAYWRIGHT_MIRROR=0
+RUN if [ "$GEO_PLAYWRIGHT_MIRROR" = 1 ]; then export PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright; fi \
+    && ./node_modules/.bin/playwright install --no-shell chromium
 
 FROM ${CHROMIUM_BASE} AS browser
 WORKDIR /app

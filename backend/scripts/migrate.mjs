@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import pg from 'pg';
@@ -48,8 +48,31 @@ async function migrate() {
   }
   await db.query('GRANT USAGE ON SCHEMA web TO website_reader');
   await db.query('GRANT SELECT ON web.servable_page TO website_reader');
+  await db.query('REVOKE SELECT ON geo.answer FROM website_reader');
+  await db.query('REVOKE USAGE ON SCHEMA geo FROM website_reader');
+  const geoReader = await db.query("SELECT 1 FROM pg_roles WHERE rolname = 'geo_reader'");
+  if (!geoReader.rowCount) {
+    const readKey = createHmac('sha256', password).update('geo-reader/v1').digest('hex');
+    await db.query('CREATE ROLE geo_reader LOGIN PASSWORD ' + pg.escapeLiteral(readKey));
+  }
+  await db.query('GRANT USAGE ON SCHEMA geo TO geo_reader');
+  await db.query('GRANT SELECT ON geo.samples, geo.history, geo.history_item TO geo_reader');
+
+  const writer = process.env.GEO_DB_PASSWORD;
+  if (writer) {
+    if ([password, process.env.PGPASSWORD].includes(writer)) throw new Error('采集账号需要独立密码');
+    const existing = await db.query("SELECT 1 FROM pg_roles WHERE rolname = 'geo_collector'");
+    if (!existing.rowCount) {
+      await db.query('CREATE ROLE geo_collector LOGIN PASSWORD ' + pg.escapeLiteral(writer));
+    }
+    await db.query('GRANT USAGE ON SCHEMA geo TO geo_collector');
+    await db.query('REVOKE INSERT ON geo.collection FROM geo_collector');
+    await db.query('GRANT SELECT, INSERT, UPDATE ON geo.run TO geo_collector');
+    await db.query('GRANT SELECT, INSERT, DELETE ON geo.result TO geo_collector');
+  }
   if (process.env.SEED_DEMO === 'true') {
     await db.query(await readFile(resolve(root, 'seeds/admissions.sql'), 'utf8'));
+    await db.query(await readFile(resolve(root, 'seeds/geo.sql'), 'utf8'));
   }
 }
 

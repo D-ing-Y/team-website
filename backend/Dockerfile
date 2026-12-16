@@ -6,6 +6,7 @@ USER node
 COPY --chown=node:node backend/package.json backend/package-lock.json ./
 
 FROM base AS development
+ARG NPM_CONFIG_REGISTRY
 RUN npm ci --no-audit --no-fund
 COPY --chown=node:node backend/tsconfig.json ./
 COPY --chown=node:node backend/src ./src
@@ -16,6 +17,7 @@ RUN npm run build
 
 FROM base AS production-deps
 ENV NODE_ENV=production
+ARG NPM_CONFIG_REGISTRY
 RUN npm ci --omit=dev --no-audit --no-fund
 
 FROM production-deps AS migration

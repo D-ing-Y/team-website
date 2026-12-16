@@ -1,6 +1,6 @@
 # team-website
 
-这是四人协作开发的单园官网。官网通过只读 API 展示已发布的招生简章，管理端用于核对公开版本。开发前请阅读[四人协作与验收](docs/development.md)和[技术选型](TECH_STACK.md)。使用 Agent 时遵循[仓库约定](AGENTS.md)。
+这是四人协作开发的单园官网。官网通过只读 API 展示已发布的招生简章，管理端用于核对公开版本和查看 AI 品牌监测数据。开发前请阅读[四人协作与验收](docs/development.md)和[技术选型](TECH_STACK.md)。使用 Agent 时遵循[仓库约定](AGENTS.md)。
 
 ## 第一次在自己的电脑上启动
 
@@ -19,6 +19,14 @@ docker compose ps -a
 
 ```bash
 docker compose exec -T backend node --input-type=module - http://gateway --published < scripts/verify.mjs
+```
+
+## AI 数据总览
+
+首次使用上面的演示启动命令后，打开[数据总览](http://127.0.0.1:8080/admin/dashboard)。演示模式提供四个平台的虚构回答，无需平台账号。需要提问时，在仓库根目录运行 `bash scripts/start-geo.sh`，从总览进入个人工作区和联问工作台。旧版令牌只读原有样本。首次升级前备份数据库并保留两套本机密钥。详见[统计口径、接口约定与切换步骤](docs/geo-dashboard.md)。
+
+```bash
+docker compose exec -T backend node --input-type=module - http://gateway < scripts/verify-geo.mjs
 ```
 
 ## 日常写代码

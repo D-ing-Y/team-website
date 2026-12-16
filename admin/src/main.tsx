@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Alert, Badge, Button, ConfigProvider, Empty, Skeleton, Tag } from 'antd';
 import { ExportOutlined, ReadOutlined, ReloadOutlined } from '@ant-design/icons';
@@ -88,7 +88,7 @@ function App() {
 
   return (
     <>
-      <header><div className="wrap"><ReadOutlined /> 官网工作台</div></header>
+      <header><div className="wrap"><ReadOutlined /> 官网工作台<Button style={{ marginLeft: 'auto' }} href="/admin/dashboard">数据总览</Button></div></header>
       <main className="wrap">
         <div className="row">
           <h1>发布检查</h1>
@@ -110,8 +110,12 @@ function App() {
   );
 }
 
+const dashboard = ['/admin/dashboard', '/admin/dashboard/'].includes(location.pathname);
+const GeoPage = lazy(() => import('./geo/Dashboard'));
+if (dashboard) document.title = '数据总览 · 官网工作台';
+
 createRoot(document.getElementById('root')!).render(
   <ConfigProvider theme={{ token: { colorPrimary: '#146557', borderRadius: 8 } }}>
-    <App />
+    {dashboard ? <Suspense fallback={<Skeleton active />}><GeoPage /></Suspense> : <App />}
   </ConfigProvider>
 );

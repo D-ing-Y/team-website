@@ -17,6 +17,12 @@
 3. 官网读取 `/api/pages?path=%2Fadmissions`，每次请求均重新读取。管理端展示同一公开版本，点刷新会重新取数。未发布返回 404，数据库不可用返回 503。
 4. `/healthz` 检查官网进程，`/api/health` 验证后端能读取公开视图。业务内容是否正确由 `scripts/verify.mjs` 和浏览器验收。
 
+## 数据总览
+
+管理端 /admin/dashboard 经同源 /api/geo/overview、answers 和 runs 查询指标、原话与个人历史。backend 用独立只读角色查询视图，对每次查询校验访问范围。演示数据和旧版只读数据各自隔离。
+
+叠加 compose.geo.yaml 后，网关将提交批次和账号操作路由给常驻 collector。它校验个人令牌、派生工作区身份，经私有网络访问联问 /site/*，轮询批次并将快照写入 PostgreSQL。浏览器不能指定上游地址或工作区。联问管理个人密钥和网页会话，网站不保存登录画面、Cookie 和平台密码。详见[对接文档](geo-dashboard.md)。
+
 ## 维护入口
 
 - 启动、热更新、权限、更新与回退见 [Docker 操作手册](DOCKER.md)。

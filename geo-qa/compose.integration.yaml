@@ -1,0 +1,13 @@
+# 独立启动时保留原测试页面。联调部署撤销端口发布，只连接采集进程。
+services:
+  api:
+    ports: !reset []
+    environment:
+      SITE_ORIGIN: http://geo-qa-api:3000
+    networks:
+      geo_private:
+        aliases: [geo-qa-api]
+networks:
+  geo_private:
+    name: ${GEO_NETWORK:-yqt-geo-private}
+    internal: true

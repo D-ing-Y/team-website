@@ -3,6 +3,7 @@ WORKDIR /app
 RUN chown node:node /app
 USER node
 COPY --chown=node:node package.json package-lock.json ./
+ARG NPM_CONFIG_REGISTRY
 RUN npm ci --no-audit --no-fund
 COPY --chown=node:node . .
 CMD ["npm", "run", "dev"]
