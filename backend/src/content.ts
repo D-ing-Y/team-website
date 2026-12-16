@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { isDeepStrictEqual as sameBody } from 'node:util';
-import type { Admissions, Home } from '../../shared/site.js';
+import type { Admissions, GuideItem, Home, InfoKey, PageKey } from '../../shared/site.js';
+import { exampleImages, schema } from './guide.js';
 
-export type Section = 'home' | 'admissions';
+export type Section = PageKey;
 export type Content = Home | Admissions;
 type Block = Record<string, unknown>;
 export type Body = { blocks: Block[] };
@@ -11,7 +12,7 @@ export function initialHome(): Home {
   const demo = process.env.SEED_DEMO === 'true';
   const name = process.env.SITE_NAME?.trim() || '示范幼儿园';
   return {
-    name, description: `查阅${name}的招生简章、发布时间和入园常见问题。`,
+    name, description: `了解${name}的班级课程、教师团队、园所环境与一日生活，查阅招生简章和参观指引。`,
     badge: demo ? '网站演示' : '', navHome: '首页', navAdmissions: '招生简章', navQuestions: '入园问答',
     logo: 'default', hero: demo ? 'default' : 'none', heroAlt: '', position: 'center',
     headline: demo ? '让好奇心' : '欢迎来到幼儿园', accent: demo ? '慢慢发芽' : '',
@@ -65,20 +66,80 @@ export function validateHome(v: Partial<Home>): Home {
   };
 }
 
-export function validateAdmissions(v: Partial<Admissions>, publish: boolean): Admissions {
-  if (!Array.isArray(v?.paragraphs) || v.paragraphs.length > 40 || (publish && !v.paragraphs.length)) {
-    throw new BadRequestException('招生简章最多 40 段，发布时至少须有一段正文。');
+export function validatePage(key: InfoKey, v: Partial<Admissions>, publish: boolean): Admissions {
+  if (!Array.isArray(v?.paragraphs) || v.paragraphs.length > 40) {
+    throw new BadRequestException('请检查正文，最多 40 段。');
   }
-  return {
-    title: field(v.title, '简章标题', 80),
+  const page: Admissions = {
+    title: field(v.title, '页面标题', 80),
     paragraphs: v.paragraphs.map((p, i) => field(p, `第 ${i + 1} 段`, 2000)),
   };
+  if (v.guide === undefined && key === 'admissions') {
+    if (publish && !page.paragraphs.length) throw new BadRequestException('请填写简章正文或招生安排。');
+    return page;
+  }
+  const guide = v.guide;
+  if (!guide || typeof guide.visible !== 'boolean' || typeof guide.demo !== 'boolean' ||
+      (key === 'admissions' && !guide.visible) || !Array.isArray(guide.items) || guide.items.length > 80) {
+    throw new BadRequestException('请检查栏目设置，每页最多 80 项。');
+  }
+  const counts = new Map<string, number>();
+  const items = guide.items.map((entry): GuideItem => {
+    const group = schema[key].groups.find(g => g.kind === entry?.kind);
+    if (!group || !entry.values || typeof entry.values !== 'object' || Array.isArray(entry.values) ||
+        Object.keys(entry.values).some(k => !group.fields.some(f => f[0] === k))) {
+      throw new BadRequestException('栏目包含未支持的内容，请刷新后核对。');
+    }
+    const n = (counts.get(group.kind) ?? 0) + 1;
+    counts.set(group.kind, n);
+    if (n > (group.limit ?? 40)) throw new BadRequestException(`请检查「${group.label}」的条目数量。`);
+    const values: Record<string, string> = {};
+    for (const [id, label, type] of group.fields) {
+      const max = type === 'area' ? 2000 : type === 'link' ? 1024 : 160;
+      const value = field(entry.values[id] ?? '', label, max, id !== 'name' || !publish || !guide.visible);
+      if (!value) continue;
+      if (type === 'link' && !validLink(value)) throw new BadRequestException(`「${label}」需要完整的 HTTPS 网址。`);
+      if (type === 'phone' && (!/^\+?[\d() -]{5,32}$/.test(value) || value.replace(/\D/g, '').length < 5)) {
+        throw new BadRequestException('请填写有效联系电话，每个校区填写一个号码。');
+      }
+      if (type === 'color' && !/^#[\da-fA-F]{6}$/.test(value)) throw new BadRequestException('请选择有效的主色。');
+      values[id] = value;
+    }
+    const image = entry.image;
+    if (typeof image !== 'string' || (image !== 'none' && (!group.photo ||
+      (!uuid.test(image) && !(guide.demo && exampleImages.includes(image)))))) {
+      throw new BadRequestException('请替换或移除示意照片，再取消演示标记。');
+    }
+    return { kind: group.kind, values, image, alt: field(entry.alt, '图片说明', 100, true) };
+  });
+  if (publish && key === 'admissions' && !page.paragraphs.length && !counts.has('intake')) {
+    throw new BadRequestException('没有简章原文时，请至少填写一项招生安排。');
+  }
+  if (publish && guide.visible && !items.length && !page.paragraphs.length) throw new BadRequestException('请先填写正文或栏目内容，或选择隐藏栏目。');
+  return { ...page, guide: { visible: guide.visible, demo: guide.demo, items } };
+}
+
+function validLink(value: string) {
+  try {
+    const url = new URL(value);
+    return /^https:\/\//i.test(value) && url.protocol === 'https:' && !url.username && !url.password && !/\s/.test(value);
+  } catch { return false; }
 }
 
 // 图片只在顶层块登记 source_id，交由现有发布触发器逐项核对。
 export function encode(value: Content) {
   if ('paragraphs' in value) {
-    return { title: value.title, body: { blocks: value.paragraphs.map(text => ({ type: 'paragraph', text })) }, ids: [] };
+    const blocks: Block[] = value.paragraphs.map(text => ({ type: 'paragraph', text }));
+    const ids = new Set<string>();
+    if (value.guide) {
+      const { visible, demo, items } = value.guide;
+      blocks.push({ type: 'guide', visible, demo });
+      for (const { image, ...entry } of items) {
+        if (uuid.test(image)) ids.add(image);
+        blocks.push({ type: 'entry', ...entry, ...(uuid.test(image) ? { source_id: image } : { preset: image }) });
+      }
+    }
+    return { title: value.title, body: { blocks }, ids: [...ids] };
   }
   const { name, hero, logo, questions, ...settings } = value;
   const images = Object.entries({ hero, logo }).map(([slot, id]) =>
@@ -104,8 +165,16 @@ export function decodeHome(title: string, body: Body): Home {
 // 不把其他同学已写入的未知字段或非文字内容静默删掉。
 export function decodeDocument(key: Section, title: string, body: Body): Content {
   try {
-    const result = key === 'home' ? decodeHome(title, body) :
-      validateAdmissions({ title, paragraphs: body.blocks.map(x => x.text as string) }, false);
+    const info = body.blocks.find(b => b.type === 'guide');
+    const result = key === 'home' ? decodeHome(title, body) : validatePage(key, {
+      title, paragraphs: body.blocks.filter(b => b.type === 'paragraph').map(x => x.text as string),
+      guide: info ? {
+        visible: info.visible as boolean, demo: info.demo as boolean,
+        items: body.blocks.filter(b => b.type === 'entry').map(b => ({
+          kind: b.kind as string, values: b.values as Record<string, string>, image: (b.source_id ?? b.preset) as string, alt: b.alt as string,
+        })),
+      } : undefined,
+    }, false);
     const encoded = encode(result);
     if (encoded.title === title && sameBody(encoded.body, body)) return result;
   } catch { /* 统一返回保留原稿的提示 */ }

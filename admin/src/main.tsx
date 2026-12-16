@@ -1,31 +1,31 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Alert, App as AntApp, Button, ConfigProvider, Drawer, Empty, Input, Modal, Spin, Tooltip } from 'antd';
+import { Alert, App as AntApp, Button, ConfigProvider, Drawer, Empty, Input, Modal, Select, Spin, Tooltip } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import {
   CheckOutlined, CloudUploadOutlined, EditOutlined, HistoryOutlined, LogoutOutlined, PictureOutlined,
   ReloadOutlined, SaveOutlined, UserOutlined,
 } from '@ant-design/icons';
-import type { Admissions, Home, SiteDocument, SitePreview, Workspace } from '../../shared/site';
+import type { Admissions, Asset, Home, InfoKey, PageKey, SiteDocument, SitePreview, Workspace } from '../../shared/site';
 import { api, picture, RequestError, time } from './api';
-import { BulletinFields, HomeFields, type Slot } from './fields';
+import { HomeFields, type Slot } from './fields';
+import GuideFields from './guide';
 import Library from './library';
 import Login, { Brand, PublicLink, invitation, type Credentials } from './login';
 import Accounts from './accounts';
 import Preview from './preview';
 import './style.css';
 
-type Page = 'home' | 'admissions';
-const labels = { home: '首页', admissions: '招生简章' };
+const sections: InfoKey[] = ['about','programs','team','campus','day','visit','admissions'];
 const changed = (first: unknown, second: unknown) => JSON.stringify(first) !== JSON.stringify(second);
 
 function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) {
   const { message, modal } = AntApp.useApp();
   const [store, setStore] = useState(initial);
   const [home, setHome] = useState(initial.home.value);
-  const [admissions, setAdmissions] = useState(initial.admissions.value);
-  const [page, setPage] = useState<Page>('home');
-  const [library, setLibrary] = useState<Slot | 'all'>();
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(sections.map(k=>[k,initial[k].value])) as Record<InfoKey,Admissions>);
+  const [page, setPage] = useState<PageKey>('home');
+  const [library, setLibrary] = useState<Slot | 'all' | { choose: (image: Asset) => void }>();
   const [history, setHistory] = useState(false);
   const [view, setView] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -34,20 +34,35 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
   const [password, setPassword] = useState('');
   const [accounts, setAccounts] = useState(false);
   const doc = store[page];
-  const dirty = { home: changed(store.home.value, home), admissions: changed(store.admissions.value, admissions) };
-  const anyChanges = dirty.home || dirty.admissions;
+  const dirty = { home: changed(store.home.value, home), ...Object.fromEntries(sections.map(k=>[k,changed(store[k].value,drafts[k])])) } as Record<PageKey,boolean>;
+  const anyChanges = Object.values(dirty).some(Boolean);
   const draft = doc.version > 0 && doc.version !== doc.live;
-  const name = labels[page];
-  const status = dirty[page] ? '未保存' : draft ? '已存草稿' : doc.live ? '已发布' : '起始内容';
-  const detail = page === 'admissions';
+  const name = page === 'home' ? '首页' : store.schema[page].name;
+  const status = doc.unavailable ? '暂停编辑' : dirty[page] ? '未保存' : draft ? '已存草稿' : doc.live ? '已发布' : '起始内容';
+  const hidden = page !== 'home' && drafts[page].guide?.visible === false;
+  const contentKey = page !== 'home' && page !== 'admissions' ? page : undefined;
   const saved = doc.history[0];
   const missing = (slot: Slot) => home[slot] !== 'none' && !picture(home[slot], slot, store.images);
   const preview: SitePreview = {
     home: { ...home, logo: missing('logo') ? 'none' : home.logo, hero: missing('hero') ? 'none' : home.hero },
-    admissions: store.admissions.version || dirty.admissions ? admissions : null,
+    admissions: store.admissions.version || dirty.admissions ? drafts.admissions : null,
     publishedAt: dirty.admissions ? null : store.admissions.history[0]?.publishedAt ?? null,
     section: page,
+    book: { schema: store.schema, pages: {} },
   };
+  for (const key of sections) {
+    const data = drafts[key];
+    const guide = data.guide;
+    if (!guide?.visible || (!guide.items.length && !data.paragraphs.length && key !== page)) continue;
+    preview.book.pages[key] = {
+      ...data, updated: dirty[key] ? null : store[key].history[0]?.publishedAt ?? null,
+      guide: { ...guide, items: guide.items.map(item =>
+        item.image.length === 36 && !picture(item.image, 'hero', store.images) ? { ...item, image: 'none' } : item) },
+    };
+  }
+  function changePage(next: PageKey) {
+    setPage(next); setError(''); setView(false);
+  }
 
   useEffect(() => {
     if (!anyChanges) return;
@@ -69,7 +84,7 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
     modal.confirm({ title, okText: '继续', cancelText: '取消', onOk: action });
   }
   function update(value: Home | Admissions) {
-    if ('paragraphs' in value) setAdmissions(value);
+    if ('paragraphs' in value) setDrafts(old => ({ ...old, [page]: value }));
     else setHome(value);
   }
   function reload() {
@@ -83,21 +98,21 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
   function save(publish: boolean) {
     return run(async () => {
       const result = await api<SiteDocument<Home | Admissions>>('pages/' + page, 'PUT', {
-        base: doc.version, live: doc.live, publish, value: detail ? admissions : home,
+        base: doc.version, live: doc.live, publish, value: page === 'home' ? home : drafts[page],
       });
       setStore(old => ({ ...old, [page]: result }));
       update(result.value);
-      void message.success(publish ? name + '已发布，可在官网查看。' : '草稿已保存，官网未改变。');
+      void message.success(!publish ? '草稿已保存，官网未改变。' : hidden ? name + '已从官网隐藏。' : name + '已发布，可在官网查看。');
     });
   }
   function publishPage() {
     modal.confirm({
-      title: `确认发布${name}？`,
+      title: hidden ? `确认隐藏${name}？` : `确认发布${name}？`,
       content: <>
-        <p>{detail ? '招生详情页和首页摘要将一起更新。' : '首页、全站导航和页脚将更新。招生简章需要单独发布。'}</p>
-        <p>本次发布「{detail ? admissions.title : home.name}」。请确认演示标记、图文与授权均已核对。</p>
+        <p>{hidden ? '本页将从官网、导航和首页隐藏，内容仍保留在工作台。' : '本页将保存并立即公开，其他栏目的草稿保持不变。'}</p>
+        <p>请确认「{page === 'home' ? home.name : drafts[page].title}」的演示标记、图文与授权均已核对。</p>
       </>,
-      okText: '确认发布', cancelText: '再检查一下', onOk: () => save(true),
+      okText: hidden ? '确认隐藏' : '确认发布', cancelText: '再检查一下', onOk: () => save(true),
     });
   }
 
@@ -106,11 +121,13 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
       <header className="topbar line">
         <Brand />
         <nav className="page-tabs line" aria-label="内容类型">
-          {(['home', 'admissions'] as const).map(key =>
-            <button key={key} type="button" disabled={busy} aria-pressed={page === key}
-              onClick={() => { setPage(key); setError(''); setView(false); }}>
-              {labels[key]}{dirty[key] && <i aria-label="未保存" />}
-            </button>)}
+          <button type="button" disabled={busy} aria-pressed={page === 'home'} onClick={()=>changePage('home')}>
+            首页{dirty.home && <i aria-label="未保存" />}</button>
+          <Select className="section-picker" aria-label="园所栏目" placeholder="园所栏目" value={contentKey}
+            onChange={changePage} disabled={busy} popupMatchSelectWidth={215}
+            options={sections.filter(k=>k!=='admissions').map(k=>({ value:k, label:store.schema[k].name + (dirty[k]?' *':'') }))}/>
+          <button type="button" disabled={busy} aria-pressed={page==='admissions'} onClick={()=>changePage('admissions')}>
+            招生简章{dirty.admissions && <i aria-label="未保存"/>}</button>
           <button type="button" disabled={busy} onClick={() => setLibrary('all')}><PictureOutlined /> 图片库</button>
         </nav>
         <div className="account line">
@@ -131,32 +148,35 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
         <div className="line actions">
           <Tooltip title="重新读取当前页"><Button type="text" aria-label="重新读取当前页" disabled={busy}
             onClick={reload} icon={<ReloadOutlined />} /></Tooltip>
-          <Button type="text" disabled={busy} icon={<HistoryOutlined />} onClick={() => setHistory(true)}>版本记录</Button>
-          <Button className="mobile-toggle" onClick={() => setView(!view)}>{view ? '编辑' : '预览'}</Button>
-          <Button icon={<SaveOutlined />} loading={busy} disabled={!dirty[page]} onClick={() => void save(false)}>保存草稿</Button>
-          <Button type="primary" icon={<CloudUploadOutlined />} disabled={!dirty[page] && !draft && !!doc.version}
-            loading={busy} onClick={publishPage}>发布{name}</Button>
+          <Button type="text" disabled={busy || !!doc.unavailable} icon={<HistoryOutlined />} onClick={() => setHistory(true)}>版本记录</Button>
+          <Button className="mobile-toggle" disabled={!!doc.unavailable} onClick={() => setView(!view)}>{view ? '编辑' : '预览'}</Button>
+          <Button icon={<SaveOutlined />} loading={busy} disabled={!!doc.unavailable || !dirty[page]} onClick={() => void save(false)}>保存草稿</Button>
+          <Button type="primary" icon={<CloudUploadOutlined />} disabled={!!doc.unavailable || (!dirty[page] && !draft && !!doc.version)}
+            loading={busy} onClick={publishPage}>{hidden?'隐藏':'发布'}{name}</Button>
         </div>
       </div>
       {store.temporaryUntil && <Alert className="error" type="warning" showIcon
         title={`临时密码仅限当前网络，有效至北京时间 ${time(store.temporaryUntil)}。`}
         action={<Button size="small" disabled={busy} onClick={() => setAccounts(true)}>修改密码</Button>} />}
       {error && <Alert className="error" type="error" showIcon title={error} closable={{ onClose: () => setError('') }} />}
+      {doc.unavailable ? <Alert className="error" type="warning" showIcon title={name + ' · ' + doc.unavailable} /> :
       <main className="studio">
         <section className="editor" inert={busy} aria-label="内容编辑">
-          {detail ? <BulletinFields value={admissions} set={setAdmissions} /> :
+          {page !== 'home' ? <GuideFields key={page} page={page} value={drafts[page]} schema={store.schema}
+            set={update} images={store.images} choose={choose => setLibrary({choose})} /> :
             <HomeFields home={home} images={store.images} choose={setLibrary}
               set={change => setHome(old => ({ ...old, ...change }))} />}
         </section>
         <Preview data={preview} />
-      </main>
+      </main>}
       {accounts && <Accounts username={store.username} owner={store.canManageAccounts}
         temporary={!!store.temporaryUntil} passwordChanged={() => setStore(old => ({ ...old, temporaryUntil: null }))}
         close={() => setAccounts(false)} expired={() => {
         setAccounts(false); setExpired(true);
       }} />}
-      {library && <Library slot={library} images={store.images} update={images => setStore(old => ({ ...old, images }))}
+      {library && <Library slot={typeof library === 'object' ? 'entry' : library} images={store.images} update={images => setStore(old => ({ ...old, images }))}
         close={() => setLibrary(undefined)} fail={fail} choose={image => {
+          if (typeof library === 'object') library.choose(image);
           if (library === 'hero') setHome({ ...home, hero: image.id, heroAlt: image.title });
           if (library === 'logo') setHome({ ...home, logo: image.id });
           setLibrary(undefined);
@@ -172,7 +192,10 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
           <p>{'name' in item.value ? item.value.name + ' · ' + item.value.headline + item.value.accent : item.value.title}</p>
           <div className="line spread"><span>{time(item.createdAt)} · {item.author}</span>
             <Button icon={<EditOutlined />} onClick={() => confirmIf(dirty[page], '载入将替换本页未保存的修改。继续吗？', () => {
-              update(item.value); setHistory(false); setError(''); void message.success('已载入编辑区，官网未改变。');
+              const old = item.value;
+              update(page === 'admissions' && 'paragraphs' in old && !old.guide
+                ? { ...old, guide: { visible: true, demo: old.title.includes('演示'), items: [] } } : old);
+              setHistory(false); setError(''); void message.success('已载入编辑区，官网未改变。');
             })}>载入编辑</Button>
           </div>
         </article>)}

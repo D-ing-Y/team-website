@@ -25,7 +25,7 @@ export function Field({ label, value, onChange, max, rows, placeholder }: TextFi
 
 type Actions = { index: number; count: number; move: (step: number) => void; remove: () => void };
 
-function Order({ index, count, move, remove }: Actions) {
+export function Order({ index, count, move, remove }: Actions) {
   return <div className="line controls">
     <Tooltip title="上移"><Button disabled={!index} type="text" aria-label="上移"
       icon={<ArrowUpOutlined />} onClick={() => move(-1)} /></Tooltip>
@@ -37,7 +37,7 @@ function Order({ index, count, move, remove }: Actions) {
   </div>;
 }
 
-function swap<T>(list: T[], i: number, step: number) {
+export function swap<T>(list: T[], i: number, step: number) {
   const copy = list.slice();
   [copy[i], copy[i + step]] = [copy[i + step], copy[i]];
   return copy;
@@ -141,9 +141,9 @@ export function BulletinFields({ value, set }: {
 }) {
   const { paragraphs } = value;
   function update(next: string[]) { set({ ...value, paragraphs: next }); }
-  return <div className="fields">
+  return <>
     <Field label="简章标题" value={value.title} max={80} onChange={title => set({ ...value, title })} />
-    <p className="hint">前两段将作为首页摘要，详情页显示全文。发布日期由系统在发布时填写。</p>
+    <p className="hint">首页展示前两段。没有现成简章时，在上方切换到「招生安排」录入即可，首页自动摘取前两项。</p>
     {paragraphs.map((p, i) => <section className="item" key={i}>
       <div className="line spread"><b>第 {i + 1} 段{i < 2 && <small>首页摘要</small>}</b>
         <Order index={i} count={paragraphs.length} move={step => update(swap(paragraphs, i, step))}
@@ -154,5 +154,5 @@ export function BulletinFields({ value, set }: {
     </section>)}
     <Button type="dashed" block icon={<PlusOutlined />} disabled={paragraphs.length >= 40}
       onClick={() => update([...paragraphs, ''])}>添加段落</Button>
-  </div>;
+  </>;
 }

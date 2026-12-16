@@ -75,7 +75,7 @@ export default function Login({ login, busy, error, activation }: {
           </div>
           <form onSubmit={e => { e.preventDefault(); login({ username, password, token: activation?.token }); }}>
             <h1>{activation ? '设置登录密码' : '登录工作台'}</h1>
-            <p className="muted">{activation ? '设置完成后，用下方账号和自己的密码登录。' : '编辑首页、替换图片，发布招生简章。'}</p>
+            <p className="muted">{activation ? '设置完成后，用下方账号和自己的密码登录。' : '维护园所资料、班级课程、图片和招生信息。'}</p>
             <label className="field">
               <span>管理员账号</span>
               <Input name="username" size="large" prefix={<UserOutlined />} autoComplete="username"

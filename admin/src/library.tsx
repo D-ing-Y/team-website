@@ -6,7 +6,7 @@ import { api } from './api';
 import { Field, type Slot } from './fields';
 
 export default function Library({ slot, images, update, choose, close, fail }: {
-  slot: Slot | 'all'; images: Asset[]; update: (next: Asset[]) => void;
+  slot: Slot | 'all' | 'entry'; images: Asset[]; update: (next: Asset[]) => void;
   choose: (image: Asset) => void; close: () => void; fail: (e: unknown) => void;
 }) {
   const [add, setAdd] = useState(!images.length);
@@ -61,7 +61,7 @@ export default function Library({ slot, images, update, choose, close, fail }: {
     });
   }
 
-  return <Modal title={add ? '上传图片' : slot === 'all' ? '图片库' : slot === 'hero' ? '选择首页主图' : '选择园徽'}
+  return <Modal title={add ? '上传图片' : slot === 'all' ? '图片库' : slot === 'entry' ? '选择栏目图片' : slot === 'hero' ? '选择首页主图' : '选择园徽'}
     open width={680} footer={null} mask={{ closable: false }} onCancel={busy ? undefined : close}>
     {error && <Alert showIcon type="error" title={error} />}
     {add ? <div className="upload fields">
@@ -84,7 +84,7 @@ export default function Library({ slot, images, update, choose, close, fail }: {
         max={160} onChange={setPermission} />
       <label className="field"><span>允许使用至（选填，含当日）</span>
         <input type="date" value={until} onChange={e => setUntil(e.target.value)} /></label>
-      <p className="hint">仅上传已获准公开的素材。图片上传后保存在图库，选用并发布首页后才对外展示。</p>
+      <p className="hint">仅上传已获准公开的素材。选用并发布对应页面后才对外展示。教师照片需本人同意，请勿上传儿童或家庭证件。</p>
       <div className="line spread">
         <Button disabled={busy} onClick={() => { setAdd(false); setError(''); }}>返回图片库</Button>
         <Button type="primary" loading={busy} disabled={!file || !title.trim() || !permission.trim()} onClick={upload}>

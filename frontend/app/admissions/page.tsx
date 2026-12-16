@@ -1,5 +1,5 @@
 import Bulletin, { getBulletin } from '../bulletin';
-import { getHome } from '../home';
+import { getHome, getGuide } from '../home';
 import { Site } from '../site';
 
 export async function generateMetadata() {
@@ -11,5 +11,6 @@ export async function generateMetadata() {
 }
 
 export default async function Admissions() {
-  return <Site home={await getHome()} detail><Bulletin /></Site>;
+  const [home, book] = await Promise.all([getHome(), getGuide()]);
+  return <Site home={home} detail book={book}><Bulletin book={book} /></Site>;
 }

@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { BulletinView } from "./site";
+import { AdmissionGroups } from "./guide";
+import type { GuideBook } from "../../shared/site";
 
 type Bulletin = {
   path: string;
@@ -29,7 +31,7 @@ export const getBulletin = cache(async (): Promise<Bulletin | null> => {
   return page;
 });
 
-export default async function Bulletin({ link }: { link?: string }) {
+export default async function Bulletin({ link, book }: { link?: string; book?: GuideBook | null }) {
   let page;
   try {
     page = await getBulletin();
@@ -44,11 +46,14 @@ export default async function Bulletin({ link }: { link?: string }) {
   }
 
   if (!page && !link) notFound();
+  const details = book?.pages.admissions;
+  const sameVersion = page && details?.updated === page.publishedAt;
   return (
-    <BulletinView
-      value={page ? { title: page.title, paragraphs: page.body.blocks.map(block => block.text) } : null}
+    <><BulletinView
+      value={page ? (sameVersion ? details! : { title: page.title, paragraphs: page.body.blocks.map(block => block.text) }) : null}
       publishedAt={page?.publishedAt ?? null}
       link={link}
     />
+    {!link && book && sameVersion && <AdmissionGroups book={book} />}</>
   );
 }

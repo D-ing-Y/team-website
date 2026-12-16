@@ -93,9 +93,31 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Home' }
         '503': { description: 暂时无法读取 }
+  /api/guide:
+    get:
+      summary: 第一阶段各栏目的公开版本、展示字段和更新时间。隐藏栏目不返回，未配置的演示栏目只在演示环境提供
+      responses:
+        '200':
+          description: 只含已发布内容或明确标注的演示示例。无权限的图片标为 none
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schema, pages]
+                properties:
+                  schema: { $ref: '#/components/schemas/GuideSchema' }
+                  pages:
+                    type: object
+                    additionalProperties:
+                      allOf:
+                        - { $ref: '#/components/schemas/InfoPage' }
+                        - type: object
+                          properties:
+                            updated: { type: string, format: date-time, nullable: true }
+        '503': { description: 暂时无法读取园所资料 }
   /api/images/{id}:
     get:
-      summary: 仅提供当前首页有效且已授权的图片
+      summary: 仅提供当前公开页面引用且已授权的图片
       parameters: [{ $ref: '#/components/parameters/ImageId' }]
       responses:
         '200': { $ref: '#/components/responses/Image' }
@@ -219,7 +241,7 @@ paths:
   /api/admin/workspace:
     get:
       security: [{ session: [] }]
-      summary: 获取首页、招生简章最新稿、上线版本号、最近 20 版和图库
+      summary: 获取首页和七个资料栏目的最新稿、上线版本号、最近 20 版、字段定义和图库
       responses:
         '200':
           description: 版本号 0 表示尚无版本，live 为空表示未发布。只有管理员可查看草稿。
@@ -227,13 +249,20 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [editor, username, canManageAccounts, temporaryUntil, home, admissions, images]
+                required: [editor, username, canManageAccounts, temporaryUntil, home, admissions, images, schema, about, programs, team, campus, day, visit]
                 properties:
                   editor: { type: string }
                   username: { $ref: '#/components/schemas/Username' }
                   canManageAccounts: { type: boolean, description: 仅主管理员可以邀请和停用账号 }
                   temporaryUntil: { type: string, format: date-time, nullable: true, description: 临时凭据到期时间，正式密码为空 }
                   home: { $ref: '#/components/schemas/Document' }
+                  schema: { $ref: '#/components/schemas/GuideSchema' }
+                  about: { $ref: '#/components/schemas/Document' }
+                  programs: { $ref: '#/components/schemas/Document' }
+                  team: { $ref: '#/components/schemas/Document' }
+                  campus: { $ref: '#/components/schemas/Document' }
+                  day: { $ref: '#/components/schemas/Document' }
+                  visit: { $ref: '#/components/schemas/Document' }
                   admissions: { $ref: '#/components/schemas/Document' }
                   images: { type: array, items: { $ref: '#/components/schemas/Asset' } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -246,7 +275,7 @@ paths:
       summary: 保存单页草稿或发布。base 和 live 须与工作台一致，冲突时重新读取
       parameters:
         - { $ref: '#/components/parameters/Editor' }
-        - { name: key, in: path, required: true, schema: { type: string, enum: [home, admissions] } }
+        - { name: key, in: path, required: true, schema: { type: string, enum: [home, about, programs, team, campus, day, admissions, visit] } }
       requestBody:
         required: true
         content:
@@ -348,6 +377,7 @@ components:
       type: object
       required: [version, live, value, history]
       properties:
+        unavailable: { type: string, description: 本栏目存在工作台不支持的版本时返回原因。其余字段仅为占位，不可编辑发布，其他栏目正常。 }
         version: { type: integer }
         live: { type: integer, nullable: true }
         value: { $ref: '#/components/schemas/Content' }
@@ -365,11 +395,48 @@ components:
     Content:
       oneOf:
         - { $ref: '#/components/schemas/Home' }
-        - type: object
-          required: [title, paragraphs]
+        - { $ref: '#/components/schemas/InfoPage' }
+    GuideSchema:
+      type: object
+      description: 按路径标识对应栏目及有序分组。每个字段依次给出键、名称和可选的输入类型
+      additionalProperties:
+        type: object
+        properties:
+          name: { type: string }
+          groups:
+            type: array
+            items:
+              type: object
+              properties:
+                kind: { type: string }
+                label: { type: string }
+                photo: { type: string }
+                limit: { type: integer }
+                fields: { type: array, items: { type: array, items: { type: string } } }
+    InfoPage:
+      type: object
+      required: [title, paragraphs]
+      properties:
+        title: { type: string, maxLength: 80 }
+        paragraphs: { type: array, maxItems: 40, items: { type: string, maxLength: 2000 } }
+        guide:
+          type: object
+          description: 旧版纯文字招生简章兼容省略本项，已保存分组后不得省略。招生简章不使用隐藏开关，无原文时须有招生安排 intake 才能发布。
+          required: [visible, demo, items]
           properties:
-            title: { type: string, maxLength: 80 }
-            paragraphs: { type: array, maxItems: 40, items: { type: string, maxLength: 2000 } }
+            visible: { type: boolean }
+            demo: { type: boolean }
+            items:
+              type: array
+              maxItems: 80
+              items:
+                type: object
+                required: [kind, values, image, alt]
+                properties:
+                  kind: { type: string }
+                  values: { type: object, additionalProperties: { type: string, maxLength: 2000 } }
+                  image: { type: string, description: 已授权图片编号、none 或演示预设 }
+                  alt: { type: string, maxLength: 100 }
     Home:
       type: object
       required: [name, description, badge, navHome, navAdmissions, navQuestions, logo, hero, heroAlt, position, headline, accent, action, target, readMore, questions, faqFirst, footer]

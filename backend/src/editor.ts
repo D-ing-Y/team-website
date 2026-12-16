@@ -8,8 +8,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isDeepStrictEqual } from 'node:util';
 import { Pool, type PoolClient } from 'pg';
 import type { Admissions, Home, SiteDocument } from '../../shared/site.js';
+import { initialPage, keys, withSampleDetails } from './guide.js';
 import {
-  decodeDocument, encode, initialHome, validateAdmissions, validateHome,
+  decodeDocument, encode, initialHome, validatePage, validateHome,
   type Body, type Content, type Section,
 } from './content.js';
 
@@ -175,7 +176,7 @@ export class EditorGuard implements CanActivate {
   }
 }
 
-const pathFor = (key: Section) => key === 'home' ? '/' : '/admissions';
+const pathFor = (key: Section) => key === 'home' ? '/' : '/' + key;
 
 export async function document(db: PoolClient, key: Section): Promise<SiteDocument<Content>> {
   const { rows } = await db.query<Revision>(`
@@ -189,19 +190,21 @@ export async function document(db: PoolClient, key: Section): Promise<SiteDocume
     version, createdAt: createdAt.toISOString(), publishedAt: publishedAt?.toISOString() ?? null,
     author, value: decodeDocument(key, title, body),
   }));
-  const value = history[0]?.value ?? (key === 'home' ? initialHome() : { title: '招生简章', paragraphs: [] });
+  const latest = history[0]?.value;
+  const value = key === 'home' ? latest ?? initialHome() :
+    latest ? withSampleDetails(key, latest as Admissions) : initialPage(key);
   return { version: rows[0]?.version ?? 0, live: rows[0]?.live ?? null, value, history };
 }
 
 export type Change = { base: number; live: number | null; value: Home | Admissions; publish: boolean };
 
 export async function save(db: PoolClient, member: Member, key: Section, input: Change) {
-  if ((key !== 'home' && key !== 'admissions') || typeof input?.publish !== 'boolean' ||
+  if ((key !== 'home' && !keys.includes(key)) || typeof input?.publish !== 'boolean' ||
       !Number.isInteger(input.base) || (input.live !== null && !Number.isInteger(input.live))) {
     throw new BadRequestException('请核对编辑页面与版本。');
   }
   const value = key === 'home' ? validateHome(input.value as Home) :
-    validateAdmissions(input.value as Admissions, input.publish);
+    validatePage(key, input.value as Admissions, input.publish);
   const path = pathFor(key);
   await db.query('INSERT INTO web.page(path,page_type) VALUES($1,$2) ON CONFLICT(path) DO NOTHING',
     [path, key === 'home' ? 'home' : 'page']);
@@ -209,6 +212,10 @@ export async function save(db: PoolClient, member: Member, key: Section, input: 
   const current = await document(db, key);
   if (input.base !== current.version || input.live !== current.live) {
     throw new ConflictException('另一位编辑已更新此页，未覆盖对方的修改。请先保留你的文字，再重新读取。');
+  }
+  if (key === 'admissions' && (current.history[0]?.value as Admissions | undefined)?.guide &&
+      !(value as Admissions).guide) {
+    throw new ConflictException('简章已包含分组资料，请刷新工作台，保留分组或在新版编辑器中清空。');
   }
   const { title, body, ids } = encode(value);
   if (ids.length) {

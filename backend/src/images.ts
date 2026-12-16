@@ -6,6 +6,7 @@ import type { Pool, PoolClient } from 'pg';
 import sharp from 'sharp';
 import type { Asset } from '../../shared/site.js';
 import { field, uuid } from './content.js';
+import { keys } from './guide.js';
 import type { Editor, EditorRequest } from './editor.js';
 
 const filePath = (id: string) => resolve('media', id + '.webp');
@@ -23,8 +24,11 @@ export async function image(db: Pool | PoolClient, id: string, draft = false) {
   const allowed = draft ? `SELECT id FROM evidence.source s WHERE id=$1 AND object_key=$2
     AND evidence.is_public_at(s, statement_timestamp())` :
     `SELECT m.source_id FROM web.servable_media m JOIN web.servable_page p USING (page_id, revision_id)
-      WHERE p.path='/' AND m.source_id=$1 AND m.object_key=$2`;
-  const found = await db.query(allowed, [id, `site/${id}.webp`]).catch(() => {
+      WHERE p.path=ANY($3::text[])
+      AND NOT (p.body->'blocks' @> '[{"type":"guide","visible":false}]'::jsonb)
+      AND m.source_id=$1 AND m.object_key=$2`;
+  const args = [id, `site/${id}.webp`];
+  const found = await db.query(allowed, draft ? args : [...args, ['/', ...keys.map(k => '/' + k)]]).catch(() => {
     throw new ServiceUnavailableException('暂时无法读取图片。');
   });
   if (!found.rowCount) throw new NotFoundException();

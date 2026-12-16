@@ -23,7 +23,24 @@ export interface Home {
 export interface Admissions {
   title: string;
   paragraphs: string[];
+  guide?: { visible: boolean; demo: boolean; items: GuideItem[] };
 }
+
+export type InfoKey = 'about' | 'programs' | 'team' | 'campus' | 'day' | 'visit' | 'admissions';
+export type PageKey = 'home' | InfoKey;
+export interface GuideItem {
+  kind: string;
+  values: Record<string, string>;
+  image: string;
+  alt: string;
+}
+export type GuideField = [string, string, ('text' | 'area' | 'link' | 'phone' | 'color')?];
+export type Group = { kind: string; label: string; fields: GuideField[]; photo?: string; limit?: number };
+export type GuideSchema = Record<InfoKey, { name: string; groups: Group[] }>;
+export type GuideBook = {
+  schema: GuideSchema;
+  pages: Partial<Record<InfoKey, Admissions & { updated: string | null }>>;
+};
 
 export interface Asset {
   id: string;
@@ -34,6 +51,7 @@ export interface Asset {
 }
 
 export interface SiteDocument<T> {
+  unavailable?: string;
   version: number;
   live: number | null;
   value: T;
@@ -46,7 +64,8 @@ export interface SiteDocument<T> {
   }[];
 }
 
-export interface Workspace {
+export interface Workspace extends Record<InfoKey, SiteDocument<Admissions>> {
+  schema: GuideSchema;
   editor: string;
   username: string;
   canManageAccounts: boolean;
@@ -65,5 +84,6 @@ export interface SitePreview {
   home: Home;
   admissions: Admissions | null;
   publishedAt: string | null;
-  section: 'home' | 'admissions';
+  section: PageKey;
+  book: GuideBook;
 }

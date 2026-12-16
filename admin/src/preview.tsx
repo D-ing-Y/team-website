@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Segmented, Tooltip } from 'antd';
 import { DesktopOutlined, MobileOutlined, ExpandOutlined, CompressOutlined } from '@ant-design/icons';
-import type { SitePreview } from '../../shared/site';
+import type { SitePreview, PageKey } from '../../shared/site';
 
 export default function Preview({ data }: { data: SitePreview }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -31,12 +31,16 @@ export default function Preview({ data }: { data: SitePreview }) {
       if (event.origin !== location.origin || event.source !== frame.current?.contentWindow) return;
       if (event.data?.type === 'site-ready') { setReady(true); send(); }
       if (event.data?.type === 'site-link') {
-        const link = event.data.href;
-        if (link !== '#top' && link !== '#main') setSection(link === '/admissions' ? 'admissions' : 'home');
+        const link: string = event.data.href;
+        if (!link.startsWith('/')) return;
+        const [part, hash] = link.split('#');
+        const key = (part.slice(1) || 'home') as PageKey;
+        if (key !== 'home' && key !== 'admissions' && !Object.hasOwn(data.book.pages, key)) return;
+        setSection(key);
         const w = frame.current?.contentWindow;
         w?.scrollTo(0, 0);
-        if (link === '/#questions') requestAnimationFrame(() => requestAnimationFrame(() =>
-          w?.document.getElementById('questions')?.scrollIntoView()));
+        if (hash) requestAnimationFrame(() => requestAnimationFrame(() =>
+          w?.document.getElementById(hash)?.scrollIntoView()));
       }
     };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setLarge(false); };
@@ -70,11 +74,11 @@ export default function Preview({ data }: { data: SitePreview }) {
         </div>
       </div>
       <div className="preview-foot line">
-        <span>{ready ? '预览含两页的编辑内容，发布后才会公开。' : '正在载入官网排版…'}</span>
+        <span>{ready ? '预览包含各页草稿，每页分别发布。' : '正在载入官网排版…'}</span>
         <Button type="link" size="small" onClick={() => {
-          setSection(section === 'home' ? 'admissions' : 'home');
+          setSection(section === 'home' ? (data.section === 'home' ? 'admissions' : data.section) : 'home');
           frame.current?.contentWindow?.scrollTo(0, 0);
-        }}>{section === 'home' ? '看招生详情' : '返回首页'}</Button>
+        }}>{section === 'home' ? (data.section === 'home' ? '看招生详情' : '查看本栏') : '返回首页'}</Button>
       </div>
     </section>
   );

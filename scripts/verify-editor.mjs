@@ -1,6 +1,7 @@
 // 只在独立的演示卷执行，会新增虚构版本和测试图片。不要在共享站运行。
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
+import { Client } from 'pg';
 
 assert.equal(process.argv[2], '--isolated', '请在独立的测试项目中运行，并指定 --isolated');
 assert.equal(process.env.SEED_DEMO, 'true');
@@ -82,6 +83,37 @@ const publicUrl = '/api/images/' + img.id;
 const privateUrl = admin + 'images/' + img.id;
 assert.equal((await call(privateUrl, 200)).headers.get('content-type'), 'image/webp');
 await call(publicUrl, 404);
+const guide = () => call('/api/guide', 200);
+const demo = await guide();
+assert.equal(Object.keys(demo.pages).length, 7);
+assert.equal(demo.pages.programs.guide.items.filter(x => x.kind === 'domain').length, 5);
+const room = { kind: 'room', values: { name: '测试教室', text: tag }, image: img.id, alt: '测试图片' };
+const campus = { title: '测试园区', paragraphs: ['展览'], guide: { visible: true, demo: false,
+  items: [room, { ...room, values: { name: '同图复用' } }] } };
+const link = { ...room, kind: 'tour', values: { name: '测试', link: 'javascript:alert(1)' } };
+await save('visit', before.visit, { ...campus, guide: { ...campus.guide, items: [link] } }, true, 400);
+await save('team', before.team, campus, true, 400);
+const staged = await save('campus', before.campus, campus, false);
+assert.deepEqual((await guide()).pages.campus, demo.pages.campus);
+await call(publicUrl, 404);
+await save('campus', before.campus, campus, true, 409);
+const shown = await save('campus', staged, campus, true);
+assert.equal(shown.version, staged.version);
+assert.deepEqual((await guide()).pages.campus.guide, campus.guide);
+assert.ok((await (await call('/campus', 200)).text()).includes(tag));
+assert.ok(!JSON.stringify(await call('/api/pages?path=%2Fcampus', 200)).includes(img.id));
+await call(publicUrl, 200);
+const hide = { ...campus, guide: { ...campus.guide, visible: false } };
+const concealed = await save('campus', shown, hide, true);
+assert.equal((await guide()).pages.campus, undefined);
+await call('/api/pages?path=/campus', 404);
+const removed = await fetch(origin + '/campus');
+assert.ok([200, 404].includes(removed.status));
+assert.ok(!(await removed.text()).includes(tag));
+assert.ok(!(await (await call('/', 200)).text()).includes('href="/campus"'));
+await call(publicUrl, 404);
+assert.equal((await workspace()).campus.value.guide.visible, false);
+console.log('栏目字段校验、草稿隔离、旧稿冲突、同图复用和隐藏页面通过');
 const old = await home();
 const value = { ...before.home.value, name: tag, hero: img.id, logo: img.id, badge: '演示',
   questions: [{ question: '这是新问题吗？', answer: '<b>纯文本</b>' }] };
@@ -112,13 +144,45 @@ for (const path of ['/', '/admissions']) {
   assert.equal(html.includes('示例三'), path === '/admissions');
   assert.ok(html.includes(tag));
 }
+const enriched = { ...admissions, guide: { visible: true, demo: false, items: [
+  { kind: 'step', values: { name: '入园联调步骤' }, image: 'none', alt: '' },
+] } };
+const access = await save('admissions', (await workspace()).admissions, enriched, true);
+assert.ok((await (await call('/admissions', 200)).text()).includes('入园联调步骤'));
+assert.deepEqual((await call('/api/pages?path=/admissions', 200)).body, bulletin.body);
+await save('admissions', access, admissions, true, 409);
+await save('admissions', access, { ...enriched, paragraphs: [] }, true, 400);
+const intake = { kind: 'intake', values: { name: '分组招生演示班', age: '测试年龄' }, image: 'none', alt: '' };
+await save('admissions', access, { ...enriched, paragraphs: [], guide: { ...enriched.guide, items: [intake] } }, true);
+for (const path of ['/', '/admissions']) {
+  assert.ok((await (await call(path, 200)).text()).includes('分组招生演示班'));
+}
+const reopened = await save('campus', concealed, campus, true);
+const hiddenAgain = await save('campus', reopened, hide, true);
+await call(publicUrl, 200); // 首页仍在用这张图片
+await save('campus', hiddenAgain, campus, true);
 await call(privateUrl, 204, 'DELETE');
 await call(publicUrl, 404);
+assert.ok((await guide()).pages.campus.guide.items.every(x => x.image === 'none'));
 await call(privateUrl, 404);
 assert.equal((await home()).hero, 'none');
 await save('home', online, value, true, 400);
 const restored = await save('home', online, { ...old, hero: 'default', logo: 'default' }, true);
 assert.equal(restored.version, online.version + 1);
+// 模拟未来的稿件格式。旧工作台不得丢字段，其他栏目仍能正常编辑。
+const db = new Client({ user: 'website_editor', password: process.env.EDITOR_DB_PASSWORD });
+await db.connect();
+try {
+  await db.query(`WITH page AS (INSERT INTO web.page(path,page_type) VALUES('/team','page') RETURNING id)
+    INSERT INTO content.revision(page_id,version_no,title,body,author_id)
+    SELECT page.id,1,'仅测试未知版本','{"blocks":[{"type":"future"}]}',m.id
+    FROM page CROSS JOIN core.member m WHERE m.auth_subject='site:editor'`);
+} finally { await db.end(); }
+const protectedBook = await workspace();
+assert.ok(protectedBook.team.unavailable);
+assert.equal(protectedBook.home.version, restored.version);
+await save('team', before.team, before.team.value, true, 409);
+console.log('简章纯文字与分组兼容、跨栏目图片复用、未知版本保护通过');
 const oldCookie = cookie;
 await call(admin + 'session', 204, 'DELETE');
 cookie = oldCookie;

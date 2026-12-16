@@ -84,12 +84,14 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | PREVIEW_HTTPS_PORT | 预览网关 | 明文跳转的加密目标端口，默认 443。预览也可用已验证能承载 TLS 的 80 |
 | SITE_NAME | frontend、backend | 首页首次发布前的园名，默认示范幼儿园 |
 | WEB_PORT | gateway | 回环监听端口，默认 8080 |
-| SEED_DEMO | migrate、backend | 仅 true 才在路径空缺时填充演示简章和提供示例首页 |
+| SEED_DEMO | migrate、backend | true 时在路径空缺时写入演示简章，在无已发布版本时提供示例首页和六个栏目。关闭不会删除已保存的演示稿 |
 | COMPOSE_PROJECT_NAME | Compose | 同机多副本时写入每份 .env，每人使用不同的英文小写项目名和端口 |
 
 容器内数据库名固定为 kindergarten，角色和服务名在 compose.yaml 统一设置。真实密码、令牌及数据库导出禁止进入 Git、镜像、Agent 对话和公开日志。已有卷使用初始化时设置的密码。在 .env 直接换值不会重设数据库角色密码。需要轮换时由负责人先备份，在容器里用 psql 的 `\password` 交互命令更新指定角色，再同步 .env 并重建受影响服务。意外遗失配置先找回原有密钥。
 
 已有 .env 的开发副本要启用工作台时，备份后运行 `bash scripts/init-env.sh --enable-admin`。再次运行保留非空配置。接着 `docker compose up -d --build`，核对 migrate 正常退出。已有数据库角色的密码轮换须使用上一段的流程。保持 127.0.0.1 绑定。上传图片限制为 5 MiB，网关预留了表单开销。
+
+升级已启用工作台的站点时，保留原项目名和卷，重建 backend、frontend、admin 三个服务，刷新工作台。此版没有新增迁移。正式切换前关闭 `SEED_DEMO` 并逐页检查已发布版本，检查 `/api/guide` 中没有含演示标记的页面，复核首页、招生简章和图片。回退到不认识分组的旧程序可能无法编辑新稿，应先冻结写入并用备份副本验证。
 
 ## 5. 每天如何改代码
 

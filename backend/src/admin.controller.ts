@@ -1,11 +1,12 @@
 import {
-  BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Param, Post, Put,
+  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Param, Post, Put,
   Req, Res, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { document, Editor, EditorGuard, save, type Change, type EditorRequest } from './editor.js';
 import type { Section } from './content.js';
+import { keys, schema } from './guide.js';
 import { image, images, upload, withdraw } from './images.js';
 import { accountList, disable, invite, loginId, loginName, subject, temporaryUntil, username } from './accounts.js';
 
@@ -64,15 +65,28 @@ export class AdminController {
 
   @Get('workspace')
   workspace(@Req() req: EditorRequest) {
-    return this.editor.transaction(async db => ({
-      editor: req.member.name,
-      username: loginName(req.session.username),
-      canManageAccounts: req.session.username === 'admin',
-      temporaryUntil: temporaryUntil(req.session.username),
-      home: await document(db, 'home'),
-      admissions: await document(db, 'admissions'),
-      images: await images(db),
-    }));
+    return this.editor.transaction(async db => {
+      const info: Record<string, Awaited<ReturnType<typeof document>>> = {};
+      for (const key of keys) {
+        try {
+          info[key] = await document(db, key);
+        } catch (error) {
+          // 一个栏目被新版工具写入未知格式时，仅暂停该栏编辑。保存接口依旧无条件核对原稿。
+          if (!(error instanceof ConflictException)) throw error;
+          info[key] = { unavailable: error.message, version: 0, live: null, history: [],
+            value: { title: schema[key].name, paragraphs: [] } };
+        }
+      }
+      return {
+        editor: req.member.name,
+        username: loginName(req.session.username),
+        canManageAccounts: req.session.username === 'admin',
+        temporaryUntil: temporaryUntil(req.session.username),
+        home: await document(db, 'home'),
+        schema, ...info,
+        images: await images(db),
+      };
+    });
   }
 
   @Put('pages/:key')
