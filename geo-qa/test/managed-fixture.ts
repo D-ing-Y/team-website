@@ -14,7 +14,8 @@ export async function fixture(overrides?:Partial<SiteOptions['workers']>) {
   const vault = new Vault(await mkdtemp(join(tmpdir(),'geo-fake-')),secret);
   const workers: SiteOptions['workers'] = {
     openLive:async()=>({state:'offline'}),closeLive:async()=>({state:'idle'}),
-    status:async()=>({state:'ready'}), ready:async()=>true,login:async()=>({state:'ready'}),
+    status:async platform=>platform==='kimi'||platform==='wenxin'
+      ? {state:'ready',transport:'native',held:false,reason:null} : {state:'ready'}, ready:async()=>true,login:async()=>({state:'ready'}),
     ask:async(platform,question,_signal,_profile,continuation)=>{
       if (platform==='qwen' && question==='虚构展板乙' && !continuation?.resume) return failure('login_after_send','needs_login');
       if (platform==='yuanbao' && (question==='虚构问题乙' || question==='虚构展板乙')) return failure(continuation?.resume ? 'continuation_lost' : 'timeout');

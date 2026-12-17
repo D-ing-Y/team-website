@@ -62,7 +62,7 @@ export const doubao = {
   messages: '[data-testid="union_message"], [data-testid="message-block-container"], [data-testid="message-list"] [data-message-id]',
   signIn: '[data-testid="to_login_button"]',
   login: '[data-testid="login_content"], [data-testid="login_phone_verify_button"], #captcha_container, iframe[src*="verifycenter"]',
-  newChat: '[data-testid="create_conversation_button"] [role="button"], button[data-testid="create_conversation_button"]',
+  newChat: ':is([data-testid="create_conversation_button"] [role="button"], button[data-testid="create_conversation_button"]):not(:disabled, [aria-disabled="true"], [aria-disabled="true"] *)',
   mode: '[data-testid="chat_input_action_mode"]',
   switcher: '[data-testid="conversation-mode-switch"]',
   model: '[data-testid="chat_input_action_model"]',

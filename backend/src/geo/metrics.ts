@@ -1,4 +1,4 @@
-export const platforms = ['deepseek', 'doubao', 'qwen', 'yuanbao'] as const;
+export const platforms = ['deepseek', 'doubao', 'qwen', 'yuanbao', 'kimi', 'wenxin'] as const;
 export type Platform = typeof platforms[number];
 export type Mention = {
   brand: string;

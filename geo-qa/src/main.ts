@@ -1,13 +1,16 @@
 import { Vault } from './vault.js';
 import { required, timeoutMs } from './config.js';
 import { askOfficial } from './official/index.js';
-import { workerClient } from './worker-client.js';
+import { workerClient, windowsPilot } from './worker-client.js';
 import { isWeb } from './types.js';
 
-const workers = workerClient(required('WORKER_TOKEN'), {
+const workerToken = windowsPilot() ? process.env.WORKER_TOKEN?.trim() : required('WORKER_TOKEN');
+const workers = workerClient(workerToken, {
   doubao: process.env.DOUBAO_WORKER_URL,
   yuanbao: process.env.YUANBAO_WORKER_URL,
   qwen: process.env.QWEN_WORKER_URL,
+  kimi: process.env.KIMI_WORKER_URL,
+  wenxin: process.env.WENXIN_WORKER_URL,
 });
 function siteOptions() {
   const secret = required('VAULT_SECRET');
@@ -25,4 +28,5 @@ const app = process.env.GEO_MANAGED === 'true'
     timeoutMs: timeout,
   }, process.env.SITE_ORIGIN ? siteOptions() : undefined);
 app.enableShutdownHooks();
-await app.listen(3000, '0.0.0.0');
+// A co-located Windows pilot has no Compose port mapping to protect this listener.
+await app.listen(3000, process.env.GEO_NATIVE_KEY_FILE ? '127.0.0.1' : '0.0.0.0');

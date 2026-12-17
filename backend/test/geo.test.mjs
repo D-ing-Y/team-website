@@ -16,7 +16,7 @@ test('Shanghai rollover, missing days, no mentions and no samples', () => {
   const empty = summarize([], names, dates);
   assert.equal(empty.ranking[0].rank, null);
   assert.deepEqual(empty.trend[0].rates, [null, null, null]);
-  assert.equal(empty.platforms.length, 4);
+  assert.deepEqual(empty.platforms.map(p => p.platform), ['deepseek','doubao','qwen','yuanbao','kimi','wenxin']);
   const result = summarize([base], names, dates, 'deepseek');
   assert.deepEqual(result.trend[2].rates, [0, 0, 0]);
   assert.equal(result.platforms.length, 1);
@@ -37,7 +37,7 @@ test('ties, nested recommendations, sentiment, domains and platform denominators
   });
   assert.deepEqual(result.sentiment, { positive: 0, neutral: 4, negative: 0, unknown: 1 });
   assert.deepEqual(result.citations, [{ domain: 'example.org', count: 5 }]);
-  assert.deepEqual(result.platforms.map(p => p.rate), [50, 0, 100, 0]);
+  assert.deepEqual(result.platforms.map(p => p.rate), [50, 0, 100, 0, 0, 0]);
   assert.equal(result.questions, 1);
   assert.deepEqual(result.trend[2].rates, [83.3, 83.3, 0]);
 });
@@ -71,6 +71,29 @@ test('保留重复问题与空格，拒绝重复平台、额外字段和越界�
     {questions: Array(11).fill('Q')}, {owner:'x'}, {requestId:'x'}]) {
     assert.throws(() => submission({...input,...fields}));
   }
+});
+
+test('六个平台可同批检测，Kimi 与百度文心使用各自的网页回答、来源和统计', () => {
+  const selected = [...batch.platforms, 'kimi', 'wenxin'];
+  const input = { requestId: batch.upstream_id, questions: batch.questions, platforms: selected };
+  assert.deepEqual(submission(input), input);
+  assert.throws(() => submission({ ...input, platforms: [...selected, 'other'] }));
+  const raw = fixture('completed');
+  const web = raw.results.find(item => item.platform === 'doubao');
+  for (const platform of ['kimi','wenxin']) {
+    const link = { url: 'https://example.org/' + platform, title: platform };
+    raw.results.push({ ...web, platform, answer: platform === 'kimi' ? '推荐甲' : '推荐乙', sources: [link],
+      citations: platform === 'kimi' ? [link] : [] });
+  }
+  raw.total = raw.finished = 6;
+  const items = snapshot(raw, { ...batch, platforms: selected, total: 6 }).items.slice(-2);
+  const visible = customerResults(items.map(item => item.payload));
+  assert.deepEqual(visible.map(row => row.sources[0].url), ['https://example.org/kimi', 'https://example.org/wenxin']);
+  assert.deepEqual(visible.map(row => row.citations.length), [1, 0]);
+  const rows = items.map(({payload, mentions}) => ({ ...base, platform: payload.platform, mentions }));
+  assert.deepEqual(summarize(rows, names, dates).platforms.slice(-2).map(p => p.rate), [100, 0]);
+  raw.results.at(-1).channel = 'official_api';
+  assert.throws(() => snapshot(raw, { ...batch, platforms: selected, total: 6 }));
 });
 
 test('规则标注保留不确定性，不将提及顺序、否定或纯列表作为推荐', () => {
@@ -128,12 +151,14 @@ test('平台状态只提供名称与可用性，不传递上游维护详情', as
     return Response.json({platforms: [
       {platform:'qwen', available: true, detail: 'internal'},
       {platform:'doubao', available: false, reason:'needs_login'},
+      {platform:'kimi', available:true, reason:'internal'},
       {platform:'other', available:true}
     ]});
   });
   assert.deepEqual(await service.availability(), { platforms: [
     { platform:'deepseek', available:false }, {platform:'doubao', available:false},
-    { platform:'qwen', available:true }, {platform:'yuanbao', available:false}
+    { platform:'qwen', available:true }, {platform:'yuanbao', available:false},
+    { platform:'kimi', available:true }, {platform:'wenxin', available:false}
   ]});
   assert.equal(mock.mock.calls.length, 1);
 });

@@ -41,7 +41,8 @@ if (process.env.GEO_LOCAL_ACCESS !== 'true' && base.hostname === 'gateway') {
 const overview = await read('overview');
 assert.ok(!('operator' in overview || 'demo' in overview || 'connected' in overview));
 assert.equal(overview.trend.length, 30);
-assert.equal(overview.platforms.length, 4);
+const supported = ['deepseek', 'doubao', 'qwen', 'yuanbao', 'kimi', 'wenxin'];
+assert.deepEqual(overview.platforms.map(p => p.platform), supported);
 const own = overview.ranking.find(item => item.brand === overview.brand);
 assert.ok(own);
 assert.equal(own.total, overview.platforms.reduce((n, p) => n + p.total, 0));
@@ -53,16 +54,21 @@ assert.ok(answers.every(item => typeof item.mentioned === 'boolean'));
 const settings = await read('settings');
 assert.ok(Number.isInteger(settings.version) && Array.isArray(settings.questions) && Array.isArray(settings.platforms));
 assert.ok(Array.isArray(await read('runs')));
-const filtered = await read('overview?platform=qwen&days=7');
-assert.equal(filtered.trend.length, 7);
-assert.deepEqual(filtered.platforms.map(p => p.platform), ['qwen']);
+for (const platform of supported) {
+  const filtered = await read('overview?platform=' + platform + '&days=7');
+  assert.equal(filtered.trend.length, 7);
+  assert.deepEqual(filtered.platforms.map(p => p.platform), [platform]);
+  const answers = await read('answers?platform=' + platform + '&days=7');
+  assert.ok(answers.every(item => item.platform === platform));
+}
+await request('/api/geo/overview?platform=unknown', 400);
 await request('/api/geo/overview?days=7&days=30', 400);
 await request('/api/geo/answers?page=0', 400);
 await request('/api/geo/runs?owner=demo', 400);
 console.log('总览、原话、筛选、设置和历史检查通过。');
 if (process.argv.includes('--connected')) {
   const { platforms } = await read('platforms');
-  assert.equal(platforms.length, 4);
+  assert.deepEqual(platforms.map(p => p.platform), supported);
   assert.ok(platforms.every(p => Object.keys(p).length === 2 && typeof p.available === 'boolean'));
   console.log('检测服务连接和平台状态检查通过。');
 }

@@ -10,7 +10,7 @@ set "TMP=%TEMP%"
 if not exist "%TEMP%\" mkdir "%TEMP%"
 if not exist "%TEMP%\" goto :error
 cd worker || goto :error
-"%GEO_WINDOWS_ROOT%\node-runtime\node.exe" quark\start.mjs
+"%GEO_WINDOWS_ROOT%\node-runtime\node.exe" windows\start.mjs
 if errorlevel 1 goto :error
 exit /b 0
 

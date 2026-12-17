@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { createApi } from '../src/api.js';
 import { BrowserSession } from '../src/browser.js';
 import { askOfficial } from '../src/official/index.js';
-import { isWeb, platforms, runSchema, type WebPlatform, type Run } from '../src/types.js';
+import { isWeb, legacyPlatforms, runSchema, type WebPlatform, type Run } from '../src/types.js';
 import { workerClient } from '../src/worker-client.js';
 import { createWorker } from '../src/worker-http.js';
 import { doubao, qwen, yuanbao } from './web-pages.js';
@@ -76,10 +76,10 @@ test('10 题进入真实 HTTP 服务和三个 Chromium 上下文，四个适配�
   } while (run.status !== 'completed');
   assert.equal(run.finished, 40);
   assert.equal(run.results.length, 40);
-  for (const p of platforms) assert.deepEqual(recorded[p], questions);
+  for (const p of legacyPlatforms) assert.deepEqual(recorded[p], questions);
   for (const [index, item] of run.results.entries()) {
     assert.equal(item.question_index, Math.floor(index / 4));
-    assert.equal(item.platform, platforms[index % 4]);
+    assert.equal(item.platform, legacyPlatforms[index % 4]);
     assert.equal(item.question, questions[item.question_index]);
     assert.equal(item.channel, item.platform === 'deepseek' ? 'official_api' : 'consumer_web');
     assert.equal(item.answer_status, 'completed');

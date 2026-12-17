@@ -3,6 +3,9 @@ import type { WebPlatform } from '../types.js';
 
 // Each send has its own binding, shared only with read-only retries for that send.
 export type WebTurn = {
+  diagnostics?: Record<string, string | number | boolean | null>;
+  onBound?: (path: string, message: string) => void;
+  onAnswer?: (text: string) => void;
   qwen?: Locator;
   pause?: boolean;
   previousAddress?: string;
@@ -18,22 +21,24 @@ export function conversationPath(page: Page) {
   return URL.parse(page.url())?.pathname.replace(/\/+$/, '') ?? '';
 }
 
-function classify(path: string) {
+function classify(platform: WebPlatform, path: string) {
+  // Yuanbao can render both bubbles on the agent page before assigning a thread.
+  if (platform === 'yuanbao' && /^\/chat\/[^/]+$/.test(path)) return 'draft';
   const route = /^\/(?:chat|c|conversation|t)\/(.+)$/.exec(path);
   if (!route) return 'landing';
   return route[1].split('/').some(part => temporary.test(part)) ? 'draft' : 'formal';
 }
 
-export function formalConversation(page: Page) {
+export function formalConversation(platform: WebPlatform, page: Page) {
   const path = conversationPath(page);
-  return classify(path) === 'formal' ? path : undefined;
+  return classify(platform, path) === 'formal' ? path : undefined;
 }
 
 // A pause may occur before the prompt has rendered. Record only a possible
 // destination for the resume guard, never bind a draft or a login URL.
-export function notePause(binding: WebTurn, page: Page) {
+export function notePause(platform: WebPlatform, binding: WebTurn, page: Page) {
   const path = conversationPath(page);
-  const kind = classify(path);
+  const kind = classify(platform, path);
   if (kind === 'formal') binding.candidate ??= path;
   if (kind === 'draft') binding.sawDraft = true;
   binding.matchedAt = undefined;
@@ -47,7 +52,7 @@ export async function observeConversation(platform: WebPlatform, binding: WebTur
   // Identical consecutive questions can make a restored thread look like a match.
   if (binding.previousAddress === path) return 'lost';
   if (binding.address) return binding.address === path ? 'ready' : 'lost';
-  const kind = classify(path);
+  const kind = classify(platform, path);
   if (kind === 'draft') {
     binding.sawDraft = true;
     binding.qwen = undefined;

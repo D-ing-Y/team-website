@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 单园官网与 GEO 工作台
-  version: 0.4.0
+  version: 0.5.0
   description: 官网公开内容与当前园所的 GEO 数据。开发期 GEO 接口仅在显式启用的本机环境开放，工作台提供客户身份。写请求必须是同源 JSON 请求。
 servers:
   - url: /
@@ -159,7 +159,7 @@ paths:
               properties:
                 requestId: { type: string, format: uuid }
                 questions: { type: array, minItems: 1, maxItems: 10, items: { type: string, minLength: 1, maxLength: 4000 } }
-                platforms: { type: array, minItems: 1, maxItems: 4, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
+                platforms: { type: array, minItems: 1, maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
       responses:
         '202':
           description: 本地任务已创建或返回同一次提交的任务，按 id 查询状态
@@ -192,6 +192,7 @@ paths:
                     properties:
                       results:
                         type: array
+                        maxItems: 60
                         items: { $ref: '#/components/schemas/GeoResult' }
         '403': { $ref: '#/components/responses/LocalOnly' }
         '404': { description: 批次不存在或无权读取 }
@@ -267,7 +268,7 @@ components:
       required: [questions, platforms, version, updatedAt]
       properties:
         questions: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 4000 } }
-        platforms: { type: array, maxItems: 4, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
+        platforms: { type: array, maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
         version: { type: integer, minimum: 0 }
         updatedAt: { type: string, format: date-time, nullable: true, readOnly: true }
     GeoRun:
@@ -279,9 +280,9 @@ components:
         status: { type: string, enum: [running, completed, ended], description: 检测中、全部处理完毕或提前结束 }
         issue: { type: string, nullable: true, description: 仅保留兼容字段，始终为 null }
         questions: { type: array, items: { type: string } }
-        platforms: { type: array, items: { $ref: '#/components/schemas/Platform' } }
-        finished: { type: integer }
-        total: { type: integer }
+        platforms: { type: array, minItems: 1, maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
+        finished: { type: integer, minimum: 0, maximum: 60 }
+        total: { type: integer, minimum: 1, maximum: 60 }
         paused: { type: array, maxItems: 0, description: 兼容字段，始终为空, items: { $ref: '#/components/schemas/Platform' } }
     GeoLink:
       type: object
@@ -302,7 +303,7 @@ components:
         error: { type: string, nullable: true }
         sources: { type: array, items: { $ref: '#/components/schemas/GeoLink' } }
         citations: { type: array, items: { $ref: '#/components/schemas/GeoLink' } }
-    Platform: { type: string, enum: [deepseek, doubao, qwen, yuanbao] }
+    Platform: { type: string, enum: [deepseek, doubao, qwen, yuanbao, kimi, wenxin] }
     Metrics:
       type: object
       required: [total, mentions, rate, recommended, first, top3, top5]

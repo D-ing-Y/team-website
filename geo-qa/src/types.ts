@@ -2,11 +2,16 @@ import { z } from 'zod';
 
 export const webPlatformSchema = z.enum(['doubao', 'yuanbao', 'qwen']);
 export const officialPlatform = z.enum(['deepseek']);
-export const platforms = [...webPlatformSchema.options, ...officialPlatform.options] as const;
+// Legacy workers and the standalone /v1 route retain their original platform set.
+export const legacyPlatforms = [...webPlatformSchema.options, ...officialPlatform.options] as const;
+const desktopOnly = ['kimi', 'wenxin'] as const;
+export const platforms = [...legacyPlatforms, ...desktopOnly] as const;
+export const browserPlatformSchema = z.enum([...webPlatformSchema.options, ...desktopOnly]);
+export type BrowserPlatform = z.infer<typeof browserPlatformSchema>;
 export type Platform = typeof platforms[number];
 export type WebPlatform = z.infer<typeof webPlatformSchema>;
 export type OfficialPlatform = z.infer<typeof officialPlatform>;
-export const isWeb = (p: Platform): p is WebPlatform => Object.hasOwn(webPlatformSchema.enum, p);
+export const isWeb = (p: Platform): p is BrowserPlatform => Object.hasOwn(browserPlatformSchema.enum, p);
 
 // Validation must not trim or otherwise rewrite the caller's prompt.
 export const questionSchema = z.string().min(1).regex(/\S/);
@@ -33,12 +38,12 @@ export type Result = z.infer<typeof resultSchema>;
 export const createdSchema = z.object({
   run_id: z.string(),
   status: z.literal('running'),
-  total: z.number().int().min(1).max(40),
+  total: z.number().int().min(1).max(platforms.length * 10),
 });
 export const runSchema = createdSchema.extend({
   status: z.enum(['running', 'completed']),
-  finished: z.number().int().min(0).max(40),
-  paused_platforms: z.array(webPlatformSchema),
+  finished: z.number().int().min(0).max(platforms.length * 10),
+  paused_platforms: z.array(browserPlatformSchema),
   results: z.array(resultSchema),
 });
 export type Run = z.infer<typeof runSchema>;
@@ -51,6 +56,7 @@ export type Ask = (platform: Platform, question: string, signal: AbortSignal, co
 const beforeSend = new Set([
   'needs_login', 'worker_busy', 'worker_not_configured', 'browser_unavailable', 'manual_control',
   'new_chat_failed', 'qwen_mode_conflict', 'qwen_mode_switch_failed', 'qwen_mode_unknown',
+  'native_not_ready', 'native_capacity', 'native_draft', 'native_mode_unavailable',
   'quick_mode_unavailable', 'internet_toggle_unavailable', 'input_failed', 'timeout_before_send',
 ]);
 export const retryBeforeSend = (error: string | null) => !!error && beforeSend.has(error);

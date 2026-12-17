@@ -1,4 +1,5 @@
 // Run only on the isolated, migrated Compose test database with simulated workers.
+import { platforms, runSchema } from '../src/types.js';
 import { fixture } from './managed-fixture.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -86,6 +87,33 @@ try {
     await page.locator('#results').getByText('推荐云帆科技馆',{exact:false}).first().waitFor();
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    // One full-size batch, including ten repeated questions. The fixture
+    // deliberately denies the external API, so only browser results count.
+    const full={requestId:randomUUID(),questions:Array(10).fill('虚构满批问题'),platforms};
+    const serviceControl=await fetch(origin+'/ops/native/kimi',{method:'POST',
+      headers:{origin,authorization:'Bearer '+credential,'content-type':'application/json'},body:JSON.stringify({action:'open'})});
+    assert.equal(serviceControl.status,401);
+    const oldControl=await page.request.post(origin+'/ops/takeover/kimi',{headers:{origin},data:{}});
+    assert.equal(oldControl.status(),409);
+    const native=await page.request.get(origin+'/ops/login/kimi');
+    assert.deepEqual(await native.json(),{state:'ready',transport:'native',held:false,reason:null});
+    await service('/v2/runs',202,full);
+    await service('/v2/runs',202,full);
+    let snapshot=runSchema.parse(await service(path+full.requestId,200));
+    for(let n=0;n<100 && snapshot.status!=='completed';n++) {
+      await delay(100);
+      snapshot=runSchema.parse(await service(path+full.requestId,200));
+    }
+    assert.equal(snapshot.finished,60);
+    assert.equal(snapshot.results.length,60);
+    assert.equal(new Set(snapshot.results.map(item=>item.platform+item.question_index)).size,60);
+    assert.equal(snapshot.results.filter(item=>item.search_status==='verified').length,50);
+    const tasks=await (await page.request.get(origin+'/ops/tasks')).json();
+    assert.equal(tasks.items[0].id,full.requestId);
+    assert.equal(tasks.items[0].valid,50);
+    await service(path+full.requestId+'/ack',200,{});
+    await service(path+full.requestId,410);
+    console.log('六平台 60 项入库、50 项有效、重复受理及客户凭证隔离均通过');
     await page.click('#logout');
     await page.locator('#signin').waitFor();
     assert.deepEqual(errors,[]);

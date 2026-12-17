@@ -9,13 +9,25 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { required } from './config.js';
 import { Ledger, sha, type Task } from './ledger.js';
+import { desktopTransport, windowsQuark } from './worker-client.js';
 import { Site, web, type SiteOptions } from './site.js';
 import { Takeovers, connectDisplay } from './takeover.js';
-import { isWeb, platforms, type WebPlatform, type Platform } from './types.js';
+import { browserPlatformSchema, isWeb, platforms, type BrowserPlatform, type WebPlatform, type Platform } from './types.js';
 import { detectionRequest, runId } from './site-contract.js';
 
 type Request = IncomingMessage & { customer: string };
-const quark=(p:string)=>p==='qwen' && process.env.QWEN_TRANSPORT==='quark';
+function browser(name:string) {
+  const parsed = browserPlatformSchema.safeParse(name);
+  if (!parsed.success) throw new BadRequestException();
+  return parsed.data;
+}
+function remote(name:string) {
+  if (desktopTransport(browser(name))) throw new ConflictException('请在采集机的原浏览器窗口中管理账号');
+  return web(name);
+}
+function desktopDetails(platform:BrowserPlatform, status:object) {
+  return platform==='qwen' && windowsQuark(process.env.QWEN_WORKER_URL) ? {...status,device:'windows'} : status;
+}
 const sessionName = 'geo_ops_session';
 const recoveryMs = 10 * 60_000;
 const lifetime = 12 * 3600;
@@ -68,7 +80,7 @@ class Managed {
   readonly profile: string;
   readonly session = new AdminSession();
   readonly live:Takeovers;
-  private readonly lastReady = new Map<WebPlatform,number>();
+  private readonly lastReady = new Map<BrowserPlatform,number>();
   private checking = false;
   // Coalesce concurrent identical requests even while the account checks are in progress.
   private accepting?: {customer:string;task:Task;receipt:Promise<{run_id:string;status:string;total:number}>};
@@ -82,7 +94,7 @@ class Managed {
       connect:async (p,signal)=>connectDisplay(required(p.toUpperCase()+'_WORKER_URL'),
         required('WORKER_TOKEN'),this.profile,signal),
     });
-    site.options.held=p=>this.live.active(p);
+    site.options.held=p=>p!=='kimi' && p!=='wenxin' && this.live.active(p);
   }
   private get busy() { return !!this.site.lookup(this.profile)?.running; }
 
@@ -96,7 +108,7 @@ class Managed {
     const {workers,vault} = this.site.options;
     if (isWeb(platform)) {
       const ready=await workers.ready(platform,AbortSignal.timeout(12_000),this.profile).catch(()=>false);
-      if (quark(platform)) return ready;
+      if (desktopTransport(platform)) return ready;
       if (ready) this.lastReady.set(platform,Date.now());
       return ready || (this.lastReady.get(platform) ?? 0) + recoveryMs > Date.now()
         || !!this.site.lookup(this.profile)?.alerts.some(item=>item.platform===platform);
@@ -124,7 +136,7 @@ class Managed {
     if (current) throw new ConflictException('已有任务执行中');
     const accepted = this.exclusive(async () => {
       // A temporary web login gate belongs to the recovery window, not admission control.
-      const ready = await Promise.all(selected.filter(p=>!isWeb(p)||quark(p)).map(p=>this.ready(p)));
+      const ready = await Promise.all(selected.filter(p=>!isWeb(p)||desktopTransport(p)).map(p=>this.ready(p)));
       if (!ready.every(Boolean)) throw new ConflictException('所选平台暂不可用');
       await this.ledger.create(customer,task);
       this.site.queue(this.profile).submit(questions,selected,r=>this.ledger.record(customer,requestId,r),
@@ -183,15 +195,14 @@ class Operations {
 
   @Post('takeover/:platform') @HttpCode(200)
   open(@Req() req:Request,@Param('platform') name:string) {
-    if (quark(name)) throw new ConflictException('请使用本机夸克接管');
-    return this.m.live.open(web(name),req);
+    return this.m.live.open(remote(name),req);
   }
 
   @Delete('takeover/:platform')
   close(@Param('platform') name:string,@Body() body:unknown) {
     const parsed=z.strictObject({path:z.string().regex(/^\/ops\/live\/[0-9a-f]{48}$/)}).safeParse(body);
     if (!parsed.success) throw new BadRequestException();
-    return this.m.live.close(web(name),parsed.data.path);
+    return this.m.live.close(remote(name),parsed.data.path);
   }
 
   @Get('tasks')
@@ -220,28 +231,40 @@ class Operations {
 
   @Get('login/:platform')
   async state(@Param('platform') platform:string) {
-    const status=await this.m.site.status(this.m.profile,web(platform));
-    if (!quark(platform)) return status;
-    return 'transport' in status && status.transport==='quark' ? status :
-      {state:'offline',transport:'quark',held:false,reason:'offline'};
+    const selected=browser(platform);
+    const status=await this.m.site.status(this.m.profile,selected);
+    const transport=desktopTransport(selected);
+    if (!transport) return status;
+    return desktopDetails(selected, 'transport' in status && status.transport===transport ? status :
+      {state:'offline',transport,held:false,reason:'offline'});
   }
 
   @Post('quark') @HttpCode(200)
-  async control(@Body() input:unknown) {
-    if (!quark('qwen')) throw new NotFoundException();
+  quark(@Body() input:unknown) {
+    if (!desktopTransport('qwen')) throw new NotFoundException();
+    return this.control('qwen',input);
+  }
+
+  @Post('native/:platform') @HttpCode(200)
+  native(@Param('platform') name:string,@Body() input:unknown) {
+    const selected=browser(name);
+    if (desktopTransport(selected)!=='native') throw new NotFoundException();
+    return this.control(selected,input);
+  }
+
+  private async control(platform:BrowserPlatform,input:unknown) {
     const parsed=z.strictObject({action:z.enum(['open','close'])}).safeParse(input);
     if (!parsed.success) throw new BadRequestException();
     const workers=this.m.site.options.workers;
-    const status=await (parsed.data.action==='open' ? workers.openLive : workers.closeLive)('qwen',this.m.profile)
+    const status=await (parsed.data.action==='open' ? workers.openLive : workers.closeLive)(platform,this.m.profile)
       .catch(()=>null);
-    if (status?.transport!=='quark') throw new HttpException('夸克采集服务未连接',503);
-    return status;
+    if (!status || !status.transport || status.transport!==desktopTransport(platform)) throw new HttpException('采集服务未连接',503);
+    return desktopDetails(platform,status);
   }
 
   @Post('login/:platform') @HttpCode(200)
   action(@Param('platform') platform:string,@Body() input:unknown) {
-    const selected=web(platform);
-    if (quark(selected)) throw new ConflictException('请在本机夸克中管理账号');
+    const selected=remote(platform);
     if (!z.strictObject({action:z.literal('disconnect')}).safeParse(input).success) throw new BadRequestException();
     if (this.m.live.active(selected)) throw new ConflictException('请先结束接管');
     return this.m.exclusive(async()=>{

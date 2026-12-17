@@ -22,7 +22,9 @@ function add(items: Map<string, Source>, url: unknown, title: unknown, site?: un
   });
 }
 
-async function readCards(platform: WebPlatform, panel: Locator, reqId: string, inline = false) {
+type Diagnostics = Record<string, string | number | boolean | null>;
+
+async function readCards(platform: WebPlatform, panel: Locator, reqId: string, inline: boolean, stats: Diagnostics) {
   const items = new Map<string, Source>();
   if (platform === 'doubao') {
     const cards = await panel.locator(inline ? doubao.toolLinks : doubao.cards).filter({ visible: true })
@@ -39,6 +41,7 @@ async function readCards(platform: WebPlatform, panel: Locator, reqId: string, i
           site: node.querySelector('[data-testid*="site"], [class*="site-name"]')?.textContent,
         }];
       }), { id: reqId, body: doubao.body, inline });
+    stats.cards = cards.length;
     for (const card of cards) add(items, card.url, card.title, card.site);
   } else if (platform === 'qwen') {
     const cards = await panel.locator(qwen.cards + activeQwen).filter({ visible: true })
@@ -56,12 +59,17 @@ async function readCards(platform: WebPlatform, panel: Locator, reqId: string, i
   } else {
     const cards = await panel.locator(yuanbao.cards).filter({ visible: true })
       .evaluateAll((nodes, ui) => nodes.map(node => ({
-        url: node.querySelector(ui.card)?.getAttribute('data-url') || node.getAttribute('dt-ext6'),
+        url: node.querySelector(ui.card)?.getAttribute('data-url') ?? node.getAttribute('dt-ext6'),
+        plugin: !!node.querySelector('.hyc-common-markdown__ref_card--disable .hyc-common-markdown__ref_card-tags-plugin'),
         title: node.querySelector(ui.title)?.textContent,
         site: node.querySelector(ui.site)?.textContent,
       })), yuanbao);
+    stats.cards = cards.length;
+    stats.plugins = cards.filter(card => card.plugin && !card.url).length;
+    stats.missingUrl = cards.filter(card => !card.plugin && !card.url).length;
     for (const card of cards) add(items, card.url, card.title, card.site);
   }
+  stats.unique = items.size;
   return [...items.values()];
 }
 
@@ -72,7 +80,10 @@ const outsideAnswer = outsideQwen + ':not(.hyc-content-md, .hyc-content-md *, .h
 
 export async function extractSearch(
   platform: WebPlatform, page: Page, turn: Locator, signal: AbortSignal, entryWaitMs = 0,
+  stats: Diagnostics = {},
+  drawer = { owned:false },
 ): Promise<Search> {
+  Object.assign(stats, { declared: null, cards: 0, unique: 0, readFailed: false });
   const ui = selectors[platform];
   const isDoubao = platform === 'doubao';
   const outside = platform === 'qwen' ? outsideAnswer + activeQwen : isDoubao ? ':not(' + doubao.body + ', ' + doubao.body + ' *)' : outsideAnswer;
@@ -91,6 +102,15 @@ export async function extractSearch(
   const until = Date.now() + entryWaitMs;
   let reqId = '';
   let trigger = status.first();
+  let opened = false;
+  const closeDrawer = async () => {
+    const close = panel.locator('.agent-dialogue-references__close button').filter({visible:true});
+    if (await close.count() !== 1) return false;
+    signal.throwIfAborted();
+    await close.click({ timeout: 1200 });
+    await panel.waitFor({state:'hidden',timeout:1800});
+    return true;
+  };
 
   try {
     // The toolbar and the drawer are mounted independently. Poll only the current
@@ -121,6 +141,8 @@ export async function extractSearch(
         const [summary] = await workflow.allInnerTexts();
         inlineCount = Number(summary?.match(doubaoSummary)?.[1] ?? 0);
         if (inlineCount) {
+          stats.declared = inlineCount;
+          stats.keywords = Number(summary.match(/(\d+)\s*个关键词/)?.[1] ?? 0);
           result.search_status = 'verified';
           result.search_evidence = 'search_completed';
           trigger = workflow;
@@ -130,6 +152,7 @@ export async function extractSearch(
         }
         trigger = status.filter({ hasText: /参考|来源|引用/ }).first();
         if (await trigger.isVisible()) {
+          stats.declared = Number((await trigger.innerText({timeout:500})).match(/\d+/)?.[0]) || null;
           reqId = await turn.getAttribute('data-message-id', { timeout: 500 }) ?? '';
           // A global drawer already on screen may be unrelated to this turn.
           if (await panel.isVisible()) {
@@ -139,14 +162,23 @@ export async function extractSearch(
           }
           break;
         }
-      } else if (await trigger.isVisible()) break;
+      } else if (await trigger.isVisible()) {
+        const label = await trigger.getAttribute('aria-label', {timeout:500});
+        stats.declared = Number(label?.match(/引用\s*(\d+)\s*篇/)?.[1]) || null;
+        // The drawer is a portal. A previously open drawer has no proven owner.
+        if (await status.count() !== 1 || (!drawer.owned && await panel.isVisible() && !await closeDrawer())) {
+          stats.readFailed = true;
+          return result;
+        }
+        break;
+      }
       const remaining = until - Date.now();
       if (remaining <= 0) return result;
       await delay(Math.min(150, remaining), undefined, { signal });
     }
 
     const inline = inlineCount > 0;
-    const existing = await readCards(platform, panel, reqId, inline);
+    const existing = platform === 'yuanbao' ? [] : await readCards(platform, panel, reqId, inline, stats);
     if (existing.length) {
       result.sources = existing;
       result.search_status = 'verified';
@@ -158,26 +190,39 @@ export async function extractSearch(
       if (!await trigger.isVisible()) return result;
       signal.throwIfAborted();
       await trigger.click({ timeout: 2000 });
+      opened = true;
+      if (platform === 'yuanbao') drawer.owned = true;
     }
     // The drawer can mount before cards are populated.
     const deadline = Date.now() + 4000;
     let previous: Source[] = [];
     while (Date.now() < deadline) {
       await delay(200, undefined, { signal });
-      const sources = await readCards(platform, panel, reqId, inline);
+      const sources = await readCards(platform, panel, reqId, inline, stats);
+      if (platform === 'yuanbao' && stats.declared && Number(stats.cards) > Number(stats.declared)) {
+        stats.readFailed = true;
+        return { sources: [], search_status: 'unverified', search_evidence: null };
+      }
       if (sources.length) {
         result.sources = sources;
         result.search_status = 'verified';
         result.search_evidence = 'source_panel';
         if (inline ? sources.length >= inlineCount
+          : stats.declared ? Number(stats.cards) >= Number(stats.declared) && !stats.missingUrl
           : sources.length === previous.length && sources.every((s, i) => s.url === previous[i].url)) break;
         previous = sources;
       }
     }
   } catch (error) {
+    stats.readFailed = true;
     // A failed drawer click cannot invalidate an observed search. Cancellation
     // still belongs to the caller, as do errors with no evidence to preserve.
     if (signal.aborted || result.search_status !== 'verified') throw error;
+  } finally {
+    if (platform === 'yuanbao' && opened && !signal.aborted && await panel.isVisible().catch(() => false))
+      drawer.owned = !await closeDrawer().catch(() => { stats.closeFailed = true; return false; });
+    if (opened && !stats.cards) stats.readFailed = true;
+    if (stats.declared) stats.gap = Number(stats.declared) - Number(stats.cards);
   }
   return result;
 }

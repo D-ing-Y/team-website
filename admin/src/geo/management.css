@@ -89,7 +89,7 @@
 .history-entry {
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 195px 62px 105px 52px;
+  grid-template-columns: minmax(0, 1fr) 212px 62px 105px 52px;
   gap: 12px;
   align-items: center;
   padding-block: 14px;
@@ -119,7 +119,7 @@
   .editor-buttons { margin-left: auto; }
   .saved-state { order: 1; width: 100%; }
   .saved-state:empty { display: none; }
-  .history-entry { grid-template-columns: minmax(0, 1fr) 165px 58px 85px 48px; gap: 8px; }
+  .history-entry { grid-template-columns: minmax(0, 1fr) 206px 58px 85px 48px; gap: 8px; }
 }
 
 @media (max-width: 680px) {

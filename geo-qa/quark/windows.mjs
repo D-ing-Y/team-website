@@ -7,6 +7,15 @@ import { win32 } from 'node:path';
 const local = path => typeof path === 'string' && /^[a-z]:[\\/]/i.test(path);
 
 export function windowsQuark(env, exists = existsSync, moduleDir = import.meta.dirname) {
+  return windowsBrowser(env, 'Quark', exists, moduleDir);
+}
+
+export function windowsChrome(env, platform, exists = existsSync, moduleDir = import.meta.dirname) {
+  if (!['doubao','yuanbao','kimi','wenxin'].includes(platform)) throw Error('无效的 Chrome 平台。');
+  return windowsBrowser(env, 'Chrome-' + platform, exists, moduleDir);
+}
+
+function windowsBrowser(env, folder, exists, moduleDir) {
   if (!local(env.LOCALAPPDATA)) throw Error('缺少当前桌面用户的本地应用目录。');
   // Keep the data drive even when starting Node directly from the portable installation.
   const worker = win32.dirname(moduleDir);
@@ -21,11 +30,14 @@ export function windowsQuark(env, exists = existsSync, moduleDir = import.meta.d
   const roots = [root && win32.join(root,'apps'),root && win32.dirname(root),
     env.LOCALAPPDATA, win32.join(env.LOCALAPPDATA,'Programs'),
     env.ProgramW6432, env.ProgramFiles, env['ProgramFiles(x86)']].filter(local);
-  const candidates = env.GEO_QUARK_EXE ? [env.GEO_QUARK_EXE] : roots.flatMap(folder =>
+  const chrome = folder !== 'Quark';
+  const candidates = chrome ? roots.map(root => win32.join(root, 'Google/Chrome/Application/chrome.exe'))
+    : env.GEO_QUARK_EXE ? [env.GEO_QUARK_EXE] : roots.flatMap(folder =>
     ['Quark/Application', 'Quark', 'Quark/Browser/Application','Quark Browser/Application']
       .map(dir => win32.join(folder,dir,'quark.exe')));
   const app = candidates.find(file => local(file) &&
-    win32.basename(file).toLowerCase() === 'quark.exe' && exists(file));
+    win32.basename(file).toLowerCase() === (chrome ? 'chrome.exe' : 'quark.exe') && exists(file));
+  if (!app && chrome) throw Error('找不到本机安装的 Chrome。');
   if (!app) throw Error('找不到夸克，请将 GEO_QUARK_EXE 指向本机官方 quark.exe 的完整路径。');
   const keys = ['SystemRoot','WINDIR','SystemDrive','USERPROFILE','LOCALAPPDATA','APPDATA',
     'HOMEDRIVE','HOMEPATH','TEMP','TMP','PATH','ProgramFiles','ProgramFiles(x86)','ProgramData',
@@ -34,7 +46,7 @@ export function windowsQuark(env, exists = existsSync, moduleDir = import.meta.d
   const temp=win32.join(base,'Temp');
   browserEnv.TEMP=temp;
   browserEnv.TMP=temp;
-  return {app, base, profile:win32.join(base,'Quark'),browserEnv};
+  return {app, base, profile:win32.join(base,folder),browserEnv};
 }
 
 export function prepareWindowsWorker({base, profile, app, browserEnv}) {
@@ -47,7 +59,7 @@ export function prepareWindowsWorker({base, profile, app, browserEnv}) {
   for (const path of [base,profile,browserEnv.TEMP]) {
     if (!existsSync(path)) mkdirSync(path);
     const stat=lstatSync(path);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('夸克专用目录必须为本地普通目录。');
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('浏览器专用目录必须为本地普通目录。');
   }
   const file=win32.join(base,'worker.key');
   return workerKey(file,()=>checkAccess({base,profile,app,browserEnv,file}));

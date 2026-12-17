@@ -98,7 +98,7 @@ export async function newChat(platform: WebPlatform, page: Page, signal: AbortSi
     await page.addLocatorHandler(promotion, async dialog => {
       await dialog.getByRole('button', { name: '关闭', exact: true }).click(action);
     }, { times: 1 });
-    const previousAddress = formalConversation(page);
+    const previousAddress = formalConversation(platform, page);
     // Prefer the native button. Some layouts use a plain sidebar text control.
     const exclude = [qwen.editor, qwen.user, qwen.assistant, qwen.panel, 'a[href*="/c/"]', 'a[href*="/chat/"]'].join(', ');
     const outsideThread = page.locator(':not(:is(' + exclude + '), :is(' + exclude + ') *)');
@@ -193,7 +193,9 @@ export async function askWeb(
   try {
     signal.throwIfAborted();
     if (await needsLogin(platform, page)) return gate();
+    const previous = formalConversation(platform, page);
     turn.previousAddress = await newChat(platform, page, signal);
+    if (platform !== 'qwen' && previous !== formalConversation(platform, page)) turn.previousAddress = previous;
     if (platform === 'qwen') {
       if (await needsLogin(platform, page)) return gate();
       stage = 'qwen_mode_switch_failed';
@@ -265,12 +267,13 @@ export async function readWebAnswer(
   const ui = selectors[platform];
   let answer = '';
   let qwenState = 'awaiting_turn';
+  const drawer = { owned: false };
   const gate = () => {
-    notePause(binding, page);
+    notePause(platform, binding, page);
     return { ...failure('login_after_send', 'needs_login'), answer };
   };
   const pause = () => {
-    notePause(binding, page);
+    notePause(platform, binding, page);
     return { ...failure('manual_control_after_send', 'partial'), answer };
   };
   try {
@@ -304,6 +307,20 @@ export async function readWebAnswer(
         console.info('web_waiting', platform, { matched: !!turn, user: found[0], assistant: found[1], body: found[2], done: found[3] });
       }
       if (turn && await turn.isVisible()) {
+        if (binding.onBound) {
+          if (platform === 'doubao' && await page.locator(doubao.user).filter({visible:true}).evaluateAll(nodes =>
+            nodes.filter(el => !nodes.some(other => other !== el && other.contains(el))).length !== 1))
+            return failure('continuation_lost');
+          // Yuanbao adds trace identifiers after the first render. Its stable
+          // identity is the first question/answer pair in the fresh thread.
+          if (platform === 'yuanbao' && (await page.locator('.agent-chat__list__item--human').filter({visible:true}).count() > 1 ||
+              await page.locator('.agent-chat__list__item--ai').filter({visible:true}).count() > 1))
+            return failure('continuation_lost');
+          const message = platform === 'doubao'
+            ? await turn.evaluate(el => el.closest('[data-message-id]')?.getAttribute('data-message-id') ?? '') : '';
+          if (path !== conversationPath(page)) continue;
+          binding.onBound(path, message);
+        }
         // A long Qwen answer can unmount its user bubble. Only retain its
         // per-turn locator after the draft stage.
         if (platform === 'qwen') binding.qwen = turn;
@@ -315,7 +332,7 @@ export async function readWebAnswer(
           if (reading.interrupted) {
             if (binding.pause) return pause();
             if (await needsLogin(platform, page)) return gate();
-            notePause(binding, page);
+            notePause(platform, binding, page);
             return { ...failure('qwen_retry_required', 'partial'), answer: current };
           }
           qwenState = !current ? 'empty_body' : reading.generating ? 'generating'
@@ -331,13 +348,13 @@ export async function readWebAnswer(
           if (binding.pause) return pause();
           if (await needsLogin(platform, page)) return gate();
           if (path !== conversationPath(page)) { markedSince = 0; continue; }
-          const search = await extractSearch(platform, page, turn, signal, 1200).catch(() => null);
+          const search = await extractSearch(platform, page, turn, signal, 1200, binding.diagnostics, drawer).catch(() => null);
           signal.throwIfAborted();
           if (await needsLogin(platform, page)) return gate();
           // A disappearing search control can coincide with replacement of the
           // preamble. Re-read even if opening the sources failed.
           if (binding.pause) return pause();
-          const confirmed = platform === 'doubao' ? await currentTurn(platform, page, question) : turn;
+          const confirmed = platform === 'qwen' ? turn : await currentTurn(platform, page, question);
           const latest = confirmed && await snapshot(platform, page, confirmed);
           if (!latest?.complete || latest.text !== current || latest.reference !== reading?.reference) {
             markedSince = 0;
@@ -346,6 +363,7 @@ export async function readWebAnswer(
           }
           if (path !== conversationPath(page)) { markedSince = 0; continue; }
           const completed = { ...failure('source_panel_unavailable', 'completed'), answer };
+          binding.onAnswer?.(answer);
           if (!search) return completed;
           return { ...completed, ...search, error: search.search_status === 'failed' ? 'search_failed' : null };
         }

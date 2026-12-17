@@ -1,27 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { failure, retryBeforeSend, isWeb, platforms, type Ask, type Outcome, type Platform, type Result,
-  type Run, type WebPlatform } from './types.js';
+import { failure, retryBeforeSend, isWeb, platforms, legacyPlatforms, type Ask, type Outcome, type Platform, type Result,
+  type Run, type BrowserPlatform } from './types.js';
 
 export interface RunnerOptions {
   ask: Ask;
-  ready: (platform: WebPlatform, signal: AbortSignal) => Promise<boolean>;
+  ready: (platform: BrowserPlatform, signal: AbortSignal) => Promise<boolean>;
   timeoutMs: number;
   pollMs?: number;
   ttlMs?: number;
   // Opt in only on the managed service. The standalone v1 scheduler is unchanged.
   recoveryMs?: number;
-  held?: (platform: WebPlatform) => boolean;
+  held?: (platform: BrowserPlatform) => boolean;
+  finalUnverified?: (platform: BrowserPlatform) => boolean;
 }
 
 export type Alert = {
-  platform: WebPlatform; reason: string; deadline: string; questionIndex: number;
+  platform: BrowserPlatform; reason: string; deadline: string; questionIndex: number;
   stage: 'before_send' | 'after_send';
 };
 
 type Batch = {
   deadline: number;
-  pause?: (platform: WebPlatform, index:number, reason:string) => Promise<void>;
+  pause?: (platform: BrowserPlatform, index:number, reason:string) => Promise<void>;
   id: string;
   total: number;
   finished: number;
@@ -64,8 +65,8 @@ export class Runs {
   private readonly batches = new Map<string, Batch>();
   // One promise chain per platform, shared across batches.
   private readonly tails = new Map<Platform, Promise<void>>();
-  private readonly paused = new Set<WebPlatform>();
-  private readonly issues = new Map<WebPlatform, Alert>();
+  private readonly paused = new Set<BrowserPlatform>();
+  private readonly issues = new Map<BrowserPlatform, Alert>();
   get alerts() { return [...this.issues.values()]; }
   private readonly stop = new AbortController();
 
@@ -74,7 +75,7 @@ export class Runs {
   get empty() { return this.batches.size === 0; }
   get running() { return [...this.batches.values()].some(b => b.finished < b.total); }
 
-  submit(questions: string[], selected: readonly Platform[] = platforms, persist?: Batch['persist'], pause?: Batch['pause']) {
+  submit(questions: string[], selected: readonly Platform[] = legacyPlatforms, persist?: Batch['persist'], pause?: Batch['pause']) {
     const id = randomUUID();
     const total = questions.length * selected.length;
     const batch: Batch = {
@@ -100,7 +101,7 @@ export class Runs {
     };
   }
 
-  private async waitUntilReady(platform: WebPlatform) {
+  private async waitUntilReady(platform: BrowserPlatform) {
     const signal = this.stop.signal;
     while (this.paused.has(platform) && !signal.aborted) {
       await sleep(this.options.pollMs ?? 15_000, undefined, { signal }).catch(() => {});
@@ -116,7 +117,7 @@ export class Runs {
   }
 
   // One absolute deadline for the batch, never another ten minutes per question or retry.
-  private async recover(batch: Batch, platform: WebPlatform, index: number, question: string): Promise<Outcome> {
+  private async recover(batch: Batch, platform: BrowserPlatform, index: number, question: string): Promise<Outcome> {
     const key = batch.id + ':' + platform + ':' + index;
     let resume = false;
     let last: Outcome | undefined;
@@ -141,9 +142,10 @@ export class Runs {
           : await boundedAsk(s => this.options.ask(platform,question,s,{key,resume}),
             Math.min(this.options.timeoutMs + 1500,remaining()),signal);
         if (outcome.answer_status === 'completed' && outcome.answer.trim()) {
-          if (outcome.search_status === 'verified' || unverified) return outcome;
+          if (outcome.search_status === 'verified' || unverified || this.options.finalUnverified?.(platform)) return outcome;
           unverified = outcome; // A delayed source panel gets one more read, never a new prompt.
         }
+        if (['native_unbound','native_mismatch','native_conflict'].includes(outcome.error ?? '')) return outcome;
         if (outcome.error === 'continuation_lost') {
           if (unverified) return unverified;
           if (last?.answer) return {...last,answer_status:'partial',error:'continuation_lost'};

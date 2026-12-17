@@ -12,7 +12,7 @@
 | 四人共同联调 | 云服务器，由部署负责人操作 | 固定项目名 team-website，基础 Compose，使用受控 .env |
 | 访问云端测试站 | 各成员自己电脑 | SSH 转发到云服务器回环端口，各用各的 SSH 账号 |
 
-运行下列命令。Docker 需要已启动，命令行需能连接到所选 Docker 引擎。项目使用 Compose v2，建议 2.32 或以上，开发机可用 Docker Desktop 或 Linux 上的 Engine 与 Compose 插件。官网初始化使用 Bash 和 OpenSSL。GEO 初始化另需本机安装 Node.js 24。Windows 建议在 WSL2 文件系统里克隆并执行。
+运行下列命令。Docker 需要已启动，命令行需能连接到所选 Docker 引擎。项目使用 Compose v2，建议 2.32 或以上，开发机可用 Docker Desktop 或 Linux 上的 Engine 与 Compose 插件。官网初始化使用 Bash 和 OpenSSL。GEO 初始化另需本机安装 Node.js 24。Windows 上的 Docker 命令建议在 WSL2 文件系统里执行。原生浏览器采集端从 Windows 交互桌面启动。
 
 ```bash
 git status -sb
@@ -39,7 +39,7 @@ docker compose logs --tail 30 migrate
 
 - 脚本只在 .env 缺失时生成密码。`--demo` 允许插入虚构的招生简章和旧演示样本，GEO 工作台只读取本园的实际检测。空库开发若希望自行录入内容，首次执行使用 `bash scripts/init-env.sh`。
 - `config --quiet` 成功时通常没有输出。完整 `config` 会展开密码，排查时只取 `--services`、`--images` 或 `--volumes`。
-- 等五个常驻服务变成 healthy。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次依次执行 001_single_site.sql、002_geo_answers.sql、003_geo_runs.sql 和 004_geo_settings.sql，后续正常复跑只需看到完成提示。
+- 等五个常驻服务变成 healthy。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次依次执行 001_single_site.sql、002_geo_answers.sql、003_geo_runs.sql、004_geo_settings.sql 和 005_geo_platforms.sql，后续正常复跑只需看到完成提示。
 
 浏览器打开 [官网](http://127.0.0.1:8080/)、[招生简章](http://127.0.0.1:8080/admissions) 和 [管理端](http://127.0.0.1:8080/admin/)。在管理端点击“刷新”和“在官网查看”，核对标题、日期和段落。若改过 WEB_PORT，相应替换地址中的 8080。
 
@@ -110,13 +110,15 @@ website_geo exec -T backend node --input-type=module - http://gateway --connecte
 | 独立站服务 | 运行内容 | 运行边界 |
 | --- | --- | --- |
 | storage | PostgreSQL 17，数据库 detector | 仅站内网络访问，使用 detector_data 卷 |
-| migrate | 独立数据库迁移、角色授权和客户绑定 | 等 storage 健康，成功退出后启动 api |
+| migrate | 独立数据库迁移至 `002_windows_platforms.sql`、角色授权和客户绑定 | 等 storage 健康，成功退出后启动 api |
 | api | 管理员会话、平台配置、客户任务、回传与用量 | 密钥使用 vault 加密卷，服务接口按客户凭证校验 |
 | doubao、qwen、yuanbao | 独立平台进程 | 原浏览器使用独立登录卷。夸克模式的 qwen 只接收本机扩展的回传，旧登录卷保留 |
 
 ### Windows 原生采集端
 
-按 [Windows 原生千问采集端](geo-windows.md)部署后，在专用桌面双击 `F:\GEO\GEO-Worker.cmd`。该入口自动启动本机服务和夸克扩展，维持心跳。遇到验证由管理员在原窗口处理。Compose 不读取 Windows 桌面目录、变量或凭证，也不映射其回环端口。容器内的 `127.0.0.1` 指向容器本身。
+[Windows 原生采集端](geo-windows.md)独立于 Compose。在 Windows 专用桌面双击 `F:\GEO\GEO-Worker.cmd` 默认启动千问夸克和豆包、腾讯元宝、Kimi、百度文心四个专用 Chrome。可在启动器进程中用 `GEO_WINDOWS_PLATFORMS` 选择子集。服务只监听 `127.0.0.1:3101–3105`。登录与图形验证由管理员在各平台原窗口处理。
+
+同机 Windows 维护站可通过 `GEO_NATIVE_KEY_FILE` 和各平台回环地址接入，详见[连接设置](geo-windows.md#同机维护站连接)。Compose 保留原有的三路网页采集和 DeepSeek API，不注入这些 Windows 变量、挂载桌面资料或映射采集端口。容器内的 `127.0.0.1` 指向容器自身。Kimi、百度文心在默认 Docker 环境中显示暂不可用。云端任务分发尚未接入，请保持端口和凭证仅限本机。
 
 ### 千问夸克扩展
 

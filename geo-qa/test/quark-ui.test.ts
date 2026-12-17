@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { chromium } from 'playwright';
 
-async function fixture(t: TestContext, view: string) {
+async function fixture(t: TestContext, view: string, windows=false, windowsQuark=false) {
   const browser = await chromium.launch({headless:process.env.TEST_HEADED !== '1'});
   t.after(() => browser.close());
   const page = await browser.newPage({offline:true,viewport:{width:390,height:844}});
@@ -26,11 +26,12 @@ async function fixture(t: TestContext, view: string) {
     if (path === '/ops/alerts') return send({items:mock.paused ? [
       {platform:'qwen',stage:'after_send',questionIndex:1,reason:'qwen_verification',deadline},
     ]:[]});
-    const status = () => send({state:mock.state,transport:'quark',reason:mock.reason || null,held:mock.held});
+    const status = () => send({state:mock.state,transport:windows?'native':'quark',device:windowsQuark?'windows':undefined,reason:mock.reason || null,held:mock.held});
     if (path.startsWith('/ops/login/') && request.method() === 'GET') {
-      return path === '/ops/login/qwen' ? status() : send({state:'ready'});
+      if(windows && path==='/ops/login/wenxin') return send({state:'offline',transport:'native',reason:'offline',held:false});
+      return path === (windows ? '/ops/login/kimi' : '/ops/login/qwen') ? status() : send({state:'ready'});
     }
-    if (path === '/ops/quark' && request.method() === 'POST') {
+    if (path === (windows ? '/ops/native/kimi' : '/ops/quark') && request.method() === 'POST') {
       if (mock.expired) return route.fulfill({status:401,json:{}});
       const {action} = request.postDataJSON();
       actions.push(action);
@@ -100,5 +101,38 @@ test('直接进入任务页处理千问验证，未完成时显示提示，确�
   await page.locator('#quark-action:enabled').click();
   await page.locator('#alerts').waitFor({state:'hidden'});
   assert.deepEqual(actions,['close','close']);
+  assert.deepEqual(errors,[]);
+});
+
+test('Windows 采集机显示专用窗口提示，不打开 noVNC，离线平台禁止试问',async t=>{
+  const {page,actions,errors}=await fixture(t,'platforms',true);
+  await page.getByRole('button',{name:'Kimi · 接管Chrome'}).click();
+  await page.locator('#quark-action').filter({hasText:'交还Chrome'}).waitFor();
+  assert.match(await page.locator('#quark-status').innerText(),/Windows 采集机/);
+  assert.equal(await page.locator('#web-login').isVisible(),false);
+  await page.locator('#quark-action').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'百度文心 · 连接说明'}).click();
+  assert.equal(await page.locator('#quark-action').isVisible(),false);
+  await page.locator('#close').click();
+  await page.getByRole('link',{name:'检测测试'}).click();
+  assert.equal(await page.locator('#choices button').count(),6);
+  assert.ok(await page.locator('#choices').getByRole('button',{name:'百度文心'}).isDisabled());
+  assert.ok(await page.locator('#choices').getByRole('button',{name:'Kimi'}).isEnabled());
+  assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+  assert.deepEqual(actions,['open','close']);
+  assert.deepEqual(errors,[]);
+});
+
+test('Windows 本机夸克使用采集机原窗口指引，保留千问接管接口',async t=>{
+  const {page,mock,actions,errors}=await fixture(t,'platforms',false,true);
+  await page.getByRole('button',{name:'千问 · 接管夸克'}).click();
+  await page.locator('#quark-action').filter({hasText:'交还夸克'}).waitFor();
+  assert.match(await page.locator('#quark-status').innerText(),/Windows 采集机/);
+  assert.deepEqual(actions,['open']);
+  await page.locator('#close').click();
+  Object.assign(mock,{state:'offline',reason:'offline'});
+  await page.getByRole('link',{name:'检测测试'}).click();
+  await page.locator('#quark-summary').filter({hasText:'Windows 采集机'}).waitFor();
   assert.deepEqual(errors,[]);
 });

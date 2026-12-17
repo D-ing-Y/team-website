@@ -113,6 +113,8 @@ button.destructive:hover:not(:disabled) { background: #96322a; border-color: #96
 .radar span:nth-of-type(2) { left: 80%; top: 20% }
 .radar span:nth-of-type(3) { left: 71%; top: 74% }
 .radar span:nth-of-type(4) { left: 14%; top: 73% }
+.radar span:nth-of-type(5) { left: 45%; top: 84% }
+.radar span:nth-of-type(6) { left: 60%; top: 39% }
 .radar img { width: 67%; height: auto }
 #signin { padding: 58px clamp(32px,6vw,76px); align-self: center }
 #signin h1 { font-size: 28px; margin-bottom: 9px }
@@ -159,6 +161,8 @@ header { margin-bottom: 26px; gap: 18px }
 #connections > .row, .usage-row { padding: 13px 0; border-bottom: 1px solid #e7eded; min-height: 71px }
 #connections > .row:last-child, .usage-row:last-child { border-bottom: none; padding-bottom: 5px }
 .avatar { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; background: #eaf3ff }
+.avatar.kimi { background: #eff2f7 }
+.avatar.wenxin { background: #e8f7ff }
 .avatar.doubao { background: #edf0fd }
 .avatar.qwen { background: #f2effe }
 .avatar.yuanbao { background: #e5f7f2 }

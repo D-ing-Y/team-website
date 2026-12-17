@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "GEO 检测中心",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "description": "独立部署。客户由服务凭证确定，运维操作仅限管理员会话。任务号是客户范围内的请求 UUID。"
   },
   "security": [
@@ -57,7 +57,7 @@
           "total": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 40
+            "maximum": 60
           }
         },
         "required": [
@@ -83,12 +83,12 @@
           "total": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 40
+            "maximum": 60
           },
           "finished": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 40
+            "maximum": 60
           },
           "paused_platforms": {
             "type": "array",
@@ -97,7 +97,9 @@
               "enum": [
                 "doubao",
                 "yuanbao",
-                "qwen"
+                "qwen",
+                "kimi",
+                "wenxin"
               ]
             }
           },
@@ -180,7 +182,9 @@
                     "doubao",
                     "yuanbao",
                     "qwen",
-                    "deepseek"
+                    "deepseek",
+                    "kimi",
+                    "wenxin"
                   ]
                 },
                 "channel": {
@@ -232,7 +236,7 @@
           },
           "platforms": {
             "minItems": 1,
-            "maxItems": 4,
+            "maxItems": 6,
             "type": "array",
             "items": {
               "type": "string",
@@ -240,7 +244,9 @@
                 "doubao",
                 "yuanbao",
                 "qwen",
-                "deepseek"
+                "deepseek",
+                "kimi",
+                "wenxin"
               ]
             }
           },
@@ -273,7 +279,7 @@
     },
     "/v2/platforms": {
       "get": {
-        "summary": "脱敏可用性，夸克按实时连接状态，其他网页平台保留最近十分钟就绪状态",
+        "summary": "脱敏可用性，桌面采集器按实时连接状态，容器网页平台保留最近十分钟就绪状态",
         "parameters": [
           {
             "in": "header",
@@ -305,7 +311,9 @@
                               "doubao",
                               "yuanbao",
                               "qwen",
-                              "deepseek"
+                              "deepseek",
+                              "kimi",
+                              "wenxin"
                             ]
                           },
                           "available": {
@@ -725,13 +733,13 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "minLength": 1,
+                      "maxLength": 4000,
                       "pattern": "\\S"
                     }
                   },
                   "platforms": {
                     "minItems": 1,
-                    "maxItems": 4,
+                    "maxItems": 6,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -739,7 +747,9 @@
                         "doubao",
                         "yuanbao",
                         "qwen",
-                        "deepseek"
+                        "deepseek",
+                        "kimi",
+                        "wenxin"
                       ]
                     }
                   }
@@ -847,9 +857,11 @@
                           "platform": {
                             "type": "string",
                             "enum": [
-                              "qwen",
                               "doubao",
-                              "yuanbao"
+                              "yuanbao",
+                              "qwen",
+                              "kimi",
+                              "wenxin"
                             ]
                           },
                           "reason": {
@@ -915,9 +927,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "qwen",
                 "doubao",
-                "yuanbao"
+                "yuanbao",
+                "qwen",
+                "kimi",
+                "wenxin"
               ]
             }
           }
@@ -981,6 +995,58 @@
                             "verification",
                             "manual",
                             "interrupted",
+                            "capacity",
+                            null
+                          ]
+                        },
+                        "device": {
+                          "type": "string",
+                          "enum": [
+                            "windows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "transport",
+                        "held",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "idle",
+                            "login",
+                            "loading",
+                            "busy",
+                            "ready",
+                            "offline"
+                          ]
+                        },
+                        "transport": {
+                          "type": "string",
+                          "enum": [
+                            "native"
+                          ]
+                        },
+                        "held": {
+                          "type": "boolean"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": [
+                            "offline",
+                            "login",
+                            "verification",
+                            "manual",
+                            "interrupted",
+                            "capacity",
                             null
                           ]
                         }
@@ -1021,9 +1087,9 @@
             "schema": {
               "type": "string",
               "enum": [
-                "qwen",
                 "doubao",
-                "yuanbao"
+                "yuanbao",
+                "qwen"
               ]
             }
           }
@@ -1158,7 +1224,14 @@
                         "verification",
                         "manual",
                         "interrupted",
+                        "capacity",
                         null
+                      ]
+                    },
+                    "device": {
+                      "type": "string",
+                      "enum": [
+                        "windows"
                       ]
                     }
                   },
@@ -1188,6 +1261,121 @@
         }
       }
     },
+    "/ops/native/{platform}": {
+      "post": {
+        "summary": "暂停或交还 Windows 专用 Chrome 采集",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "doubao",
+                "yuanbao",
+                "kimi",
+                "wenxin"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "close"
+                    ]
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Windows 接管状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "login",
+                        "loading",
+                        "busy",
+                        "ready",
+                        "offline"
+                      ]
+                    },
+                    "transport": {
+                      "type": "string",
+                      "enum": [
+                        "native"
+                      ]
+                    },
+                    "held": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "offline",
+                        "login",
+                        "verification",
+                        "manual",
+                        "interrupted",
+                        "capacity",
+                        null
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "transport",
+                    "held",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "404": {
+            "description": "未启用本机浏览器"
+          },
+          "503": {
+            "description": "采集服务未连接"
+          }
+        }
+      }
+    },
     "/ops/takeover/{platform}": {
       "post": {
         "summary": "签发同源单次 noVNC WebSocket 路径，30 秒内连接，最长接管 10 分钟",
@@ -1204,9 +1392,9 @@
             "schema": {
               "type": "string",
               "enum": [
-                "qwen",
                 "doubao",
-                "yuanbao"
+                "yuanbao",
+                "qwen"
               ]
             }
           }
@@ -1265,9 +1453,9 @@
             "schema": {
               "type": "string",
               "enum": [
-                "qwen",
                 "doubao",
-                "yuanbao"
+                "yuanbao",
+                "qwen"
               ]
             }
           }
@@ -1504,7 +1692,9 @@
                                 "doubao",
                                 "yuanbao",
                                 "qwen",
-                                "deepseek"
+                                "deepseek",
+                                "kimi",
+                                "wenxin"
                               ]
                             }
                           },
@@ -1516,7 +1706,9 @@
                                 "doubao",
                                 "yuanbao",
                                 "qwen",
-                                "deepseek"
+                                "deepseek",
+                                "kimi",
+                                "wenxin"
                               ]
                             }
                           },
@@ -1546,7 +1738,9 @@
                                     "doubao",
                                     "yuanbao",
                                     "qwen",
-                                    "deepseek"
+                                    "deepseek",
+                                    "kimi",
+                                    "wenxin"
                                   ]
                                 },
                                 "reason": {
@@ -1647,7 +1841,9 @@
                 "doubao",
                 "yuanbao",
                 "qwen",
-                "deepseek"
+                "deepseek",
+                "kimi",
+                "wenxin"
               ]
             },
             "in": "query"
@@ -1701,7 +1897,9 @@
                               "doubao",
                               "yuanbao",
                               "qwen",
-                              "deepseek"
+                              "deepseek",
+                              "kimi",
+                              "wenxin"
                             ]
                           },
                           "valid": {

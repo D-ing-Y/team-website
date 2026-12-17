@@ -192,18 +192,29 @@ try {
   assert.equal(rows.filter(({payload:p}) => p.answer_status === 'completed' &&
     p.search_status === 'verified' && p.answer.trim()).length, 5);
   assert.ok((await history(sync, six.id)).acknowledged_at);
-  const full = { ...input, requestId:randomUUID(), questions:Array(10).fill(input.questions[0]) };
-  const forty = full.questions.flatMap((_, question_index) => completed.results.map(r => ({ ...r, question_index })));
-  sync.current.request = async path => path === 'runs' ? { ...accepted, run_id:full.requestId, total:40 }
+
+  const all = { platforms:[...input.platforms,'kimi','wenxin'], questions:Array(10).fill(input.questions[0]) };
+  const settings = await sync.saveSettings({ ...all, version:2 });
+  assert.deepEqual(settings.platforms,all.platforms);
+  const full = { ...all, requestId:randomUUID() };
+  const sixty = full.questions.flatMap((question, question_index) => full.platforms.map(platform => ({
+    question_index, question, platform, channel: platform === 'deepseek' ? 'official_api' : 'consumer_web',
+    answer_status:'completed', answer:'虚构回答 ' + platform, search_status:'verified', search_evidence:'source_panel',
+    error:null, sources:[{url:'https://example.org/' + platform}], citations:[],
+  })));
+  sync.current.request = async path => path === 'runs' ? { ...accepted, run_id:full.requestId, total:60 }
     : path.endsWith('/ack') ? { ok:true }
-    : { ...completed, run_id:full.requestId, results:forty, total:40, finished:40 };
+    : { ...completed, run_id:full.requestId, results:sixty, total:60, finished:60 };
   const maximum = await sync.submit(full);
   await sync.tick();
   const items = await results(sync, maximum.id);
-  assert.equal(items.length,40);
-  assert.equal(items.filter(item => item.payload.question_index === 9).length,4);
+  assert.equal(items.length,60);
+  assert.equal(items.filter(item => item.payload.question_index === 9).length,6);
+  for (const platform of full.platforms) {
+    assert.equal(items.filter(item => item.platform === platform && item.payload.answer === '虚构回答 ' + platform).length,10);
+  }
   assert.ok((await history(sync, maximum.id)).acknowledged_at);
-  console.log('Settings, replay, idempotency, restart, switching, ACK retry, uncertain recovery, queue retry, expiry, late retrieval, 5/6 and 40-item snapshot OK');
+  console.log('Settings, replay, idempotency, restart, switching, ACK retry, uncertain recovery, queue retry, expiry, late retrieval, 5/6 and 60-item snapshot OK');
 } finally {
   await sync.db.end();
 }

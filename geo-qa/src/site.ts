@@ -2,9 +2,9 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Runs } from './runs.js';
 import { askOfficial } from './official/index.js';
 import { credentialSchema, type Credential, type Vault } from './vault.js';
-import { isWeb, webPlatformSchema, type WebPlatform } from './types.js';
-import { type LoginCommand, siteRun } from './site-contract.js';
-import type { workerClient } from './worker-client.js';
+import { isWeb, webPlatformSchema, type BrowserPlatform, type WebPlatform } from './types.js';
+import { type LoginCommand, siteRun, managedRun } from './site-contract.js';
+import { desktopTransport, type workerClient } from './worker-client.js';
 
 export interface SiteOptions {
   secret: string;
@@ -14,7 +14,7 @@ export interface SiteOptions {
   fetchImpl?: typeof fetch;
   recoveryMs?: number;
   pollMs?: number;
-  held?: (platform: WebPlatform) => boolean;
+  held?: (platform: BrowserPlatform) => boolean;
 }
 
 export function web(name: string) {
@@ -39,6 +39,8 @@ export class Site {
     const { vault, workers, fetchImpl } = this.options;
     const runs = new Runs({
       timeoutMs: this.timeoutMs, pollMs:this.options.pollMs, recoveryMs:this.options.recoveryMs, held:this.options.held,
+      // Native agents have already finished reading this turn's evidence.
+      finalUnverified: p => desktopTransport(p) === 'native',
       ready: (p, signal) => workers.ready(p, signal, profile),
       ask: async (p, question, signal, continuation) => isWeb(p)
         ? workers.ask(p, question, signal, profile, continuation)
@@ -68,7 +70,7 @@ export class Site {
     return this.summary(profile);
   }
 
-  status(profile: string, platform: WebPlatform) {
+  status(profile: string, platform: BrowserPlatform) {
     return this.options.workers.status(platform, AbortSignal.timeout(45_000), profile)
       .catch(() => ({ state: 'offline' }));
   }
@@ -81,12 +83,12 @@ export class Site {
   }
 
   async submit(profile: string, input: unknown) {
-    const payload = siteRun.safeParse(input);
+    const payload = (this.options.recoveryMs ? managedRun : siteRun).safeParse(input);
     if (!payload.success) throw new BadRequestException('请选择平台并输入 1 至 10 条非空问题');
     const { questions, platforms } = payload.data;
     const { workers, vault } = this.options;
     const checks = await Promise.all(platforms.map(async p => isWeb(p)
-      ? !!this.options.recoveryMs || workers.ready(p, AbortSignal.timeout(45_000), profile).catch(() => false)
+      ? (!!this.options.recoveryMs && !desktopTransport(p)) || workers.ready(p, AbortSignal.timeout(45_000), profile).catch(() => false)
       : !!(await vault.get(profile, p))));
     if (!checks.every(Boolean)) throw new ConflictException('请刷新连接状态，先完成所选平台的配置或登录');
     const runs = this.queue(profile);

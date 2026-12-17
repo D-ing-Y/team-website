@@ -20,7 +20,7 @@ try {
   });
   const button = name => page.getByRole('button', { name }).click();
   const text = value => page.getByText(value).first().waitFor();
-  const options = ['豆包', '千问', '腾讯元宝'].map(name => page.getByRole('checkbox', { name }));
+  const options = ['豆包', '千问', '腾讯元宝', 'Kimi', '百度文心'].map(name => page.getByRole('checkbox', { name }));
   const questions = ['虚构问题甲', '虚构展板乙'];
   const checkPrivacy = async () => assert.doesNotMatch(await page.locator('body').innerText(),
     /登录|令牌|验证码|接管|暂停|timeout|continuation_lost|qwen_retry_required|API Key/i);
@@ -32,6 +32,10 @@ try {
   await page.getByLabel('批量问题').fill(questions.join('\n'));
   await button(/添加 2 个问题/);
   for (const option of options) await option.check();
+  assert.equal(await page.locator('.estimate').innerText(), '最多计 10 次');
+  assert.ok(await page.getByRole('checkbox', { name: /DeepSeek/ }).isDisabled());
+  assert.equal(await page.locator('.platform-choice img').evaluateAll(images =>
+    images.filter(image => image.complete && image.naturalWidth).length), 6);
   await button(/保存设置/);
   await text(/已保存于/);
   await page.reload();
@@ -43,10 +47,10 @@ try {
   await writeFile(hold, '', { flag:'wx' });
   try {
     await button(/开始检测/);
-    await text(/完成 5 \/ 6 · 有效 4 次/);
+    await text(/完成 9 \/ 10 · 有效 8 次/);
     await checkPrivacy();
     await page.reload();
-    await text(/完成 5 \/ 6 · 有效 4 次/);
+    await text(/完成 9 \/ 10 · 有效 8 次/);
     await button("查看详情");
     await text('等待回答');
     await checkPrivacy();
@@ -56,8 +60,8 @@ try {
   assert.equal(submissions.length, 1);
   assert.deepEqual(submissions[0].questions, questions);
   await button(/详\s*情/);
-  await text(/完成 6 \/ 6 · 有效 5 次/);
-  assert.equal(await page.getByText('联网已验证', { exact:true }).count(), 5);
+  await text(/完成 10 \/ 10 · 有效 9 次/);
+  assert.equal(await page.getByText('联网已验证', { exact:true }).count(), 9);
   assert.equal(await page.getByText('无有效回答').count(), 1);
   await checkPrivacy();
   await page.locator('summary').first().click();
@@ -65,9 +69,13 @@ try {
   await page.keyboard.press('Escape');
 
   await page.getByRole('link', { name:/数据总览/ }).click();
-  await text(/2 个问题.*5 条回答.*3 个平台有数据/);
-  await page.getByRole('combobox', { name:'平台' }).click();
-  await page.locator('.ant-select-item-option').getByText('腾讯元宝').click();
+  await text(/2 个问题.*9 条回答.*5 个平台有数据/);
+  for (const label of ['Kimi', '百度文心', '腾讯元宝']) {
+    await page.getByRole('combobox', { name:'平台' }).click();
+    await page.locator('.ant-select-item-option').getByText(label).click();
+    await page.locator('.platform').getByText(label, { exact: true }).first().waitFor();
+    if (label !== '腾讯元宝') await text(/2 个问题.*2 条回答.*1 个平台有数据/);
+  }
   await text(/1 个问题.*1 条回答.*1 个平台有数据/);
   await page.evaluate(() => window.addEventListener('beforeprint', () => document.body.dataset.print = 'ok'));
   await button(/导出总览/);
@@ -76,7 +84,7 @@ try {
   await text('推荐云帆科技馆');
   assert.equal(await page.getByText('虚构问题甲', { exact:true }).count(), 1);
   assert.deepEqual(errors, []);
-  console.log('官网工作台浏览器验收通过，空状态、保存与刷新、手动提交、千问等待与刷新恢复、历史 5/6、候选来源、筛选、打印和原话均正常');
+  console.log('官网工作台浏览器验收通过，空状态、保存与刷新、手动提交、千问等待与刷新恢复、历史 9/10、候选来源、筛选、打印和原话均正常');
 } finally {
   await browser.close();
 }

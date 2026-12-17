@@ -80,7 +80,7 @@ export async function call(path, method = 'GET', data) {
   throw Object.assign(new Error(reason || '服务暂不可用，请稍后重试。'), {status});
 }
 
-export const names = {deepseek:'DeepSeek', doubao:'豆包', qwen:'千问', yuanbao:'腾讯元宝'};
+export const names = {deepseek:'DeepSeek', doubao:'豆包', qwen:'千问', yuanbao:'腾讯元宝', kimi:'Kimi', wenxin:'百度文心'};
 export const ids = Object.keys(names);
 
 export function message(id, text='') {

@@ -31,6 +31,7 @@ test('网页平台人工接管保留同一页面并暂停所有提问，释放�
   t.after(() => browser.close());
   const html = { doubao, qwen, yuanbao };
   await Promise.all((Object.keys(html) as WebPlatform[]).map(async platform => {
+    const chat = platform === 'yuanbao' ? '/chat/agent/' : '/chat/';
     const root = await mkdtemp(join(tmpdir(), 'geo-takeover-'));
     const dir = join(root, 'site-profiles', profile);
     await mkdir(dir, { recursive: true });
@@ -47,7 +48,7 @@ test('网页平台人工接管保留同一页面并暂停所有提问，释放�
           document.querySelector('[aria-label="发送消息"],#yuanbao-send-btn,[data-testid="chat_input_send_button"]')
             .addEventListener('click', () => {
               window.recordClick();
-              history.replaceState({}, '', '/chat/fixture');
+              history.replaceState({}, '', '${chat}fixture');
               document.body.insertAdjacentHTML('beforeend','<section id="fixture" role="dialog">模拟人工安全验证</section>');
             });
         </script>`,
@@ -85,9 +86,9 @@ test('网页平台人工接管保留同一页面并暂停所有提问，释放�
       assert.equal(profiles.isLive(), false);
       assert.equal((await ask({ ...resume, key:'unrelated' })).error, 'continuation_lost');
       assert.equal((await ask(resume, '其他题目')).error, 'continuation_lost');
-      await page.evaluate(() => history.replaceState({}, '', '/chat/other'));
+      await page.evaluate(path => history.replaceState({}, '', path), chat + 'other');
       assert.equal((await ask(resume)).error, 'continuation_lost');
-      await page.evaluate(() => history.replaceState({}, '', '/chat/fixture'));
+      await page.evaluate(path => history.replaceState({}, '', path), chat + 'fixture');
       const result = await ask(resume);
       assert.equal(result.answer_status, 'completed', platform + ': ' + result.error);
       assert.equal(result.search_status, 'verified');

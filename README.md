@@ -4,7 +4,9 @@
 
 开发前请阅读[协作与验收](docs/development.md)、[技术选型](TECH_STACK.md)和[仓库约定](AGENTS.md)。
 
-已安装的 [Windows 原生千问采集端](docs/geo-windows.md)只需在专用桌面双击 `F:\GEO\GEO-Worker.cmd`。启动器自动打开夸克专用页并保持心跳。下方 Docker 步骤用于部署工作台和检测站。
+工作台可选 DeepSeek、豆包、千问、腾讯元宝、Kimi 和百度文心，每批最多 10 题、60 项。实际可选平台取决于检测站连接情况。DeepSeek 使用官方 API。
+
+[Windows 原生采集端](docs/geo-windows.md)在专用桌面运行 `F:\GEO\GEO-Worker.cmd`，默认打开千问专用夸克和豆包、腾讯元宝、Kimi、百度文心各自的 Chrome。仅同机程序能调用采集端。下方 Docker 部署保留原有连接方式，不会自动连接 Windows 或启用 Kimi、百度文心。
 
 ## 本机启动官网工作台和 GEO 检测站
 

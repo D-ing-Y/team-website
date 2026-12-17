@@ -1,6 +1,6 @@
 import { loginCommand, loginState, siteRun } from './site-contract.js';
 import { z } from 'zod';
-import { officialPlatform, webPlatformSchema, requestSchema, createdSchema, runSchema } from './types.js';
+import { officialPlatform, webPlatformSchema, requestSchema, createdSchema, runSchema, legacyPlatforms, resultSchema } from './types.js';
 
 const siteJson = (model: z.ZodType) => ({ 'application/json': { schema: z.toJSONSchema(model, { target: 'openapi-3.0' }) } });
 const ok = (description: string, shape: z.ZodType) => ({ description, content: siteJson(shape) });
@@ -40,6 +40,15 @@ const json = (name: string) => ({
 });
 const unauthorized = { description: 'Bearer Token 缺失或错误' };
 
+// The standalone endpoints still run at most the four original platforms.
+const maxItems = legacyPlatforms.length * 10;
+const accepted = createdSchema.extend({total:z.number().int().min(1).max(maxItems)});
+const run = runSchema.extend({
+  total:accepted.shape.total, finished:z.number().int().min(0).max(maxItems),
+  paused_platforms:z.array(webPlatformSchema),
+  results:z.array(resultSchema.extend({platform:z.enum(legacyPlatforms)})),
+});
+
 export const openapi = {
   openapi: '3.0.3',
   info: {
@@ -78,6 +87,6 @@ export const openapi = {
   },
   components: {
     securitySchemes: { workspace: { type:'apiKey', name:'X-Workspace', in:'header' }, bearer: { type: 'http', scheme: 'bearer' } },
-    schemas: { Questions: schema(requestSchema), Accepted: schema(createdSchema), Run: schema(runSchema) },
+    schemas: { Questions: schema(requestSchema), Accepted: schema(accepted), Run: schema(run) },
   },
 };

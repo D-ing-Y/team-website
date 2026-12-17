@@ -1,12 +1,18 @@
 # GEO 检测维护站
 
-[Windows 原生千问采集端](../docs/geo-windows.md)使用专用夸克。首次安装后，在 Windows 桌面双击 `GEO-Worker.cmd` 即可同时启动本机服务、浏览器和心跳。
+[Windows 原生采集端](../docs/geo-windows.md)默认启动千问专用夸克和豆包、腾讯元宝、Kimi、百度文心的独立 Chrome。在专用 Windows 桌面双击 `GEO-Worker.cmd`，或通过 `GEO_WINDOWS_PLATFORMS` 只启动部分平台。程序不会启动数据库或维护站。
 
 本分支使用独立的[维护站](http://127.0.0.1:3001/)。管理员 DingYi 在这里配置平台、处理登录、跟踪任务、查询用量和试问。管理员会话只用于 `/ops/*`，工作台通过客户服务凭证调用 [V2 接口](openapi.v2.json)。客户浏览器只访问官网工作台。
 
 - 新环境先读[本机启动与升级](../docs/geo-dashboard.md)和[独立部署说明](deploy/README.md)。首次初始化生成的管理员密码保存在本机 `geo-qa/.env` 的 `GEO_ADMIN_PASSWORD`。
 - 在仓库根目录运行 `bash scripts/check-geo.sh`，用两个隔离测试库和虚构平台检查迁移、权限、检测、计次、确认、故障恢复和管理页面。
-- 以下手册保留给独立测试旧采集接口的开发者。集成部署使用 `managed-api` 镜像目标，不打包旧测试页面、`/site/*` 和 `/v1/*` 路由。旧测试站使用单独的项目和数据卷。
+- 本文末尾的「旧版资料」供独立测试旧采集接口的开发者使用。集成部署使用 `managed-api` 镜像目标，不打包旧测试页面、`/site/*` 和 `/v1/*` 路由。旧测试站使用单独的项目和数据卷。
+
+## Windows 本机接入
+
+- [同机维护站](../docs/geo-windows.md#同机维护站连接)使用 `GEO_MANAGED=true`、`GEO_NATIVE_KEY_FILE` 和相应的 `*_WORKER_URL`。采集端仅监听回环端口 3101–3105。Mac 与 Docker 部署沿用原连接方式，不能直接连接 Windows 桌面。
+- 浏览器资料各自隔离。遇到登录或验证时，在平台管理选择接管，操作 Windows 原窗口后主动交还。Chrome 采集端将去重信息与本轮结果保存在受保护的 `data\jobs-<平台>`，详见[数据保留](../docs/geo-windows.md#本机数据保留)。
+- V2 支持六个平台，每批最多 10 题、60 项。DeepSeek 仍走官方 API。未接入的 Kimi、百度文心显示暂不可用。
 
 ## 千问夸克扩展
 

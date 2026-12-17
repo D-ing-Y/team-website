@@ -34,13 +34,12 @@ export function showGuide(platform) {
   $('done').textContent = item ? '结束接管并继续检测' : '结束接管';
 }
 
-function render(item, takeOver, quark) {
+function render(item, takeOver, native) {
   const id = item.platform;
   const card = element('div','row incident');
   const details = element('div','incident-details');
   const title = names[id] + ' · 第 ' + (item.questionIndex + 1) + ' 题';
   const phase = sent(item) ? '只读取原对话，不重发' : '等待发送';
-  const native = id === 'qwen' && quark;
   const reason = native?.notice || reasons[item.reason] || '请检查平台连接。';
   details.append(element('strong','',title + ' · ' + phase), element('div','',reason));
   const clock = element('span','countdown');
@@ -50,18 +49,18 @@ function render(item, takeOver, quark) {
   return card;
 }
 
-export function watchAlerts(takeOver, onChange, quarkStatus) {
+export function watchAlerts(takeOver, onChange, desktopInfo) {
   let previous;
   async function poll() {
     try {
       const {items} = await call('alerts');
       message('alert-error');
-      const quark = items.some(item => item.platform === 'qwen') && quarkStatus();
-      const signature = JSON.stringify([items, quark]);
+      const desktops = items.map(item => desktopInfo(item.platform));
+      const signature = JSON.stringify([items, desktops]);
       if (signature !== previous) {
         previous = signature;
         alerts = items;
-        $('alerts').replaceChildren(...items.map(item => render(item, takeOver, quark)));
+        $('alerts').replaceChildren(...items.map((item,i) => render(item, takeOver, desktops[i])));
         $('alerts').hidden = !items.length;
         updateTime();
         onChange();

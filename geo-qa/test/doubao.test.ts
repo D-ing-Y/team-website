@@ -5,6 +5,8 @@ import { askWeb, isReady } from '../src/web/index.js';
 import { homes, loginFrame, loginState, restrictNavigation } from '../src/web/login.js';
 import { extractSearch } from '../src/web/sources.js';
 import { doubao } from './web-pages.js';
+import { classic } from '../src/native/classic.js';
+import type { NativeContext } from '../src/native/adapter.js';
 
 let browser: Browser;
 before(async () => { browser = await chromium.launch({ headless: process.env.TEST_HEADED !== '1' }); });
@@ -83,6 +85,30 @@ test('豆包旧输入框，回答中出现搜索字样和模型提供的链接�
   }, doubao.replace('<div class="tiptap ProseMirror" contenteditable="true"></div>', '<textarea data-testid="chat_input_input"></textarea>'));
 });
 
+test('豆包原生窗口先显示原题再要求验证，交还后只读同一轮', async () => {
+  await fixture(async page => {
+    const adapter = classic('doubao');
+    await page.evaluate(() => { document.body.dataset.login = 'yes'; });
+    let binding: NativeContext['binding'];
+    const ctx: NativeContext = {
+      page, question:'虚构园活动', resume:false, signal:AbortSignal.timeout(10000),
+      beforeSend() {}, saveAnswer() {}, bind(url,turn) { binding={url,turn}; },
+    };
+    assert.equal((await adapter.ask(ctx)).error,'login_after_send');
+    assert.equal(binding?.turn,'/chat/1#1');
+    await page.evaluate(() => {
+      document.querySelector('[data-testid=login_content]')!.remove();
+      document.getElementById('stop')!.hidden = true;
+      document.querySelector('.flow-markdown-body')!.textContent = '原题恢复';
+      document.querySelector('[data-message-id]')!.insertAdjacentHTML('beforeend','<button data-testid="copy_message">复制</button>');
+    });
+    const out = await adapter.ask({...ctx,binding,resume:true});
+    assert.equal(out.answer,'原题恢复');
+    assert.equal(out.search_status,'unverified');
+    assert.equal(await sends(page),'1');
+  });
+});
+
 test('豆包发送后出现验证，不自动重发', async () => {
   await fixture(async page => {
     await page.evaluate(() => { document.body.dataset.login = 'yes'; });
@@ -142,6 +168,18 @@ test('豆包登录后已在空白欢迎页，新对话继承禁用状态，跳�
     assert.equal(result.answer_status, 'completed', result.error ?? '');
     assert.equal(await page.locator('body').getAttribute('data-clicked'), null);
     assert.equal(await sends(page), '1');
+  }, html);
+});
+
+test('豆包侧栏新对话被禁用时使用仍可点击的顶部按钮，只发一次', async () => {
+  const html = doubao
+    .replace('<div data-testid="create_conversation_button">', '<div aria-disabled="true" data-testid="create_conversation_button">')
+    .replace('<section data-testid="chat_input">', '<button data-testid="create_conversation_button" onclick="document.body.dataset.opened=1;thread.replaceChildren();history.replaceState({},\'\',\'/chat/\')">新对话</button><section data-testid="chat_input">');
+  await fixture(async page => {
+    const result = await send(page);
+    assert.equal(result.answer_status,'completed');
+    assert.equal(await page.locator('body').getAttribute('data-opened'),'1');
+    assert.equal(await sends(page),'1');
   }, html);
 });
 

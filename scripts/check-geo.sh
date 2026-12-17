@@ -27,6 +27,7 @@ check_compose run --rm --no-deps collector node test/replay.mjs
 check_compose up -d --no-build --wait detector backend collector gateway
 check_compose exec -T detector node --input-type=module < scripts/check-geo-workbench.mjs
 check_compose exec -T detector node --input-type=module < scripts/check-geo-flow.mjs
+check_compose exec -T backend node --input-type=module - http://gateway --connected < scripts/verify-geo.mjs
 check_compose stop collector detector
 check_compose run --rm --no-deps detector bash -ec 'Xvfb "$DISPLAY" -screen 0 1440x1000x24 -nolisten tcp -noreset & npm run typecheck && node --import tsx --test test/managed.test.ts && node --import tsx test/managed-replay.ts'
 check_compose run --rm --no-deps detector bash -ec 'Xvfb "$DISPLAY" -screen 0 1440x1000x24 -nolisten tcp -noreset & Xvfb :98 -screen 0 900x680x24 -nolisten tcp -noreset & TEST_LIVE_DESKTOP=1 node --import tsx --test test/live-desktop.test.ts test/recovery.test.ts && node --import tsx test/managed-live.ts'

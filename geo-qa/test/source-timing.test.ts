@@ -30,6 +30,24 @@ test('千问来源入口延迟挂载，只返回本轮请求的卡片', async ()
   assert.deepEqual(result.sources.map(s => s.url), ['https://new.example/']);
 });
 
+test('元宝先排除旧侧栏，分别统计插件卡片、显示条数和去重网址', async () => {
+  const page = await browser.newPage({offline:true});
+  try {
+    await page.setContent('<article id="turn"><button class="ToolbarSearchGuid_searchGuidTool" aria-label="引用3篇资料作为参考" ' +
+      'onclick="fresh.hidden=false">3</button></article>' +
+      '<aside class="agent-dialogue-references"><div class="agent-dialogue-references__close"><button onclick="this.closest(\'aside\').remove()">关闭</button></div>' +
+      '<div class="agent-dialogue-references__item" dt-ext6="https://old.example/">旧</div></aside>' +
+      '<aside hidden id="fresh" class="agent-dialogue-references">' +
+      '<div class="agent-dialogue-references__item" dt-ext6="https://new.example/">新</div>'.repeat(2) +
+      '<div class="agent-dialogue-references__item"><div class="hyc-common-markdown__ref_card hyc-common-markdown__ref_card--disable" data-url="">' +
+      '<span class="hyc-common-markdown__ref_card-tags-plugin">插件</span></div></div></aside>');
+    const stats: Record<string,string | number | boolean | null> = {};
+    const result = await extractSearch('yuanbao',page,page.locator('#turn'),AbortSignal.timeout(6500),500,stats);
+    assert.deepEqual(result.sources.map(item=>item.url),['https://new.example/']);
+    assert.deepEqual([stats.declared,stats.cards,stats.plugins,stats.unique,stats.missingUrl],[3,3,1,1,0]);
+  } finally { await page.close(); }
+});
+
 test('元宝工具栏出现较晚时仍能打开本轮来源', async () => {
   const result = await read('yuanbao', `
     <section id="turn"><button hidden class="ToolbarSearchGuid_searchGuidTool" onclick="panel.hidden = false">参考资料</button></section>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 
-export const labels = { deepseek: 'DeepSeek', doubao: '豆包', qwen: '千问', yuanbao: '腾讯元宝' };
+export const labels = {
+  deepseek: 'DeepSeek', doubao: '豆包', qwen: '千问', yuanbao: '腾讯元宝', kimi: 'Kimi', wenxin: '百度文心',
+};
 export type Platform = keyof typeof labels;
 type Metrics = {
   total: number; mentions: number; rate: number;

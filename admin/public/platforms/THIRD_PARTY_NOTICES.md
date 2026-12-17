@@ -1,6 +1,6 @@
 # 第三方图标
 
-平台标识来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，使用 `@lobehub/icons-static-svg@1.107.0` 中的 doubao-color、deepseek-color、yuanbao-color 和 qwen-color。各品牌的商标权由相应权利人持有。
+平台标识来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，使用 `@lobehub/icons-static-svg@1.107.0` 中的 doubao-color、deepseek-color、yuanbao-color、qwen-color、kimi-color 和 wenxin-color。各品牌的商标权由相应权利人持有。
 
 MIT License
 

@@ -32,6 +32,7 @@
 | `002_geo_answers.sql` | 保留 `geo.answer` 的演示及历史样本。两类样本均不进入正常客户统计。 |
 | `003_geo_runs.sql` | `geo.run` 保存请求编号、上游实例、问题与平台顺序、品牌快照和进度。`geo.result` 按本地批次、题号、平台保存结果。 |
 | `004_geo_settings.sql` | 新增 `geo.settings` 记录共享设置、版本号和更新时间。`geo.run` 增加接收确认时间和索引，使待确认批次占用本园的在途名额。 |
+| `005_geo_platforms.sql` | 放宽 `geo.settings`、`geo.run` 和 `geo.result` 的约束以支持 Kimi、百度文心及 10 题 × 6 平台。旧四平台设置、历史及演示数据保持原样。 |
 
 工作台按服务端 `GEO_CUSTOMER_ID` 构造 `customer:<UUID>` 作为归属，同一客户的员工共享设置和数据。旧个人批次保留原归属，迁移不合并历史。没有保存过设置时，GET 返回空数组、版本 0 和空时间。PUT 以当前版本为条件更新，他人已先保存时返回 409。
 
@@ -41,7 +42,7 @@
 
 ## 独立 GEO 检测数据库
 
-独立站使用 `storage:5432/detector` 和具名卷 `detector_data`。迁移从 `geo-qa/database/migrations/001_detection.sql` 开始。独立站 `migrate` 校验历史摘要并在事务中升级，创建受限角色，核对客户 ID 与凭证摘要，保留已有客户和计次记录。
+独立站使用 `storage:5432/detector` 和具名卷 `detector_data`。从 `geo-qa/database/migrations/001_detection.sql` 建表，`002_windows_platforms.sql` 扩展到六个平台。独立站 `migrate` 校验历史摘要并在事务中升级，创建受限角色，核对客户 ID 与凭证摘要，保留已有客户和计次记录。
 
 | 表 | 持久化内容 |
 | --- | --- |
@@ -78,4 +79,4 @@ docker compose -f compose.yaml -f compose.geo.yaml exec -T database psql -U post
   -c "SELECT has_table_privilege('detection_reader','usage_records','SELECT'), has_table_privilege('detection_reader','usage_records','INSERT');")
 ```
 
-升级验收使用独立项目和虚构数据。分别验证工作台空库、从 003 升级到 004、独立站空库安装与两套迁移重跑。检查旧历史保留、演示隔离、重复请求幂等、有效次数、确认后原文清理和角色边界。禁止在现有业务卷上重放测试。
+升级验收使用独立项目和虚构数据。分别验证工作台空库、从 003、004 升级到 005、独立站空库安装与两套迁移重跑。检查旧历史保留、演示隔离、重复请求幂等、有效次数、确认后原文清理和角色边界。禁止在现有业务卷上重放测试。

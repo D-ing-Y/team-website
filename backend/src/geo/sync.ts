@@ -12,7 +12,7 @@ function selection(raw: unknown) {
   if (!raw || Object.keys(raw).length !== 3 ||
       !Array.isArray(questions) || questions.length > 10 ||
       questions.some(q => typeof q !== 'string' || !q.trim() || q.length > 4000 || q.includes('\0') || /\p{Surrogate}/u.test(q)) ||
-      !Array.isArray(selected) || selected.length > 4 ||
+      !Array.isArray(selected) || selected.length > platforms.length ||
       selected.some(p => !platforms.includes(p)) || new Set(selected).size !== selected.length) {
     throw new BadRequestException('请核对问题内容和平台');
   }
@@ -23,7 +23,7 @@ export function submission(raw: unknown) {
   const chosen = selection(raw);
   const { requestId } = raw as Record<string, unknown>;
   if (typeof requestId !== 'string' || !uuid.test(requestId) || !chosen.questions.length || !chosen.platforms.length) {
-    throw new BadRequestException('请提交检测编号、1–10 道非空问题和 1–4 个不同平台');
+    throw new BadRequestException(`请提交检测编号、1–10 道非空问题和 1–${platforms.length} 个不同平台`);
   }
   return { ...chosen, requestId: requestId.toLowerCase() };
 }
@@ -131,7 +131,7 @@ export class Sync {
         // Replace pre-send pauses only. Never remove a finished result on a stale snapshot.
         await client.query(`DELETE FROM geo.result WHERE run_id=$1
           AND payload->>'answer_status'='paused'`, [batch.id]);
-        // One insert per snapshot, even when all 40 answers are present.
+        // One insert per snapshot, including a full batch.
         await client.query(
           `INSERT INTO geo.result(run_id,question_index,platform,payload,mentions)
            SELECT $1, (payload->>'question_index')::int, payload->>'platform', payload, mentions

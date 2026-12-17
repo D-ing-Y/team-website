@@ -1,7 +1,7 @@
 import { openapi as original } from './openapi.js';
-import { platforms } from './types.js';
+import { platforms, browserPlatformSchema, webPlatformSchema, runSchema, createdSchema } from './types.js';
 import { z } from 'zod';
-import { detectionRequest } from './site-contract.js';
+import { detectionRequest, managedRun } from './site-contract.js';
 
 const json = (schema: object) => ({'application/json': {schema}});
 const ref = (type: string) => ({ $ref: '#/components/schemas/' + type });
@@ -19,17 +19,23 @@ const platform = {type:'string',enum:[...platforms]};
 const entry = object({authenticated:bool});
 const errors = {401:{description:'服务凭证无效'},403:{description:'工作台客户不匹配'}};
 const opsErrors = {401:{description:'未登录或会话已过期'},403:{description:'来源无效'}};
+const schema = (value:z.ZodType) => z.toJSONSchema(value,{target:'openapi-3.0'});
 const loginPaths = Object.fromEntries(Object.entries(original.paths)
   .filter(([path])=>path.startsWith('/site/') && !path.startsWith('/site/login/'))
   .map(([path,methods])=>[path.replace('/site/','/ops/'),Object.fromEntries(Object.entries(methods)
     .map(([method,spec])=>[method,{...spec,security:session,
+      ...(path==='/site/runs' ? {requestBody:{required:true,content:json(schema(managedRun))}} : {}),
       summary:spec.summary.replace('当前浏览器的','维护站的').replace('个人配置','统一账号').replace('自己的','内部'),
       responses:{...spec.responses,...opsErrors}}]))]));
-const web={type:'string',enum:['qwen','doubao','yuanbao']};
-const webPath=[{in:'path',name:'platform',required:true,schema:web}];
+const web={type:'string',enum:browserPlatformSchema.options};
+const browserPath=(values:string[])=>[{in:'path',name:'platform',required:true,schema:{type:'string',enum:values}}];
+const webPath=browserPath(webPlatformSchema.options);
 const state=object({state:{type:'string',enum:['idle','login','loading','busy','ready','offline']}});
-const quarkState=object({...state.properties,transport:{type:'string',enum:['quark']},held:bool,
-  reason:{type:'string',nullable:true,enum:['offline','login','verification','manual','interrupted',null]}});
+const desktopState=(transport:string)=>object({...state.properties,transport:{type:'string',enum:[transport]},held:bool,
+  reason:{type:'string',nullable:true,enum:['offline','login','verification','manual','interrupted','capacity',null]}});
+const quark=desktopState('quark');
+const quarkState={...quark,properties:{...quark.properties,device:{type:'string',enum:['windows']}}};
+const nativeState=desktopState('native');
 const param = (name:string,schema:object) => ({name,schema,in:'query'});
 const date = {type:'string',format:'date'};
 const task = object({id:text,customerId:text,customerName:text,createdAt:{type:'string',format:'date-time'},
@@ -39,15 +45,16 @@ const task = object({id:text,customerId:text,customerName:text,createdAt:{type:'
 const usage = object({customers:list(object({id:text,name:text})),items:list(object({day:date,customerId:text,
   customerName:text,platform,valid:count,failed:count,total:count}))});
 export const managedOpenapi = {
-  openapi:'3.0.3',info:{title:'GEO 检测中心',version:'2.1.0',
+  openapi:'3.0.3',info:{title:'GEO 检测中心',version:'2.2.0',
     description:'独立部署。客户由服务凭证确定，运维操作仅限管理员会话。任务号是客户范围内的请求 UUID。'},
   security:[{service:[]}],
   components:{securitySchemes:{
     service:{type:'http',scheme:'bearer'},adminSession:{type:'apiKey',in:'cookie',name:'geo_ops_session'},
-  },schemas:{...original.components.schemas,DetectionRequest:z.toJSONSchema(detectionRequest,{target:'openapi-3.0'})}},
+  },schemas:{...original.components.schemas,
+    Run:schema(runSchema),Accepted:schema(createdSchema),DetectionRequest:schema(detectionRequest)}},
   paths:{
     '/health':original.paths['/health'],
-    '/v2/platforms':{get:{summary:'脱敏可用性，夸克按实时连接状态，其他网页平台保留最近十分钟就绪状态',parameters:[expected],
+    '/v2/platforms':{get:{summary:'脱敏可用性，桌面采集器按实时连接状态，容器网页平台保留最近十分钟就绪状态',parameters:[expected],
       responses:{200:ok('可用平台',object({platforms:list(object({platform,available:bool}))})),...errors}}},
     '/v2/runs':{post:{summary:'按客户与请求编号幂等受理，问题长度不超过 4000 字符',parameters:[expected],
       requestBody:{required:true,content:json(ref('DetectionRequest'))},
@@ -63,13 +70,17 @@ export const managedOpenapi = {
       responses:{200:ok('管理员告警',object({items:list(object({platform:web,reason:text,
         deadline:{type:'string',format:'date-time'},questionIndex:count,stage:{type:'string',enum:['before_send','after_send']}}))})),...opsErrors}}},
     '/ops/login/{platform}':{
-      get:{summary:'只读登录状态',security:session,parameters:webPath,responses:{200:ok('状态',{oneOf:[state,quarkState]}),...opsErrors}},
+      get:{summary:'只读登录状态',security:session,parameters:browserPath(web.enum),responses:{200:ok('状态',{oneOf:[state,quarkState,nativeState]}),...opsErrors}},
       post:{summary:'断开指定平台账号',security:session,parameters:webPath,
         requestBody:{required:true,content:json(object({action:{type:'string',enum:['disconnect']}}))},
         responses:{200:ok('状态',state),409:{description:'任务或接管进行中'},...opsErrors}}},
     '/ops/quark':{post:{summary:'暂停或交还本机夸克采集',security:session,
       requestBody:{required:true,content:json(object({action:{type:'string',enum:['open','close']}}))},
       responses:{200:ok('夸克接管状态',quarkState),404:{description:'未启用夸克'},503:{description:'采集服务未连接'},...opsErrors}}},
+    '/ops/native/{platform}':{post:{summary:'暂停或交还 Windows 专用 Chrome 采集',security:session,
+      parameters:browserPath(web.enum.filter(p=>p!=='qwen')),
+      requestBody:{required:true,content:json(object({action:{type:'string',enum:['open','close']}}))},
+      responses:{200:ok('Windows 接管状态',nativeState),404:{description:'未启用本机浏览器'},503:{description:'采集服务未连接'},...opsErrors}}},
     '/ops/takeover/{platform}':{
       post:{summary:'签发同源单次 noVNC WebSocket 路径，30 秒内连接，最长接管 10 分钟',security:session,parameters:webPath,
         responses:{200:ok('仅对当前管理员会话有效',object({path:text,expiresAt:{type:'string',format:'date-time'}})),
