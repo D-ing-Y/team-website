@@ -33,7 +33,7 @@
     return gate() || (visible(editor + ',' + user + ',' + answer).length ? 'ready' : 'loading');
   }
 
-  let active, dispatched, reloading = false;
+  let active, dispatched;
   const event = async message => {
     const reply = await chrome.runtime.sendMessage(message).catch(() => null);
     if (!reply?.ok) throw Error('unavailable');
@@ -70,35 +70,59 @@
   function toggle(anchor) {
     (visible('span', anchor).find(n => label(n) === label(anchor)) || anchor).click();
   }
-  async function newChat() {
-    if (!landing()) {
-      if (!formal()) throw Error('unavailable');
-      // The open drawer hides the sidebar even though both sidebar copies remain mounted.
-      if (visible(cards).length) {
-        const refs = visible(answer + ' ' + reference);
-        if (refs.length !== 1) throw Error('unavailable');
-        toggle(refs[0]);
-        await until(() => !visible(cards).length, 5000);
-      }
-      const button = await until(() => {
-        const matches = visible('button,[role=button]').filter(n => outside(n) &&
-          /^(发起)?新建?对话$/.test(label(n)) && hit(n));
-        return matches.length === 1 && matches[0];
-      }, 6000);
+  // Only browser controls outside prompt and answer text can identify a model.
+  function modelOf(node) {
+    const name = plain(node.getAttribute('aria-label') || label(node)).replace(/[\s‐‑–—_-]/g,'');
+    if (/^(?:qwen|千问)?快速(?:模式|回答)?$/i.test(name)) return 'quick';
+    if (/^(?:qwen|千问)3\.8max$/i.test(name)) return 'max';
+  }
+  function modelControls() {
+    return visible('button,[role=button],[aria-haspopup],[class*="model" i],[class*="mode-" i],span')
+      .filter(n => outside(n) && !n.closest('[role=menu],[role=listbox],[role=option],[role=menuitem],nav,aside') && modelOf(n));
+  }
+  function currentModel() {
+    const modes = new Set(modelControls().map(modelOf));
+    return modes.size === 1 ? [...modes][0] : undefined;
+  }
+  async function selectModel(model) {
+    if (!model || currentModel() === model) return;
+    const controls = modelControls();
+    const button = controls.find(n => hit(n) && n.matches('button,[role=button],[aria-haspopup]')) ||
+      controls.find(hit);
+    if (!button) throw Error('mode');
+    check();
+    button.click();
+    try {
+      const option = await until(() => {
+        const options = visible('[role=menuitem],[role=option],button,span,div').filter(n =>
+          outside(n) && modelOf(n) === model && !n.closest('nav,aside,[aria-disabled=true],[disabled]') && hit(n));
+        const choices = options.filter(n => !options.some(m => n !== m && n.contains(m)));
+        return choices.length === 1 && choices[0];
+      }, 2500);
       check();
-      if (!hit(button)) throw Error('unavailable');
-      button.click();
+      option.click();
+      await until(() => currentModel() === model, 3000);
+    } catch (err) {
+      if (err.message === 'unavailable') throw Error('mode');
+      throw err;
     }
-    const input = await until(fresh, 12000);
+  }
+  async function submit({key,question,model}) {
+    check();
+    if (!landing()) {
+      // The Windows new-chat button can switch to a browser-internal page
+      // where this extension cannot run. Only leave a finished, clean tab.
+      if (!formal() || visible(generating).length || visible(editor).some(n => plain(n.innerText)))
+        throw Error('unavailable');
+      location.assign('https://www.qianwen.com/quarkchat');
+      return false; // the new document polls for the same, still unsent job
+    }
+    await until(fresh,12000);
     await wait(450);
     check();
-    if (fresh() !== input) throw Error('unavailable');
-    return input;
-  }
-  async function submit({key,question}) {
-    check();
-    const previous = location.pathname;
-    const input = await newChat();
+    if (!fresh()) throw Error('unavailable');
+    await selectModel(model);
+    const input = await until(fresh,3000);
     input.focus();
     await wait(200);
     check();
@@ -112,11 +136,14 @@
         plain(input.innerText) === plain(question) && button && !duplicate && hit(button) && button;
     }
     const send = await until(ready, 6000);
-    if (!(await event({kind:'boundary',key})).go) throw Error('unavailable');
+    const selected = currentModel();
+    if (model && selected !== model) throw Error('mode');
+    if (!(await event({kind:'boundary',key,model:selected})).go) throw Error('unavailable');
     check();
-    if (ready() !== send) throw Error('lost');
-    dispatched = {key,previous};
+    if (ready() !== send || (model && currentModel() !== model)) throw Error('lost');
+    dispatched = key;
     send.click();
+    return true;
   }
 
   function sources(ref) {
@@ -145,21 +172,20 @@
     const anchor = visible(reference,root).filter(n => !n.closest(markdown)).at(-1);
     const ref = anchor?.id.slice('reference-link-anchor-'.length) || '';
     const total = anchor ? Number(label(anchor).match(/^([1-9]\d*)\s*[篇条]来源$/)?.[1] || 0) : 0;
-    return {text,anchor,ref,total,retry};
+    return {text,anchor,ref,total};
   }
   async function collect({key,question,resume,path,turn}) {
     // Before binding, a continuation is only safe in the document that clicked Send.
-    if (resume && (!path || !turn) && dispatched?.key !== key) throw Error('lost');
-    const previous = dispatched?.key === key ? dispatched.previous : null;
+    if (resume && (!path || !turn) && dispatched !== key) throw Error('lost');
     // On a reload the bridge must re-bind the same turn to the new document
     // before it can accept results. Check the previous path and ID first.
-    let candidate, signature, since, opened, bound = false;
+    let candidate, signature, since, opened, saved, bound = false, searched = false;
     const end = Date.now() + 110000;
     while (Date.now() < end) {
       await wait(450);
       check();
       const here = location.pathname;
-      if ((path && path !== here) || (formal() && here === previous)) throw Error('lost');
+      if (path && path !== here) throw Error('lost');
       const users = visible(user), replies = visible(answer);
       if (!formal() || users.length !== 1 || replies.length !== 1) { signature = candidate = null; continue; }
       const [u] = users, [a] = replies;
@@ -178,23 +204,21 @@
         bound = true;
         continue;
       }
+      // Search progress belongs to this turn, never infer it from generated prose.
+      searched ||= visible('[data-card_name],[class*="search" i],[role=status],span', a).some(n =>
+        !n.closest('.qk-markdown,.qk-markdown-react,.markdown-pc-special-class,button,[data-c=refer_panel]') &&
+        /^(?:正在(?:联网)?搜索|已(?:联网)?搜索|搜索了\s*\d+|已查阅\s*\d+|已检索\s*\d+|搜索完成)/.test(label(n)));
       const data = visible(generating).length || a.matches('[aria-busy=true]') ? null : snapshot(a);
       if (!data) { signature = null; continue; }
-      const {text,anchor,ref,total,retry} = data;
+      const {text,anchor,ref,total} = data;
       const current = JSON.stringify([text,ref,total]);
       if (signature !== current) { signature = current; since = Date.now(); continue; }
       const stable = Date.now() - since;
       if (stable < 1500) continue;
-      if ((!ref || !total) && stable < (resume ? 6000 : 20000)) continue;
-      if ((!ref || !total) && !resume && !opened && !retry && !visible('iframe').length) {
-        const response = await event({kind:'reload',key});
-        if (response.go) {
-          check();
-          if (location.pathname !== path || visible(generating).length || !a.isConnected) throw Error('lost');
-          reloading = true;
-          location.reload();
-          return;
-        }
+      if (saved !== text) {
+        await event({kind:'answer',key,turn,text,searched});
+        saved = text;
+        check();
       }
       if (opened && ref !== opened) throw Error('lost');
       const links = sources(ref);
@@ -205,7 +229,7 @@
         continue;
       }
       if (ref && links.length < Math.max(1,total) && stable < 6500) continue;
-      await event({kind:'result',key,turn,text,ref,total,links});
+      await event({kind:'result',key,turn,text,ref,total,links,searched});
       return;
     }
     throw Error('interrupted');
@@ -216,22 +240,22 @@
     active = {key};
     try {
       if (!job.resume) {
-        if (dispatched?.key === key) throw Error('lost');
-        await submit(job);
+        if (dispatched === key) throw Error('lost');
+        if (!await submit(job)) return;
       }
       await collect(job);
     } catch (error) {
-      const reason = ['login','verification','manual','interrupted','lost'].includes(error.message)
+      const reason = ['login','verification','manual','interrupted','lost','mode'].includes(error.message)
         ? error.message : 'unavailable';
       await event({kind:'pause',key,reason}).catch(() => {});
     } finally { active = null; }
   }
   async function poll() {
-    if (reloading || !/^\/quarkchat(?:\/|$)/.test(location.pathname)) return;
+    if (!/^\/quarkchat(?:\/|$)/.test(location.pathname)) return;
     const observed = active;
     try {
       const status = state();
-      const reply = await event({kind:'poll',state:status,path:location.pathname});
+      const reply = await event({kind:'poll',state:status,path:location.pathname,model:status==='ready' ? currentModel() : undefined});
       if (observed && active === observed) {
         if (reply.held) observed.stop = 'manual';
         else if (reply.job && reply.job.key !== observed.key) observed.stop = 'unavailable';

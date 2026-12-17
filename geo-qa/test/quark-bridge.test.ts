@@ -36,8 +36,7 @@ test('夸克只接受单个本机接收器，交还前不派题，不确定状�
   assert.ok('job' in job && job.job.resume);
   assert.equal(exchange({kind:'boundary',key}).ok,false);
   exchange({kind:'bound',key,path,turn:'turn'});
-  assert.equal(exchange({kind:'reload',key}).ok,true);
-  assert.equal(exchange({kind:'reload',key}).ok,false);
+  assert.equal(envelope.safeParse({client:randomUUID(),document:'one',event:{kind:'reload',key}}).success,false);
   exchange({...poll,path},'two');
   assert.ok(exchange({kind:'bound',key,path,turn:'turn'},'two').ok);
   const data={kind:'result',key,turn:'turn',ref:'ref',text:'正文',total:1,

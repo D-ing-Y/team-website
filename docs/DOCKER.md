@@ -114,6 +114,10 @@ website_geo exec -T backend node --input-type=module - http://gateway --connecte
 | api | 管理员会话、平台配置、客户任务、回传与用量 | 密钥使用 vault 加密卷，服务接口按客户凭证校验 |
 | doubao、qwen、yuanbao | 独立平台进程 | 原浏览器使用独立登录卷。夸克模式的 qwen 只接收本机扩展的回传，旧登录卷保留 |
 
+### Windows 原生采集端
+
+按 [Windows 原生千问采集端](geo-windows.md)部署后，在专用桌面双击 `F:\GEO\GEO-Worker.cmd`。该入口自动启动本机服务和夸克扩展，维持心跳。遇到验证由管理员在原窗口处理。Compose 不读取 Windows 桌面目录、变量或凭证，也不映射其回环端口。容器内的 `127.0.0.1` 指向容器本身。
+
 ### 千问夸克扩展
 
 仅用于受控的 Mac、已安装的夸克浏览器和本地 Docker Desktop。默认 `QWEN_TRANSPORT=worker` 保留原有千问浏览器。确认检测已结束，在 `geo-qa/.env` 单独设置 `QWEN_TRANSPORT=quark`，再从仓库根目录执行以下命令。首次部署先按本节上方步骤初始化完整站点。

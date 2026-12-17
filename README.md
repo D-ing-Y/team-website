@@ -4,6 +4,8 @@
 
 开发前请阅读[协作与验收](docs/development.md)、[技术选型](TECH_STACK.md)和[仓库约定](AGENTS.md)。
 
+已安装的 [Windows 原生千问采集端](docs/geo-windows.md)只需在专用桌面双击 `F:\GEO\GEO-Worker.cmd`。启动器自动打开夸克专用页并保持心跳。下方 Docker 步骤用于部署工作台和检测站。
+
 ## 本机启动官网工作台和 GEO 检测站
 
 使用 Node.js 24、Git、Docker Engine 或 Docker Desktop、Compose 2.32 及以上版本、Bash 和 OpenSSL。Windows 可在 WSL2 中运行。命令均从仓库根目录执行。已有环境先核对 Docker 项目名和端口，按[升级步骤](docs/geo-dashboard.md)备份并确认没有在途任务。
@@ -27,7 +29,7 @@ Mac 本机可单独启用[千问夸克扩展](docs/DOCKER.md#千问夸克扩展)
 | [独立 GEO 维护站](http://127.0.0.1:3001/) | 仅限管理员 DingYi 登录，初始密码保存在本机 `geo-qa/.env` 的 `GEO_ADMIN_PASSWORD` 中 |
 | [发布检查](http://127.0.0.1:8080/admin/) | 刷新并核对官网上已发布的招生简章 |
 
-官网入口使用 `WEB_PORT`，默认 8080。本次集成副本使用 8082，可直接打开 [GEO管理](http://127.0.0.1:8082/admin/geo) 和[数据总览](http://127.0.0.1:8082/admin/dashboard)。管理员需要先在独立站配置平台，首次联调请选一个可用平台和一个虚构问题。三个网页平台均支持在维护站通过 noVNC 接管原浏览器。检测中出现验证时，由管理员在十分钟窗口内处理，工作台继续显示检测进度。详情见[操作、用量与验收](docs/geo-dashboard.md)。
+官网入口使用 `WEB_PORT`，默认 8080。本次集成副本使用 8082，可直接打开 [GEO管理](http://127.0.0.1:8082/admin/geo) 和[数据总览](http://127.0.0.1:8082/admin/dashboard)。管理员需要先在独立站配置平台，首次联调请选一个可用平台和一个虚构问题。使用原版浏览器时，三个网页平台均支持在维护站通过 noVNC 接管。千问使用夸克扩展时，由管理员在专用夸克窗口操作。检测中出现验证时，由管理员在十分钟窗口内处理，工作台继续显示检测进度。详情见[操作、用量与验收](docs/geo-dashboard.md)。
 
 ## 仅启动官网和发布检查
 

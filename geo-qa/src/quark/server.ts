@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { timeoutMs } from '../config.js';
 import { httpApp } from '../http.js';
 import { continuationSchema, questionSchema } from '../types.js';
-import { envelope, QuarkBridge } from './bridge.js';
+import { envelope, model, QuarkBridge } from './bridge.js';
 
 const profile=z.string().regex(/^[a-f0-9]{64}$/);
-const ask=z.strictObject({platform:z.literal('qwen'),profile,question:questionSchema,continuation:continuationSchema});
+const ask=z.strictObject({platform:z.literal('qwen'),profile,model:model.optional(),question:questionSchema,continuation:continuationSchema});
 const control=z.strictObject({profile,action:z.enum(['open','close'])});
 
 @Controller()
@@ -32,7 +32,7 @@ class QuarkApi {
     const stop=new AbortController();
     const cancel=()=>stop.abort();
     res.once('close',cancel);
-    try {return await this.bridge.ask(body.data.question,body.data.continuation,timeoutMs(),stop.signal);}
+    try {return await this.bridge.ask(body.data.question,body.data.continuation,timeoutMs(),stop.signal,body.data.model);}
     finally {res.off('close',cancel);}
   }
   @Post('exchange') @HttpCode(200)

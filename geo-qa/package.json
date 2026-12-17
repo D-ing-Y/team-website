@@ -10,10 +10,11 @@
     "build": "tsc -p tsconfig.build.json && npm run bundle",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
+    "test:windows": "npm run build && node --test windows/native.test.mjs",
     "start": "node dist/main.js",
     "worker": "node dist/worker.js",
     "smoke": "node scripts/smoke.mjs",
-    "bundle": "esbuild node_modules/@novnc/novnc/core/rfb.js --bundle --format=esm --target=es2022 --outfile=dist/ops/novnc.js --minify --legal-comments=inline && cp node_modules/@novnc/novnc/LICENSE.txt dist/ops/novnc-LICENSE.txt"
+    "bundle": "esbuild node_modules/@novnc/novnc/core/rfb.js --bundle --format=esm --target=es2022 --outfile=dist/ops/novnc.js --minify --legal-comments=inline && node -e \"require('node:fs').copyFileSync('node_modules/@novnc/novnc/LICENSE.txt','dist/ops/novnc-LICENSE.txt')\""
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",

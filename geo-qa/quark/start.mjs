@@ -1,26 +1,38 @@
-// Local operator process. Only a fixed JSON protocol crosses the Docker exec pipe.
+// Local operator process. Mac uses Docker. Windows uses an in-process bridge.
 // The browser has neither Docker access nor the API/worker credentials.
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, statSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const app = '/Applications/Quark.app/Contents/MacOS/Quark';
+import { windowsQuark, prepareWindowsWorker, nativeWorker } from './windows.mjs';
+
+const win = process.platform==='win32';
+if (process.argv.length!==2) throw Error('请直接运行 node quark/start.mjs，无需额外参数。');
+if (win && Number(process.versions.node.split('.')[0]) < 24) throw Error('需要 Node.js 24。');
+if (win && (process.env.SSH_CONNECTION || process.env.SESSIONNAME?.toLowerCase()==='services'))
+  throw Error('请在已登录的 Windows 图形桌面中启动夸克。');
+const desktop = win ? windowsQuark(process.env) : undefined;
+const app = desktop?.app ?? '/Applications/Quark.app/Contents/MacOS/Quark';
 const root = fileURLToPath(new URL('../',import.meta.url));
 const target = 'https://www.qianwen.com/quarkchat';
 const project = process.env.GEO_QA_PROJECT || 'yqt-lianwen';
-const profile = resolve(process.env.GEO_QUARK_PROFILE || join(homedir(),'Library/Application Support/GEO/Quark'));
-if (process.platform!=='darwin' || !existsSync(app)) throw Error('请先在 Mac 安装夸克浏览器');
-process.umask(0o077);
-mkdirSync(profile,{recursive:true,mode:0o700});
-if (statSync(profile).mode & 0o077) throw Error('请使用仅当前用户可读写的专用浏览器目录');
+const profile = desktop?.profile ?? resolve(process.env.GEO_QUARK_PROFILE || join(homedir(),'Library/Application Support/GEO/Quark'));
+if (!desktop) {
+  if (process.platform!=='darwin' || !existsSync(app)) throw Error('请先在 Mac 安装夸克浏览器');
+  process.umask(0o077);
+  mkdirSync(profile,{recursive:true,mode:0o700});
+  if (statSync(profile).mode & 0o077) throw Error('请使用仅当前用户可读写的专用浏览器目录');
+}
+const native = desktop ? await nativeWorker(prepareWindowsWorker(desktop)) : null;
+let ext, watch;
 const client=randomUUID();
 const token=randomBytes(32).toString('hex');
-let lastBeat=0;
+let lastBeat=0, lastLog=0;
 let firstTab, relay, browser, connected=false, stopping=false, lastStatus='', address;
 const pending=[];
 function log(event) {
@@ -46,12 +58,27 @@ const server=createServer(async(req,res)=>{
     if (!Number.isInteger(tab) || tab<0) return reply();
     // A background service worker can be suspended between polls. Pin the first
     // tab in the native process for the lifetime of this dedicated instance.
-    firstTab ??= tab;
-    if (tab!==firstTab) return reply();
+    if (firstTab!==undefined && tab!==firstTab) return reply();
     if (!connected || pending.length>8 || typeof document!=='string' || typeof event?.kind!=='string') return reply();
-    if (event.kind==='poll' && Date.now()-lastBeat>12000) {
-      console.info('夸克心跳',event.state);
+    if (firstTab===undefined && event.kind!=='poll') return reply();
+    const result=native?.exchange({client,document,event});
+    if (result && !result.ok) return reply(result);
+    firstTab ??= tab;
+    if (event.kind==='poll') {
       lastBeat=Date.now();
+      if (lastBeat-lastLog>12000) {
+        console.info('夸克心跳',event.state);
+        if (desktop) {
+          const heartbeat={seenAt:new Date(lastBeat).toISOString(),mode:'worker',state:event.state};
+          try { writeFileSync(join(desktop.base,'heartbeat.json'),JSON.stringify(heartbeat)); }
+          catch { console.warn('无法写入本机心跳状态。'); }
+        }
+        lastLog=lastBeat;
+      }
+    }
+    if (native) {
+      log(event);
+      return reply(result);
     }
     pending.push(reply);
     relay.stdin.write(JSON.stringify({client,document,event})+'\n');
@@ -61,13 +88,17 @@ const server=createServer(async(req,res)=>{
 function stop(error) {
   if (stopping) return;
   stopping=true;
-  process.exitCode=error ? 1:0;
+  const offline=win && Date.now()-lastBeat>30000;
+  if (offline) console.error('退出时未检测到有效的夸克心跳。');
+  process.exitCode=error || offline ? 1:0;
+  clearInterval(watch);
   server.close();
+  native?.close().catch(()=>{process.exitCode=1;});
   relay?.stdin.end();
   if (browser && browser.exitCode===null) browser.kill('SIGTERM');
 }
 function launch() {
-  const ext=mkdtempSync(join(realpathSync(tmpdir()),'geo-quark-ext-'));
+  ext=mkdtempSync(join(desktop?.base ?? realpathSync(tmpdir()),'geo-quark-ext-'));
   writeFileSync(join(ext,'manifest.json'),JSON.stringify({
     manifest_version:3,name:'GEO 千问采集',version:'1.0.0',
     host_permissions:['http://127.0.0.1/*'],background:{service_worker:'worker.js'},
@@ -79,11 +110,18 @@ function launch() {
   copyFileSync(new URL('./page.js',import.meta.url),join(ext,'page.js'));
   browser=spawn(app,['--user-data-dir='+profile,'--no-first-run','--no-default-browser-check',
     '--disable-background-timer-throttling','--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding','--load-extension='+ext,target],{stdio:'ignore',env:Object.fromEntries(
+    '--disable-renderer-backgrounding','--load-extension='+ext,target],{stdio:'ignore',env:desktop?.browserEnv ?? Object.fromEntries(
       ['HOME','PATH','LANG','USER','TMPDIR'].flatMap(k=>process.env[k]?[[k,process.env[k]]]:[]))});
-  browser.on('exit',()=>stop(false));
+  browser.on('exit',code=>stop(win && (code!==0 || !lastBeat)));
   browser.on('error',()=>stop(true));
   console.info('已启动千问专用夸克，请保留窗口，验证时在原窗口操作。');
+  if (native) {
+    console.info('千问本机采集接口已就绪，等待扩展心跳。');
+    watch=setInterval(()=>{
+      if (Date.now()-lastBeat>30000)
+        console.warn('未收到近期夸克扩展心跳，请检查扩展是否加载并保持千问原标签打开。');
+    },30000);
+  }
 }
 const workerSource=String.raw`
 chrome.runtime.onMessage.addListener((event,sender,reply)=>{
@@ -121,9 +159,17 @@ function connect() {
     } else if (!stopping) setTimeout(connect,3000);
   });
 }
+process.once('exit',()=>{
+  if (!ext) return;
+  for (const file of ['manifest.json','worker.js','page.js']) {
+    try {unlinkSync(join(ext,file));} catch {}
+  }
+  try {rmdirSync(ext);} catch {}
+});
 process.once('SIGINT',()=>stop(false));
 process.once('SIGTERM',()=>stop(false));
 server.listen(0,'127.0.0.1',()=>{
   address='127.0.0.1:'+server.address().port;
-  connect();
+  if (native) {connected=true;launch();}
+  else connect();
 });
