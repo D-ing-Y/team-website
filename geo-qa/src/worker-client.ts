@@ -1,5 +1,5 @@
 import { failure, outcomeSchema, type Continuation, type WebPlatform } from './types.js';
-import { loginState, type LoginCommand, type LoginState } from './site-contract.js';
+import { loginState, workerState, type LoginCommand, type LoginState } from './site-contract.js';
 
 export function workerClient(token: string, urls: Record<WebPlatform, string | undefined>) {
   const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
@@ -12,6 +12,7 @@ export function workerClient(token: string, urls: Record<WebPlatform, string | u
     if (!res.ok) return { state: 'offline' };
     const data = await res.json() as { ready: boolean; platform: string; state?: string };
     if (data.platform !== platform) return { state: 'offline' };
+    if (platform==='qwen' && process.env.QWEN_TRANSPORT==='quark') return workerState.parse(data);
     return loginState.parse({ state: data.state ?? (data.ready ? 'ready' : 'idle') });
   }
   async function takeover(platform: WebPlatform, profile: string, action: 'open' | 'close'): Promise<LoginState> {
@@ -22,7 +23,7 @@ export function workerClient(token: string, urls: Record<WebPlatform, string | u
       body: JSON.stringify({ profile, action }), redirect: 'error',
     });
     if (!res.ok) return { state: 'offline' };
-    return loginState.parse(await res.json());
+    return workerState.parse(await res.json());
   }
   return {
     openLive: (platform: WebPlatform, profile: string) => takeover(platform, profile, 'open'),

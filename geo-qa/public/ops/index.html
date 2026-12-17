@@ -124,6 +124,10 @@
           <div class="row"><h2>内部试问</h2><a href="#platforms">管理平台<i data-icon="arrow"></i></a></div>
           <p class="muted">试问会请求真实平台，可能产生费用。结果仅在此处展示，不计入客户用量。请勿输入个人信息。</p>
           <div id="choices" aria-label="选择测试平台"></div>
+          <div class="row" id="quark-test" hidden>
+            <span id="quark-summary" class="muted" role="status"></span>
+            <button class="plain" id="quark-manage"></button>
+          </div>
           <label for="prompt">测试问题</label>
           <textarea id="prompt" rows="5" placeholder="每行一个问题，最多 10 题"></textarea>
           <div class="row">
@@ -158,6 +162,14 @@
         <button type="button" id="cancel">取消</button><button class="primary" id="save">保存配置</button>
       </div>
     </form>
+    <div id="quark-login" hidden>
+      <p id="quark-status" role="status"></p>
+      <p id="quark-guide" class="muted"></p>
+      <div class="actions">
+        <span id="quark-time" class="countdown" hidden></span>
+        <button id="quark-action" class="primary"></button>
+      </div>
+    </div>
     <div id="web-login" hidden>
       <div class="row help">
         <span id="guide" class="muted"></span>

@@ -2,7 +2,7 @@
 export const qwen = {
   promotion: '[role="dialog"][data-promotion-popup-id]',
   login: 'iframe[src*="passport.qianwen.com"], [role="alert-biz-modal"] iframe[src*="login"]',
-  newChat: 'button:text-is("新建对话"), [role="button"]:text-is("新建对话")',
+  newChat: /^新建?对话$/,
   mode: 'button[aria-haspopup="menu"]:is([aria-label="快速"], [aria-label="思考研究"])',
   research: 'button[aria-label="思考研究"][aria-pressed]:not([aria-haspopup="menu"])',
   researchBadge: /^(?:Qwen|千问)[ -](?:思考研究|深度研究|深度思考)$/,

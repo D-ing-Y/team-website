@@ -196,9 +196,12 @@ export class BrowserSession implements Session {
           return failure('needs_login', 'needs_login');
         }
         signal.throwIfAborted();
-        const page = await this.open();
+        // Qwen starts a separate conversation through its own UI in this tab.
+        // Never replace a live login/verification page or reload a pending turn.
+        const reuse = this.platform === 'qwen' && current && !current.isClosed() ? current : undefined;
+        const page = reuse ?? await this.open();
         signal.throwIfAborted();
-        if (this.personal) await this.waitForLanding(page);
+        if (this.personal && !reuse) await this.waitForLanding(page);
         if (!this.official(page) || (this.personal && await this.state(page) !== 'ready')) return failure('needs_login', 'needs_login');
         return askWeb(this.platform, page, question, signal, turn => {
           // Commit the association before even attempting to click, so an

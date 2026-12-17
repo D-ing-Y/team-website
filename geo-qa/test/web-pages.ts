@@ -8,7 +8,13 @@ export async function loadChatPage(page: Page, html: string) {
 }
 
 export const qwen = `
-  <button onclick="thread.replaceChildren();panel.hidden=true">新建对话</button>
+  <button id="qwen-new" onclick="
+    history.replaceState({}, '', '/');
+    thread.replaceChildren();
+    panel.hidden=true;
+    document.querySelector('[data-slate-editor]').replaceChildren();
+    document.body.dataset.newChats=String(Number(document.body.dataset.newChats || 0) + 1);
+  ">新建对话</button>
   <button id="mode" aria-label="思考研究" aria-haspopup="menu" onclick="quick.hidden=false">模式</button>
   <button id="quick" hidden onclick="mode.setAttribute('aria-label','快速');quick.hidden=true">快速</button>
   <div data-slate-editor="true" contenteditable="true"></div>

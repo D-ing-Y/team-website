@@ -28,6 +28,8 @@ const loginPaths = Object.fromEntries(Object.entries(original.paths)
 const web={type:'string',enum:['qwen','doubao','yuanbao']};
 const webPath=[{in:'path',name:'platform',required:true,schema:web}];
 const state=object({state:{type:'string',enum:['idle','login','loading','busy','ready','offline']}});
+const quarkState=object({...state.properties,transport:{type:'string',enum:['quark']},held:bool,
+  reason:{type:'string',nullable:true,enum:['offline','login','verification','manual','interrupted',null]}});
 const param = (name:string,schema:object) => ({name,schema,in:'query'});
 const date = {type:'string',format:'date'};
 const task = object({id:text,customerId:text,customerName:text,createdAt:{type:'string',format:'date-time'},
@@ -45,7 +47,7 @@ export const managedOpenapi = {
   },schemas:{...original.components.schemas,DetectionRequest:z.toJSONSchema(detectionRequest,{target:'openapi-3.0'})}},
   paths:{
     '/health':original.paths['/health'],
-    '/v2/platforms':{get:{summary:'脱敏可用性，网页平台短时恢复期间保留最近十分钟就绪状态',parameters:[expected],
+    '/v2/platforms':{get:{summary:'脱敏可用性，夸克按实时连接状态，其他网页平台保留最近十分钟就绪状态',parameters:[expected],
       responses:{200:ok('可用平台',object({platforms:list(object({platform,available:bool}))})),...errors}}},
     '/v2/runs':{post:{summary:'按客户与请求编号幂等受理，问题长度不超过 4000 字符',parameters:[expected],
       requestBody:{required:true,content:json(ref('DetectionRequest'))},
@@ -61,10 +63,13 @@ export const managedOpenapi = {
       responses:{200:ok('管理员告警',object({items:list(object({platform:web,reason:text,
         deadline:{type:'string',format:'date-time'},questionIndex:count,stage:{type:'string',enum:['before_send','after_send']}}))})),...opsErrors}}},
     '/ops/login/{platform}':{
-      get:{summary:'只读登录状态',security:session,parameters:webPath,responses:{200:ok('状态',state),...opsErrors}},
+      get:{summary:'只读登录状态',security:session,parameters:webPath,responses:{200:ok('状态',{oneOf:[state,quarkState]}),...opsErrors}},
       post:{summary:'断开指定平台账号',security:session,parameters:webPath,
         requestBody:{required:true,content:json(object({action:{type:'string',enum:['disconnect']}}))},
         responses:{200:ok('状态',state),409:{description:'任务或接管进行中'},...opsErrors}}},
+    '/ops/quark':{post:{summary:'暂停或交还本机夸克采集',security:session,
+      requestBody:{required:true,content:json(object({action:{type:'string',enum:['open','close']}}))},
+      responses:{200:ok('夸克接管状态',quarkState),404:{description:'未启用夸克'},503:{description:'采集服务未连接'},...opsErrors}}},
     '/ops/takeover/{platform}':{
       post:{summary:'签发同源单次 noVNC WebSocket 路径，30 秒内连接，最长接管 10 分钟',security:session,parameters:webPath,
         responses:{200:ok('仅对当前管理员会话有效',object({path:text,expiresAt:{type:'string',format:'date-time'}})),

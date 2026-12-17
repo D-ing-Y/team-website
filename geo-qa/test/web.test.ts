@@ -183,3 +183,25 @@ for (const [error, toolbar] of [
     });
   });
 }
+
+test('千问同页新建后旧来源回弹或出现验证，均不发送新题', async () => {
+  await fixture(qwen, async page => {
+    await page.evaluate(() => {
+      document.querySelector('[data-slate-editor]')!.addEventListener('input', () => {
+        document.querySelector('#panel')!.removeAttribute('hidden');
+      });
+    });
+    const stale = await askWeb('qwen', page, '虚构展馆', AbortSignal.timeout(7500));
+    assert.equal(stale.error, 'new_chat_failed');
+    assert.equal(await page.locator('body').getAttribute('data-sent'), null);
+    await page.evaluate(() => {
+      document.querySelector('#qwen-new')!.addEventListener('click', () => {
+        document.body.insertAdjacentHTML('beforeend', '<section role="dialog">模拟人工安全验证</section>');
+      });
+    });
+    const gated = await askWeb('qwen', page, '下一题', AbortSignal.timeout(7500));
+    assert.equal(gated.error, 'needs_login');
+    assert.equal(await page.locator('[data-slate-editor]').innerText(), '');
+    assert.equal(await page.locator('body').getAttribute('data-sent'), null);
+  });
+});

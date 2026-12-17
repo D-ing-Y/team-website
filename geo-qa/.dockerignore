@@ -27,3 +27,6 @@ public/**
 !database/migrations/*.sql
 
 !openapi.v2.json
+
+!quark/
+!quark/page.js

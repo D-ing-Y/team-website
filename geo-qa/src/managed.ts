@@ -15,6 +15,7 @@ import { isWeb, platforms, type WebPlatform, type Platform } from './types.js';
 import { detectionRequest, runId } from './site-contract.js';
 
 type Request = IncomingMessage & { customer: string };
+const quark=(p:string)=>p==='qwen' && process.env.QWEN_TRANSPORT==='quark';
 const sessionName = 'geo_ops_session';
 const recoveryMs = 10 * 60_000;
 const lifetime = 12 * 3600;
@@ -95,6 +96,7 @@ class Managed {
     const {workers,vault} = this.site.options;
     if (isWeb(platform)) {
       const ready=await workers.ready(platform,AbortSignal.timeout(12_000),this.profile).catch(()=>false);
+      if (quark(platform)) return ready;
       if (ready) this.lastReady.set(platform,Date.now());
       return ready || (this.lastReady.get(platform) ?? 0) + recoveryMs > Date.now()
         || !!this.site.lookup(this.profile)?.alerts.some(item=>item.platform===platform);
@@ -122,7 +124,7 @@ class Managed {
     if (current) throw new ConflictException('已有任务执行中');
     const accepted = this.exclusive(async () => {
       // A temporary web login gate belongs to the recovery window, not admission control.
-      const ready = await Promise.all(selected.filter(p=>!isWeb(p)).map(p=>this.ready(p)));
+      const ready = await Promise.all(selected.filter(p=>!isWeb(p)||quark(p)).map(p=>this.ready(p)));
       if (!ready.every(Boolean)) throw new ConflictException('所选平台暂不可用');
       await this.ledger.create(customer,task);
       this.site.queue(this.profile).submit(questions,selected,r=>this.ledger.record(customer,requestId,r),
@@ -181,6 +183,7 @@ class Operations {
 
   @Post('takeover/:platform') @HttpCode(200)
   open(@Req() req:Request,@Param('platform') name:string) {
+    if (quark(name)) throw new ConflictException('请使用本机夸克接管');
     return this.m.live.open(web(name),req);
   }
 
@@ -216,11 +219,29 @@ class Operations {
   remove() { return this.m.exclusive(()=>this.m.site.remove(this.m.profile)); }
 
   @Get('login/:platform')
-  state(@Param('platform') platform:string) { return this.m.site.status(this.m.profile,web(platform)); }
+  async state(@Param('platform') platform:string) {
+    const status=await this.m.site.status(this.m.profile,web(platform));
+    if (!quark(platform)) return status;
+    return 'transport' in status && status.transport==='quark' ? status :
+      {state:'offline',transport:'quark',held:false,reason:'offline'};
+  }
+
+  @Post('quark') @HttpCode(200)
+  async control(@Body() input:unknown) {
+    if (!quark('qwen')) throw new NotFoundException();
+    const parsed=z.strictObject({action:z.enum(['open','close'])}).safeParse(input);
+    if (!parsed.success) throw new BadRequestException();
+    const workers=this.m.site.options.workers;
+    const status=await (parsed.data.action==='open' ? workers.openLive : workers.closeLive)('qwen',this.m.profile)
+      .catch(()=>null);
+    if (status?.transport!=='quark') throw new HttpException('夸克采集服务未连接',503);
+    return status;
+  }
 
   @Post('login/:platform') @HttpCode(200)
   action(@Param('platform') platform:string,@Body() input:unknown) {
     const selected=web(platform);
+    if (quark(selected)) throw new ConflictException('请在本机夸克中管理账号');
     if (!z.strictObject({action:z.literal('disconnect')}).safeParse(input).success) throw new BadRequestException();
     if (this.m.live.active(selected)) throw new ConflictException('请先结束接管');
     return this.m.exclusive(async()=>{

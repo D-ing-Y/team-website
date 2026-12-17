@@ -1,6 +1,6 @@
 import { $, element, button, logo, names, ids, message, toast, call } from './common.js';
 import { openLogin } from './login.js';
-import { alertFor, showGuide, watchAlerts } from './alerts.js';
+import { alertFor, showGuide, showDeadline, watchAlerts } from './alerts.js';
 import { showResults } from './results.js';
 
 const states = Object.fromEntries(ids.map(id => [id, 'loading']));
@@ -9,9 +9,12 @@ const labels = {
   busy:'使用中', configured:'已配置', empty:'未配置',
 };
 const modal = $('modal');
-const ready = id => states[id] === 'configured' || states[id] === 'ready';
+let quark, reading, changing = false, revision = 0;
+const native = id => id === 'qwen' && quark;
+const ready = id => native(id) ? !quark.held && !quark.reason && quark.state === 'ready'
+  : states[id] === 'configured' || states[id] === 'ready';
 // An operator can test recovery of an expired login without a customer batch.
-const testable = id => ready(id) || (id !== 'deepseek' && states[id] === 'login');
+const testable = id => ready(id) || (!native(id) && id !== 'deepseek' && states[id] === 'login');
 const questions = () => $('prompt').value.split(/\r?\n/).filter(q => q.trim());
 let deepseek, current, stopLogin;
 let running = false, customerTask, timer;
@@ -22,7 +25,47 @@ function setConfig(data) {
   states.deepseek = deepseek ? (deepseek.configured ? 'configured' : 'empty') : 'offline';
 }
 
+function quarkInfo() {
+  if (!quark) return;
+  const {state, held, reason} = quark;
+  const offline = state === 'offline';
+  const notice = offline ? '请在 Mac 的 geo-qa 目录运行 node quark/start.mjs。' :
+    state === 'loading' ? '正在等待夸克页面就绪。' :
+    reason === 'verification' ? '请在 Mac 的夸克原窗口手动完成图形验证。' :
+    reason === 'interrupted' ? '请在 Mac 的夸克原窗口检查本轮回答。' :
+    reason === 'login' || (state === 'login' && !held) ? '请在 Mac 的夸克窗口完成千问登录。' :
+    held ? '自动操作已暂停，请在 Mac 的夸克原窗口处理。' : '';
+  const status = offline ? '未连接' : held ? '接管中' : state === 'loading' ? '检查中'
+    : notice ? '待处理' : state === 'busy' ? '使用中' : '已连接';
+  const label = offline ? '连接说明' : held ? '查看接管' : '接管夸克';
+  return {status, label, notice};
+}
+
+function setQwen(result) {
+  states.qwen = result.state;
+  quark = result.transport === 'quark' ? result : null;
+}
+
+// Older deployments still use the remote desktop. Never infer that route from a failed request.
+async function checkQwen() {
+  if (changing) return false;
+  const request = revision;
+  reading ??= call('login/qwen').catch(() => null).finally(() => { reading = undefined; });
+  const result = await reading;
+  if (request !== revision) return false;
+  if (result) setQwen(result);
+  else {
+    states.qwen = 'offline';
+    if (quark) quark = {...quark, state:'offline'};
+  }
+  return !!result;
+}
+
 function stateBadge(id) {
+  if (native(id)) {
+    const tone = quark.state === 'offline' ? 'bad' : ready(id) ? 'ok' : 'wait';
+    return element('span','state ' + tone,quarkInfo().status);
+  }
   if (alertFor(id)) return element('span','state wait','待处理');
   const state = states[id];
   const tone = ready(id) ? 'ok' : state === 'busy' ? 'live' : state === 'offline' ? 'bad' : 'wait';
@@ -34,7 +77,7 @@ function identity(id) {
   const avatar = element('span','avatar ' + id);
   avatar.append(logo(id));
   const label = element('div','provider-label',names[id]);
-  label.append(element('small','',id === 'deepseek' ? '官方 API' : '网页账号'));
+  label.append(element('small','',id === 'deepseek' ? '官方 API' : native(id) ? '夸克浏览器 · Mac' : '网页账号'));
   row.append(avatar, label, stateBadge(id));
   return row;
 }
@@ -42,6 +85,15 @@ function identity(id) {
 function provider(id) {
   const card = element('article','panel');
   card.append(identity(id));
+  if (native(id)) {
+    const {notice,label} = quarkInfo();
+    const manage = button(label,'',() => configure(id),'arrow');
+    manage.setAttribute('aria-label','千问 · ' + label);
+    const controls = element('div','actions');
+    controls.append(manage);
+    card.append(element('p','muted',notice || '请保持 Mac 上的夸克千问窗口打开。'), controls);
+    return card;
+  }
   const web = id !== 'deepseek';
   const prompts = {
     idle:'登录后可用于检测和内部测试。',
@@ -87,13 +139,59 @@ for (const id of ids) {
   $('choices').append(pick);
 }
 
+function renderQuark() {
+  $('quark-test').hidden = !quark || !!alertFor('qwen');
+  if (!quark) return;
+  const {status,label,notice} = quarkInfo();
+  message('quark-summary','千问 · 夸克' + status + (notice ? '。' + notice : ''));
+  $('quark-manage').textContent = label;
+  if (!modal.open || $('quark-login').hidden) return;
+  showDeadline($('quark-time'),alertFor('qwen'));
+  message('quark-status',notice || '夸克已连接，接管后可在 Mac 上操作原窗口。');
+  message('quark-guide',quark.held
+    ? '请勿切换对话或重发问题。完成后在此交还控制权。关闭此提示会保留接管状态。'
+    : quark.state === 'offline' ? '保持原窗口打开。连接恢复后，此处会自动更新。' : '接管期间，系统会暂停千问的自动操作。');
+  const action = $('quark-action');
+  action.hidden = quark.state === 'offline';
+  action.disabled = changing;
+  action.textContent = quark.held ? '交还夸克并恢复检测' : '接管夸克';
+}
+
+// Closing the instructions, navigating or signing out must never release a manual hold.
+async function controlQuark() {
+  if (!quark || changing || quark.state === 'offline') return;
+  const action = quark.held ? 'close' : 'open';
+  changing = true;
+  revision++;
+  renderQuark();
+  message('dialog-error');
+  try {
+    setQwen(await call('quark','POST',{action}));
+    if (action === 'close' && current === 'qwen') {
+      if (quark.held) message('dialog-error','千问尚未就绪。请检查原窗口，完成验证后再交还。');
+      else {
+        modal.close();
+        toast('已交还夸克，正在检查千问状态');
+      }
+    }
+  } catch (error) {
+    if (current === 'qwen') message('dialog-error',error.message);
+  } finally {
+    changing = false;
+    repaint();
+  }
+}
+$('quark-action').onclick = controlQuark;
+$('quark-manage').onclick = () => configure('qwen');
+
 function repaint() {
+  renderQuark();
   if (!$('platforms').hidden) $('providers').replaceChildren(...ids.map(provider));
   if (!$('overview').hidden) $('connections').replaceChildren(...ids.map(identity));
   for (const [id, pick] of choices) {
     if (!testable(id) && !running) pick.ariaPressed = 'false';
     pick.disabled = running || !testable(id);
-    pick.title = ready(id) ? '' : testable(id) ? '可先开始测试，再接管浏览器完成登录' : labels[states[id]];
+    pick.title = native(id) ? quarkInfo().notice : ready(id) ? '' : testable(id) ? '可先开始测试，再接管浏览器完成登录' : labels[states[id]];
   }
   $('prompt').disabled = running;
   count();
@@ -107,6 +205,7 @@ export function setCustomerTask(task) {
 export async function refreshPlatforms() {
   await Promise.all(ids.map(async id => {
     if (current === id && modal.open) return;
+    if (id === 'qwen') return checkQwen();
     if (id === 'deepseek') {
       setConfig(await call('config').catch(() => null));
       return;
@@ -119,7 +218,7 @@ export async function refreshPlatforms() {
 
 function open(id, pane, title) {
   current = id;
-  for (const part of ['key-form','web-login','confirm']) $(part).hidden = part !== pane;
+  for (const part of ['key-form','web-login','quark-login','confirm']) $(part).hidden = part !== pane;
   modal.classList.toggle('login', pane === 'web-login');
   $('modal-title').textContent = title;
   $('modal-logo').src = logo(id).src;
@@ -137,7 +236,19 @@ function confirmRemoval(id) {
   $('no').focus();
 }
 
-function configure(id) {
+async function configure(id) {
+  if (id === 'qwen') {
+    if (changing) return;
+    const requestHold = !quark || (!quark.held && quark.state !== 'offline');
+    if (!await checkQwen()) return toast('暂时无法确认千问连接，请刷新后重试。');
+    if (modal.open) return;
+    if (quark) {
+      open(id,'quark-login','千问 · 夸克浏览器');
+      renderQuark();
+      if (requestHold && !quark.held) await controlQuark();
+      return;
+    }
+  }
   if (id === 'deepseek') {
     $('key-form').reset();
     $('model').value = deepseek.model;
@@ -156,12 +267,25 @@ function configure(id) {
   }
 }
 
-export function monitorPlatforms(updateTitle) {
+export function monitorPlatforms(updateTitle, updateReady) {
   watchAlerts(configure, () => {
     updateTitle();
     if (stopLogin) showGuide(current);
     repaint();
-  });
+  },quarkInfo);
+  // The first page can be a task or usage view without a platform list.
+  async function monitorQuark() {
+    if (!document.hidden && (quark || (quark === undefined && alertFor('qwen')))) {
+      const before = quark;
+      await checkQwen();
+      if (JSON.stringify(before) !== JSON.stringify(quark)) {
+        repaint();
+        updateReady(ids.filter(ready).length);
+      }
+    }
+    setTimeout(monitorQuark,3000);
+  }
+  setTimeout(monitorQuark,3000);
 }
 
 modal.onclose = () => {
@@ -240,8 +364,8 @@ async function poll(id) {
     testPosition(run.finished + ' / ' + run.total + ' 完成');
     $('forget').hidden = running;
     const paused = run.paused_platforms;
-    message('pending', paused.length ?
-      paused.map(p => names[p]).join('、') + ' 等待处理，请通过上方提醒接管浏览器。' : '');
+    const guide = quark && paused.includes('qwen') ? '请查看上方提醒。' : '请通过上方提醒接管浏览器。';
+    message('pending', paused.length ? paused.map(p => names[p]).join('、') + ' 等待处理，' + guide : '');
     showResults(run);
     if (running) timer = setTimeout(() => poll(id), 2500);
     else {

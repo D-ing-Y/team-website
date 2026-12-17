@@ -50,6 +50,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/src ./src
 COPY --from=build /app/dist/ops ./dist/ops
 COPY test ./test
+COPY quark/page.js ./quark/
 COPY tsconfig*.json openapi.json openapi.v2.json ./
 COPY public ./public
 USER node
@@ -89,6 +90,13 @@ ENV GEO_MANAGED=true
 COPY --from=build /app/dist/managed.js /app/dist/ledger.js /app/dist/takeover.js ./dist/
 COPY --from=build /app/dist/ops ./dist/ops
 COPY public/ops ./public/ops
+
+# The local Quark extension runs on the Mac. No Chromium, X server or published port.
+FROM server AS quark
+COPY --from=build /app/dist/http.js ./dist/
+COPY --from=build /app/dist/quark ./dist/quark
+EXPOSE 3100
+CMD ["node", "dist/quark/main.js"]
 
 FROM base AS migration
 ENV NODE_ENV=production

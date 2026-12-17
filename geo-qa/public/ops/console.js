@@ -97,7 +97,10 @@ window.addEventListener('pagehide', () => { if ($('modal').open) $('modal').clos
 function enter() {
   $('checking').hidden = $('entry').hidden = true;
   $('console').hidden = false;
-  monitorPlatforms(updateTitle);
+  monitorPlatforms(updateTitle, count => {
+    ready = count;
+    if (view === 'overview' && !$('modal').open) void refresh(true);
+  });
   restoreTest();
   navigate();
 }

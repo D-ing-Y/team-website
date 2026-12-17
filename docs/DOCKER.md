@@ -112,7 +112,22 @@ website_geo exec -T backend node --input-type=module - http://gateway --connecte
 | storage | PostgreSQL 17，数据库 detector | 仅站内网络访问，使用 detector_data 卷 |
 | migrate | 独立数据库迁移、角色授权和客户绑定 | 等 storage 健康，成功退出后启动 api |
 | api | 管理员会话、平台配置、客户任务、回传与用量 | 密钥使用 vault 加密卷，服务接口按客户凭证校验 |
-| doubao、qwen、yuanbao | 独立浏览器进程 | 各自使用独立登录卷和平台网络，仅 api 调用 |
+| doubao、qwen、yuanbao | 独立平台进程 | 原浏览器使用独立登录卷。夸克模式的 qwen 只接收本机扩展的回传，旧登录卷保留 |
+
+### 千问夸克扩展
+
+仅用于受控的 Mac、已安装的夸克浏览器和本地 Docker Desktop。默认 `QWEN_TRANSPORT=worker` 保留原有千问浏览器。确认检测已结束，在 `geo-qa/.env` 单独设置 `QWEN_TRANSPORT=quark`，再从仓库根目录执行以下命令。首次部署先按本节上方步骤初始化完整站点。
+
+```bash
+cd geo-qa
+docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml config --quiet
+docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml up -d --wait --no-deps --build qwen api
+node quark/start.mjs
+```
+
+保留启动进程和夸克专用标签。首次由管理员在夸克登录，确认维护站千问显示已连接。程序只连接本机 Docker，默认项目名为 `yqt-lianwen`，自定义项目需同时设置启动器的 `GEO_QA_PROJECT` 并调整上述命令。专用登录目录默认为 `~/Library/Application Support/GEO/Quark`。可通过启动器的 `GEO_QUARK_PROFILE` 指向已有的受保护专用目录，不要使用个人日常浏览器目录。登录数据仅由夸克维护。退出本地启动器后千问心跳过期，客户可继续使用其他平台。
+
+启动器动态加载仅针对千问夸克入口的扩展，使用短期随机凭证和本机回环临时端口，固定 Docker exec 管道转发消息。容器不挂载 Docker socket，不新增宿主机映射。重启启动器会产生新连接。旧批次不自动切换采集通道或重发。验证和接管按[操作说明](geo-dashboard.md#网页平台接管)处理。回退时先结束批次并退出助手，将 `QWEN_TRANSPORT` 改回 `worker`，用相同项目重新构建并仅更新 qwen 和 api，保留原卷。
 
 旧版个人测试台仅单独使用 `geo-qa/compose.yaml`，默认端口 3000。保留其独立项目名和登录卷。不要用旧版命令接管新版维护站项目。
 

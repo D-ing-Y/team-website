@@ -16,6 +16,8 @@ bash scripts/init-geo.sh --local
 bash scripts/start-geo.sh --local
 ```
 
+Mac 本机可单独启用[千问夸克扩展](docs/DOCKER.md#千问夸克扩展)，在独立站配置 `QWEN_TRANSPORT=quark`，启动容器后运行 `node geo-qa/quark/start.mjs`。豆包、元宝和 DeepSeek 保持原来的采集方式。
+
 `--local` 只供受控的个人电脑使用。该模式允许本机工作台直接查看本园数据并发起可能产生费用的检测。默认关闭，勿对共享或公网环境开启。首次运行只生成所需配置、构建镜像、启动服务并进行只读检查，不会向 AI 平台提问。
 
 | 入口 | 用法 |

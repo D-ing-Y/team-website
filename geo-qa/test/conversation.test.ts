@@ -83,6 +83,7 @@ test('连续同题每次都开独立空白会话，发送后暂停只续读原�
     }));
     const session = new BrowserSession(platform,ctx,10000);
     await session.start();
+    const [landing]=ctx.pages();
     const pages=new Set();
     for (const key of ['1','2']) {
       const initial=await session.ask(prompt,{key,resume:false});
@@ -102,7 +103,14 @@ test('连续同题每次都开独立空白会话，发送后暂停只续读原�
       assert.equal(result.search_status,'verified');
       assert.equal(ctx.pages()[0],page);
     }
-    assert.equal(pages.size,2);
+    if (platform === 'qwen') {
+      assert.equal(pages.size,1);
+      assert.ok(pages.has(landing));
+      assert.equal(await landing.locator('body').getAttribute('data-new-chats'),'2');
+      assert.equal(await landing.locator('body').getAttribute('data-sent'),'2');
+    } else {
+      assert.equal(pages.size,2);
+    }
     assert.deepEqual(sent,[prompt,prompt]);
     await ctx.close();
   }));
@@ -137,4 +145,51 @@ test('三平台在欢迎页出现完整答复仍不采信，超时保留原页�
     assert.equal(await page.locator('body').getAttribute('data-sent'),'1');
     await ctx.close();
   }));
+});
+
+test('千问连续两题复用原标签，点原生新对话并分别绑定，忽略同名历史标题', async t => {
+  const browser = await chromium.launch({ headless: process.env.TEST_HEADED !== '1' });
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ offline: true, serviceWorkers: 'block' });
+  let loads = 0;
+  await ctx.route('**/*', route => {
+    if (route.request().isNavigationRequest()) loads++;
+    return route.fulfill({ contentType:'text/html; charset=utf-8',
+      body: '<a href="/c/old">新对话</a>' + qwen.replace('新建对话', '新对话') });
+  });
+  const session = new BrowserSession('qwen', ctx, 9500, true);
+  await session.start();
+  const [page] = ctx.pages();
+  for (const [index, question] of ['模拟月相展板', '模拟日食展板'].entries()) {
+    const result = await session.ask(question, { key:String(index), resume:false });
+    assert.equal(result.answer, '回答 ' + (index + 1), result.error ?? '');
+    assert.equal(result.search_status, 'verified');
+    assert.ok(page === ctx.pages()[0]);
+    assert.equal(new URL(page.url()).pathname, '/c/fixture-' + (index + 1));
+    assert.equal(await page.locator('body').getAttribute('data-prompt'), question);
+  }
+  assert.equal(loads, 1);
+  assert.equal(await page.locator('body').getAttribute('data-new-chats'), '2');
+  assert.equal(await page.locator('body').getAttribute('data-sent'), '2');
+});
+
+test('千问新建对话后旧地址回弹时不发送，提交后退回旧地址也不认领同题答案', async t => {
+  const browser = await chromium.launch({ headless: process.env.TEST_HEADED !== '1' });
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ offline: true, serviceWorkers: 'block' });
+  await ctx.route('**/*', route => route.fulfill({ contentType:'text/html; charset=utf-8', body:qwen }));
+  for (const before of [true,false]) {
+    const page = await ctx.newPage();
+    await page.goto(homes.qwen);
+    await page.evaluate(early => {
+      history.replaceState({}, '', '/c/old');
+      const target = document.querySelector(early ? '[data-slate-editor]' : '[aria-label="发送消息"]')!;
+      target.addEventListener(early ? 'input' : 'click', () => history.replaceState({}, '', '/c/old'));
+    }, before);
+    const result = await askWeb('qwen', page, prompt, AbortSignal.timeout(8500));
+    assert.equal(result.error, before ? 'new_chat_failed' : 'continuation_lost');
+    assert.equal(result.answer, '');
+    assert.equal(await page.locator('body').getAttribute('data-sent'), before ? null : '1');
+    await page.close();
+  }
 });

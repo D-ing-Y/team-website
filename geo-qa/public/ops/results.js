@@ -9,6 +9,7 @@ export const reasons={
   recovery_timeout:'已到本批检测的等待上限，未能取得有效回答。',continuation_lost:'原对话已不可用，本题未重发。',
   timeout:'等待回答超时。',incomplete_response:'平台响应中断。',send_uncertain:'无法确认是否已发送，本题不会自动重发。',
   internet_toggle_unavailable:'页面显示联网已关闭，未能确认开启，本题未发送。',quick_mode_unavailable:'未能确认快速模式，本题未发送。',
+  qwen_verification:'请在 Mac 的夸克原窗口完成千问图形验证。',
   qwen_retry_required:'千问回答中断，请接管查看原题。平台恢复后会自动读取当前回答，请勿重新发送问题。',
   qwen_mode_unknown:'未识别到千问的模式控件，本题未发送。',qwen_mode_switch_failed:'千问未能切换到快速模式，本题未发送。',
   qwen_mode_conflict:'千问的模式标识与开关状态不一致，本题未发送。',

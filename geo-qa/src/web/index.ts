@@ -1,5 +1,5 @@
 import { readDoubaoAnswer } from './doubao-turn.js';
-import { conversationPath, notePause, observeConversation, type WebTurn } from './conversation.js';
+import { conversationPath, formalConversation, notePause, observeConversation, type WebTurn } from './conversation.js';
 import { hasVerification } from './verification.js';
 import { readYuanbaoAnswer } from './yuanbao-answer.js';
 import { findQwenTurn, readQwenAnswer } from './qwen-answer.js';
@@ -60,6 +60,22 @@ async function emptyDoubaoChat(page: Page, requireWelcome: boolean): Promise<boo
   return empty && !await visible(page, previous).isVisible();
 }
 
+const qwenHistory = [qwen.user, qwen.assistant, qwen.panel + ' ' + qwen.cards, qwen.stop].join(', ');
+
+async function freshQwenChat(page: Page, previousAddress?: string) {
+  return !await visible(page, qwenHistory).isVisible() && conversationPath(page) !== previousAddress;
+}
+
+async function emptyQwenEditor(page: Page) {
+  const editor = visible(page, qwen.editor);
+  if (!await editor.isVisible() || !await editor.isEditable(action)) return false;
+  return editor.evaluate(el => {
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('[data-slate-placeholder]').forEach(node => node.remove());
+    return !copy.textContent?.replace(/[\s\u200b\ufeff]/g, '') && !copy.querySelector('img, video, audio');
+  }, undefined, action);
+}
+
 export async function newChat(platform: WebPlatform, page: Page, signal: AbortSignal) {
   signal.throwIfAborted();
   if (platform === 'doubao') {
@@ -74,14 +90,26 @@ export async function newChat(platform: WebPlatform, page: Page, signal: AbortSi
     await waitUntil(signal, () => emptyDoubaoChat(page, false));
     return;
   }
-  const ui = selectors[platform];
   if (platform === 'qwen') {
     // Close only the product's known promotion, never a login/verification dialog.
     const promotion = page.locator(qwen.promotion).first();
+    // A reused tab must not accumulate a handler per question.
+    await page.removeLocatorHandler(promotion);
     await page.addLocatorHandler(promotion, async dialog => {
       await dialog.getByRole('button', { name: '关闭', exact: true }).click(action);
     }, { times: 1 });
+    const previousAddress = formalConversation(page);
+    // Prefer the native button. Some layouts use a plain sidebar text control.
+    const exclude = [qwen.editor, qwen.user, qwen.assistant, qwen.panel, 'a[href*="/c/"]', 'a[href*="/chat/"]'].join(', ');
+    const outsideThread = page.locator(':not(:is(' + exclude + '), :is(' + exclude + ') *)');
+    const native = page.getByRole('button', { name: qwen.newChat }).and(outsideThread).first();
+    const button = await native.isVisible() ? native
+      : page.getByText(qwen.newChat).and(outsideThread).filter({ visible: true }).first();
+    await button.click({ timeout: 12_000 });
+    await waitUntil(signal, async () => await emptyQwenEditor(page) && await freshQwenChat(page, previousAddress));
+    return previousAddress;
   }
+  const ui = selectors[platform];
   const button = page.locator(ui.newChat).or(page.getByText(/^新建?对话$/)).filter({ visible: true }).first();
   await button.click({ timeout: 12_000 });
   // Do not interact with a residual thread or a stale drawer from the previous request.
@@ -165,8 +193,9 @@ export async function askWeb(
   try {
     signal.throwIfAborted();
     if (await needsLogin(platform, page)) return gate();
-    await newChat(platform, page, signal);
+    turn.previousAddress = await newChat(platform, page, signal);
     if (platform === 'qwen') {
+      if (await needsLogin(platform, page)) return gate();
       stage = 'qwen_mode_switch_failed';
       const error = await ensureQwenQuick(page, signal);
       if (error) return await needsLogin(platform, page) ? gate() : failure(error);
@@ -198,7 +227,9 @@ export async function askWeb(
     if (await needsLogin(platform, page)) return gate();
     // Hydration may restore an earlier conversation after newChat() returned.
     // Never append a question to restored history, even for identical prompts.
-    if (await visible(page, [ui.user, ui.assistant].join(', ')).isVisible()) return failure('new_chat_failed');
+    const fresh = platform === 'qwen' ? await freshQwenChat(page, turn.previousAddress)
+      : !await visible(page, [ui.user, ui.assistant].join(', ')).isVisible();
+    if (!fresh) return failure('new_chat_failed');
     signal.throwIfAborted();
     // A click whose acknowledgement is lost must never be reissued.
     sent = true;

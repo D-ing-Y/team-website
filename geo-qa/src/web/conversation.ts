@@ -5,6 +5,7 @@ import type { WebPlatform } from '../types.js';
 export type WebTurn = {
   qwen?: Locator;
   pause?: boolean;
+  previousAddress?: string;
   address?: string;
   candidate?: string;
   sawDraft?: boolean;
@@ -23,6 +24,11 @@ function classify(path: string) {
   return route[1].split('/').some(part => temporary.test(part)) ? 'draft' : 'formal';
 }
 
+export function formalConversation(page: Page) {
+  const path = conversationPath(page);
+  return classify(path) === 'formal' ? path : undefined;
+}
+
 // A pause may occur before the prompt has rendered. Record only a possible
 // destination for the resume guard, never bind a draft or a login URL.
 export function notePause(binding: WebTurn, page: Page) {
@@ -38,6 +44,8 @@ async function messageId(turn: Locator) {
 }
 
 export async function observeConversation(platform: WebPlatform, binding: WebTurn, path: string, turn: Locator | null) {
+  // Identical consecutive questions can make a restored thread look like a match.
+  if (binding.previousAddress === path) return 'lost';
   if (binding.address) return binding.address === path ? 'ready' : 'lost';
   const kind = classify(path);
   if (kind === 'draft') {

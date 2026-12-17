@@ -17,8 +17,13 @@ export const loginState = z.object({
   width: z.number().positive().optional(), height: z.number().positive().optional(),
   error: z.string().optional(),
 });
+export const workerState = loginState.extend({
+  transport: z.literal('quark').optional(),
+  held: z.boolean().optional(),
+  reason: z.enum(['offline','login','verification','manual','interrupted']).nullable().optional(),
+});
 export type LoginCommand = z.infer<typeof loginCommand>;
-export type LoginState = z.infer<typeof loginState>;
+export type LoginState = z.infer<typeof workerState>;
 
 export const runId = z.string().regex(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/);
 export const detectionRequest = siteRun.extend({
