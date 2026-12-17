@@ -19,6 +19,23 @@ async function request(path, accepted) {
 const health = await (await request('/api/health', [200])).json();
 assert.deepEqual(health, { status: 'ok', database: 'ok' });
 await request('/healthz', [200]);
+const home = await (await request('/api/home', [200])).json();
+assert.ok(home.name && Array.isArray(home.questions));
+const book = await (await request('/api/guide', [200])).json();
+for (const key of ['about', 'programs', 'team', 'campus', 'day', 'visit']) {
+  assert.ok(book.schema[key].groups.length);
+  const page = book.pages[key];
+  if (!page) continue;
+  assert.equal(page.guide.visible, true);
+  const html = await (await request('/' + key, [200])).text();
+  const title = page.title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#x27;');
+  assert.ok(html.includes('<h1>' + title + '</h1>'), key + ' 标题与栏目 API 不一致');
+  if (page.guide.demo) assert.ok(html.includes('演示资料'));
+}
+await request('/api/admin/workspace', [401, 503]);
+await request('/preview', [200]);
+await request('/garden.webp', [200]);
 await request('/api/pages', [400]);
 await request('/api/pages?path=invalid', [400]);
 const page = await request('/api/pages?path=%2Fadmissions', [published ? 200 : 404]);

@@ -1,12 +1,13 @@
 # 从仓库根构建，迁移镜像与 API 共用 pg 和依赖锁文件。
 FROM node:24-bookworm-slim AS base
 WORKDIR /app
-RUN chown node:node /app
+RUN mkdir /app/media /app/accounts && chmod 700 /app/accounts && chown node:node /app /app/media /app/accounts
 USER node
 COPY --chown=node:node backend/package.json backend/package-lock.json ./
 
 FROM base AS development
 RUN npm ci --no-audit --no-fund
+COPY --chown=node:node shared /shared
 COPY --chown=node:node backend/tsconfig.json ./
 COPY --chown=node:node backend/src ./src
 CMD ["npm", "run", "dev"]

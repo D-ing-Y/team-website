@@ -1,0 +1,14 @@
+# 仅用于已授权的独立预览站。基础配置默认仍只对本机开放。
+services:
+  gateway:
+    environment:
+      PREVIEW_IP: ${PREVIEW_IP:?设置预览站公网 IPv4 地址}
+      PREVIEW_HTTPS_PORT: ${PREVIEW_HTTPS_PORT:-443}
+    ports:
+      - "0.0.0.0:80:8088"
+      - "0.0.0.0:443:8443"
+    volumes:
+      - ./deploy/ip.conf.template:/etc/nginx/templates/ip.conf.template:ro
+      - /var/lib/yqt-preview/www:/var/www/acme:ro
+      - /var/lib/yqt-preview/le/live/yqt-ip:/etc/letsencrypt/live/yqt-ip:ro
+      - /var/lib/yqt-preview/le/archive/yqt-ip:/etc/letsencrypt/archive/yqt-ip:ro

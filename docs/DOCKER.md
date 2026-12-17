@@ -9,7 +9,8 @@
 | 个人日常开发 | 个人电脑、独立工作副本 | 基础 Compose 叠加开发配置，开启 Watch |
 | 干净构建验收 | 个人电脑或隔离环境 | 基础 Compose，构建运行镜像，通过网关验证 |
 | 四人共同联调 | 云服务器，由部署负责人操作 | 固定项目名 team-website，基础 Compose，使用受控 .env |
-| 访问云端测试站 | 各成员自己电脑 | SSH 转发到云服务器回环端口，各用各的 SSH 账号 |
+| 访问团队内部测试站 | 各成员自己电脑 | SSH 转发到云服务器回环端口，各用各的 SSH 账号 |
+| 访问授权的独立预览站 | 园方与同学的浏览器 | 直接打开 [HTTPS 预览地址](https.md)，编辑者使用个人账号 |
 
 运行下列命令。Docker 需要已启动，命令行需能连接到所选 Docker 引擎。项目使用 Compose v2，建议 2.32 或以上，开发机可用 Docker Desktop 或 Linux 上的 Engine 与 Compose 插件。初始化脚本用 Bash 和 OpenSSL。Windows 建议在 WSL2 文件系统里克隆并执行。
 
@@ -40,7 +41,7 @@ docker compose logs --tail 30 migrate
 - `config --quiet` 成功时通常没有输出。完整 `config` 会展开密码，排查时只取 `--services`、`--images` 或 `--volumes`。
 - 等五个常驻服务变成 healthy。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次出现 `应用迁移 001_single_site.sql`，后续正常复跑只需看到完成提示。
 
-浏览器打开 [官网](http://127.0.0.1:8080/)、[招生简章](http://127.0.0.1:8080/admissions) 和 [管理端](http://127.0.0.1:8080/admin/)。在管理端点击“刷新”和“在官网查看”，核对标题、日期和段落。若改过 WEB_PORT，相应替换地址中的 8080。
+浏览器打开 [官网](http://127.0.0.1:8080/)、[招生简章](http://127.0.0.1:8080/admissions) 和 [管理端](http://127.0.0.1:8080/admin/)。登录页的“查看公开版本与服务状态”可检查当前简章。登录后的图文、草稿与发布验收见[工作台手册](admin.md)。若改过 WEB_PORT，相应替换地址中的 8080。
 
 ```bash
 curl -fsS http://127.0.0.1:8080/api/health
@@ -61,12 +62,12 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | --- | --- | --- | --- |
 | database | PostgreSQL 17，具名卷 postgres_data | database:5432 | pg_isready 通过 TCP 确认服务可用 |
 | migrate | Node + pg，按序执行 SQL 并授权 | 无 HTTP 端口 | 等数据库健康，成功退出 |
-| backend | NestJS，业务账号 website_reader | backend:3000 | 等迁移成功，/api/health 能读到公开视图 |
+| backend | NestJS，公开只读与编辑连接分开，图片存入 site_images，账号凭据存入 site_accounts | backend:3000 | 等迁移成功，/api/health 能读到公开视图 |
 | frontend | Next.js，服务端按请求渲染 | frontend:3000 | 等后端健康，/healthz 返回 200 |
 | admin | 构建模式由 Nginx 提供静态文件，开发模式由 Vite 提供 | admin:5173/admin/ | 独立启动，/admin/ 返回 200 |
 | gateway | Nginx 同源入口和 WebSocket 代理 | gateway:80 | 等三个应用健康，反代 /api/health 成功 |
 
-只发布 `127.0.0.1:${WEB_PORT}:80`。官网使用 / 和 /admissions，管理端与其资源使用 /admin/，后端保留 /api/ 前缀。Docker 通过服务名解析地址。容器内的 localhost 指向该容器自身。管理端浏览器使用相对路径，Next.js 服务端读取 INTERNAL_API_URL，API 使用 PGHOST=database。主机 5432 无需监听，也不需要另装 PostgreSQL。
+基础配置只发布 `127.0.0.1:${WEB_PORT}:80`。官网使用 / 和 /admissions，管理端与其资源使用 /admin/，后端保留 /api/ 前缀。Docker 通过服务名解析地址。容器内的 localhost 指向该容器自身。管理端浏览器使用相对路径，Next.js 服务端读取 INTERNAL_API_URL，API 使用 PGHOST=database。主机 5432 无需监听，也不需要另装 PostgreSQL。
 
 `backend/Dockerfile` 从仓库根目录构建，使用根 .dockerignore 限制输入。migration 目标包含脚本与 SQL，runtime 目标运行编译后的 API 和生产依赖。官网运行 Next standalone 和静态资源，管理端运行 Vite 构建产物。三个应用的开发目标都包含 TypeScript 和开发依赖。网关配置来自 deploy/nginx.conf。镜像与数据库卷为两个独立生命周期。
 
@@ -78,12 +79,19 @@ docker compose exec -T backend node --input-type=module - http://gateway --publi
 | .env | 当前工作副本的 Compose | 本机生成并妥善保存，换目录先沿用原项目的密钥 |
 | POSTGRES_PASSWORD | database、migrate | 新数据库的 postgres 管理员密码 |
 | APP_DB_PASSWORD | migrate、backend | 首次建立 website_reader 的密码，后端以 PGPASSWORD 接收 |
-| SITE_NAME | frontend | 官网园名，默认示范幼儿园 |
-| WEB_PORT | gateway | 唯一宿主机监听端口，默认 8080 |
-| SEED_DEMO | migrate | 仅 true 才在路径空缺时填充演示内容 |
+| EDITOR_DB_PASSWORD | migrate、backend | 首次建立 website_editor 的密码，需与其他密码分开 |
+| PREVIEW_IP | 预览网关 | 只在授权后叠加 compose.https.yaml 时填写，须与证书中的公网 IPv4 一致 |
+| PREVIEW_HTTPS_PORT | 预览网关 | 明文跳转的加密目标端口，默认 443。预览也可用已验证能承载 TLS 的 80 |
+| SITE_NAME | frontend、backend | 首页首次发布前的园名，默认示范幼儿园 |
+| WEB_PORT | gateway | 回环监听端口，默认 8080 |
+| SEED_DEMO | migrate、backend | true 时在路径空缺时写入演示简章，在无已发布版本时提供示例首页和六个栏目。关闭不会删除已保存的演示稿 |
 | COMPOSE_PROJECT_NAME | Compose | 同机多副本时写入每份 .env，每人使用不同的英文小写项目名和端口 |
 
 容器内数据库名固定为 kindergarten，角色和服务名在 compose.yaml 统一设置。真实密码、令牌及数据库导出禁止进入 Git、镜像、Agent 对话和公开日志。已有卷使用初始化时设置的密码。在 .env 直接换值不会重设数据库角色密码。需要轮换时由负责人先备份，在容器里用 psql 的 `\password` 交互命令更新指定角色，再同步 .env 并重建受影响服务。意外遗失配置先找回原有密钥。
+
+已有 .env 的开发副本要启用工作台时，备份后运行 `bash scripts/init-env.sh --enable-admin`。再次运行保留非空配置。接着 `docker compose up -d --build`，核对 migrate 正常退出。已有数据库角色的密码轮换须使用上一段的流程。保持 127.0.0.1 绑定。上传图片限制为 5 MiB，网关预留了表单开销。
+
+升级已启用工作台的站点时，保留原项目名和卷，重建 backend、frontend、admin 三个服务，刷新工作台。此版没有新增迁移。正式切换前关闭 `SEED_DEMO` 并逐页检查已发布版本，检查 `/api/guide` 中没有含演示标记的页面，复核首页、招生简章和图片。回退到不认识分组的旧程序可能无法编辑新稿，应先冻结写入并用备份副本验证。
 
 ## 5. 每天如何改代码
 
@@ -109,6 +117,7 @@ dcdev exec backend npm run typecheck
 | 修改位置 | 开发者操作 | 验收方式 |
 | --- | --- | --- |
 | frontend/app/ | 在宿主机编辑，Watch 同步至 /app/app | 刷新官网，观察 Next 开发日志 |
+| shared/ | 跨应用类型变更时重建三端 | 复测工作台预览和官网 |
 | admin/src/ | 在宿主机编辑，Watch 同步至 /app/src | 验证 /admin/ 的状态与页面刷新 |
 | backend/src/ | Watch 同步至 /app/src，tsx 重启 API | 检查 /api/health 和相关业务接口 |
 | 各应用的 package.json、package-lock.json | 在工作副本内更新两份文件，Watch 重建服务 | 检查依赖安装和类型检查 |
@@ -146,12 +155,23 @@ docker compose exec -T database pg_dump -U postgres -d kindergarten -Fc > "$back
 docker compose exec -T database pg_restore --list < "$backup"
 ```
 
+数据库导出不含图片与登录凭据。请在导出前协调暂停写入，同一批次备份三份数据。以下命令沿用上面的 backup 变量和受保护目录。旧版没有账号卷时仅备份已有的数据。账号归档包含敏感散列值，不得放入仓库或公开共享。
+
+```bash
+docker compose exec -T backend tar -C /app/media -cf - . > "$backup.media.tar"
+tar -tf "$backup.media.tar" > /dev/null
+docker compose exec -T backend tar -C /app/accounts -cf - . > "$backup.accounts.tar"
+tar -tf "$backup.accounts.tar" > /dev/null
+```
+
 恢复演练在新的隔离 Compose 项目中执行。替换示例项目名并保持每次演练独立。新建数据库时只启动 database，等待 pg_isready 成功再恢复。以下命令使用上一步的 backup 变量。恢复目标需为空，禁止覆盖共享库。
 
 ```bash
 docker compose -p restore-check up -d --wait database
 docker compose -p restore-check exec -T database pg_restore -U postgres -d kindergarten --exit-on-error --no-owner --no-privileges < "$backup"
 docker compose -p restore-check run --rm --build -e SEED_DEMO=false migrate
+docker compose -p restore-check run --rm -T --build --no-deps backend tar -C /app/media -xf - < "$backup.media.tar"
+docker compose -p restore-check run --rm -T --no-deps backend tar -C /app/accounts -xf - < "$backup.accounts.tar"
 docker compose -p restore-check exec database psql -U postgres -d kindergarten -c 'SELECT path, title FROM web.servable_page;'
 docker compose -p restore-check down
 ```
@@ -219,4 +239,4 @@ ssh -N -L 127.0.0.1:18080:127.0.0.1:8080 用户名@服务器地址
 
 ## 9. 给接手 Agent 的交接格式
 
-记录工作副本、Git 分支、Compose 项目名、模式、改动服务、是否迁移、执行命令和可复查结果。敏感信息使用变量名。清楚说明哪些检查只验证了配置、哪些已在引擎上实际运行、哪些已在浏览器验证。当前范围是受控联调站，公网域名、HTTPS、管理端登录及写入权限另行配置。
+记录工作副本、Git 分支、Compose 项目名、模式、改动服务、是否迁移、执行命令和可复查结果。敏感信息使用变量名。清楚说明哪些检查只验证了配置、哪些已在引擎上实际运行、哪些已在浏览器验证。第 7 节针对内部联调站。独立预览站另见[加密预览](https.md)，账号交接见[工作台手册](admin.md)。

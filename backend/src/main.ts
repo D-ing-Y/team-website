@@ -2,8 +2,11 @@ import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PublicController } from './public.controller.js';
+import { ActivationController, AdminController, SessionController } from './admin.controller.js';
+import { Editor } from './editor.js';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 
-@Module({ controllers: [PublicController] })
+@Module({ controllers: [PublicController, SessionController, AdminController, ActivationController], providers: [Editor] })
 class AppModule {}
 
 async function bootstrap() {
@@ -13,7 +16,8 @@ async function bootstrap() {
     }
   }
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.useBodyParser('json', { limit: '512kb' });
   app.enableShutdownHooks();
   await app.listen(3000, '0.0.0.0');
 }

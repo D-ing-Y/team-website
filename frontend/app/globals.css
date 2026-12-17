@@ -31,7 +31,10 @@ h1, h2, p { margin: 0; }
   display: flex;
   align-items: center;
 }
-.masthead { min-height: 90px; gap: clamp(24px, 4vw, 70px); }
+.masthead { min-height: 90px; gap: clamp(20px, 3vw, 60px); flex-wrap: wrap; padding-block: 12px; }
+.brand, .preview-tag, .foot { overflow-wrap: anywhere; }
+.foot span, details p { white-space: pre-line; }
+.foot a { flex: none; }
 .masthead a, .hero a, .foot a, .read-link, .reading-links a { text-decoration: none; }
 .brand {
   gap: 11px;
@@ -41,7 +44,7 @@ h1, h2, p { margin: 0; }
   font-weight: 700;
   letter-spacing: .06em;
 }
-.sprout { width: 49px; height: auto; flex: none; }
+.sprout { width: 49px; height: 49px; object-fit: contain; flex: none; }
 .navigation { gap: clamp(25px, 3.3vw, 58px); }
 .navigation a { padding: 11px 0; position: relative; font-size: 16px; letter-spacing: .07em; }
 .navigation [aria-current] { font-weight: 700; }
@@ -76,6 +79,7 @@ h1, h2, p { margin: 0; }
 .hero { position: relative; background: #ffedce; }
 .hero img { display: block; width: 100%; height: auto; }
 .hero-copy {
+  font-size: 4.55vw;
   position: absolute;
   inset: 0 55% 14% 0;
   display: flex;
@@ -112,12 +116,22 @@ h1, h2, p { margin: 0; }
 .hero-copy a:hover { background: #28704e; }
 .hero-copy a span, .read-link span { font-size: 1.35em; line-height: 1; }
 
+.unavailable { padding-block: 40px; }
+.hero.photo img { aspect-ratio: 2.8; object-fit: cover; }
+.hero.photo::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #173226c9, transparent 76%); }
+.photo .hero-copy { color: white; inset-block-end: 0; }
+.photo .hero-copy a { background: #fffdf5; color: var(--green); }
+.plain .hero-copy { position: static; padding: 5vw 3vw; }
+.hero-copy a { max-width: 98%; overflow-wrap: anywhere; }
 .columns {
   display: grid;
   grid-template-columns: 1.35fr 1fr;
   gap: 8%;
   padding-block: clamp(44px, 4.5vw, 78px) 88px;
 }
+.columns.single { grid-template-columns: 1fr; }
+.reversed:not(.single) { grid-template-columns: 1fr 1.35fr; }
+.reversed #questions { order: -1; }
 .notice, #questions { min-width: 0; overflow-wrap: anywhere; }
 h1, h2 {
   font: 700 clamp(28px, 2.4vw, 36px)/1.4 var(--brush);
@@ -180,11 +194,11 @@ footer { background: #eff3e9; color: #4b6357; }
 @media (max-width: 900px) {
   .wrap { width: 89%; }
   .masthead { min-height: 78px; gap: 24px; }
-  .sprout { width: 40px; }
+  .sprout { width: 40px; height: 40px; }
   .preview-tag { padding-left: 18px; }
   .columns { gap: 6%; grid-template-columns: 1.15fr 1fr; }
   .foot { gap: 16px; }
-  .foot strong, .foot a { white-space: nowrap; }
+  .foot a { white-space: nowrap; }
 }
 
 @media (max-width: 740px) {
@@ -193,9 +207,9 @@ footer { background: #eff3e9; color: #4b6357; }
   .navigation a { font-size: 15px; }
   .preview-tag { font-size: 12px; border: none; padding-left: 0; }
   .brand { gap: 6px; font-size: 22px; letter-spacing: .02em; }
-  .sprout { width: 36px; }
-  .columns { display: block; padding: 38px 0 50px; }
-  #questions { margin-top: 42px; }
+  .sprout { width: 36px; height: 36px; }
+  .columns { display: flex; flex-direction: column; gap: 42px; padding: 38px 0 50px; }
+  .navigation { gap: 12px; overflow-wrap: anywhere; }
   #questions h2 { margin-bottom: 10px; }
   .notice p, summary { font-size: 16px; }
   .reading { width: 89%; padding-block: 22px 56px; }
@@ -222,7 +236,12 @@ footer { background: #eff3e9; color: #4b6357; }
     height: 25px;
     background: linear-gradient(#ffedce, transparent);
   }
-  .hero-copy p { font-size: 8vw; letter-spacing: .02em; }
+  .hero-copy { font-size: 8vw; }
+  .hero-copy p { letter-spacing: .02em; }
+  .hero.photo img { width: 100%; aspect-ratio: 1.72; }
+  .hero.photo::before, .plain .hero-copy::after, .photo .hero-copy::after { display: none; }
+  .photo .hero-copy { color: var(--green); padding-bottom: 32px; }
+  .photo .hero-copy a { color: white; background: var(--green); }
   .hero-copy p br { display: none; }
   .hero-copy p span { margin-left: .16em; }
   .hero-copy a { margin-top: 24px; font-size: 14px; padding: .75em 1.45em; }

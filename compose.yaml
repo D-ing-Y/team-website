@@ -36,6 +36,7 @@ services:
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD:?管理员密码不能为空}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?业务账号密码不能为空}
+      EDITOR_DB_PASSWORD: ${EDITOR_DB_PASSWORD:-}
       SEED_DEMO: ${SEED_DEMO:-false}
     depends_on:
       database:
@@ -51,6 +52,12 @@ services:
       <<: *pg-client
       PGUSER: website_reader
       PGPASSWORD: ${APP_DB_PASSWORD:?业务账号密码不能为空}
+      EDITOR_DB_PASSWORD: ${EDITOR_DB_PASSWORD:-}
+      SITE_NAME: ${SITE_NAME:-示范幼儿园}
+      SEED_DEMO: ${SEED_DEMO:-false}
+    volumes:
+      - site_images:/app/media
+      - site_accounts:/app/accounts
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -60,7 +67,8 @@ services:
 
   frontend:
     build:
-      context: ./frontend
+      context: .
+      dockerfile: frontend/Dockerfile
       target: runtime
     restart: unless-stopped
     environment:
@@ -75,7 +83,8 @@ services:
 
   admin:
     build:
-      context: ./admin
+      context: .
+      dockerfile: admin/Dockerfile
       target: runtime
     restart: unless-stopped
     healthcheck:
@@ -100,3 +109,5 @@ services:
 
 volumes:
   postgres_data:
+  site_images:
+  site_accounts:

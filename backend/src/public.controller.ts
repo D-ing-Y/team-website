@@ -6,10 +6,15 @@ import {
   Logger,
   NotFoundException,
   OnModuleDestroy,
+  Param,
   Query,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Pool } from 'pg';
+import { decodeDocument, decodeHome, initialHome, uuid } from './content.js';
+import { initialPage, keys, schema, withSampleDetails } from './guide.js';
+import type { Admissions, GuideBook } from '../../shared/site.js';
+import { image } from './images.js';
 
 interface PublishedPage {
   path: string;
@@ -48,6 +53,61 @@ export class PublicController implements OnModuleDestroy {
     }
   }
 
+  @Get('home')
+  @Header('Cache-Control', 'no-store')
+  async home() {
+    try {
+      const { rows: [page] } = await this.db.query<PublishedPage & { images: string[] }>(
+        `SELECT title, body, ARRAY(SELECT m.source_id FROM web.servable_media m
+          WHERE m.revision_id=p.revision_id AND m.object_key='site/' || m.source_id::text || '.webp') images
+          FROM web.servable_page p WHERE path=$1`, ['/'],
+      );
+      if (!page) return initialHome();
+      const home = decodeHome(page.title, page.body);
+      for (const slot of ['hero', 'logo'] as const) {
+        if (uuid.test(home[slot]) && !page.images.includes(home[slot])) home[slot] = 'none';
+      }
+      return home;
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取首页');
+    }
+  }
+
+  @Get('guide')
+  @Header('Cache-Control', 'no-store')
+  async guide(): Promise<GuideBook> {
+    try {
+      const { rows } = await this.db.query<PublishedPage & { images: string[] }>(
+        `SELECT path,title,body,published_at,ARRAY(SELECT m.source_id FROM web.servable_media m
+          WHERE m.revision_id=p.revision_id AND m.object_key='site/' || m.source_id::text || '.webp') images
+          FROM web.servable_page p WHERE path=ANY($1::text[])`, [keys.map(k => '/' + k)],
+      );
+      const pages: GuideBook['pages'] = {};
+      for (const key of keys) {
+        const row = rows.find(r => r.path === '/' + key);
+        if (!row && (key === 'admissions' || process.env.SEED_DEMO !== 'true')) continue;
+        if (row && key !== 'admissions' && !row.body.blocks.some(b => b.type === 'guide')) continue;
+        let page: Admissions;
+        try {
+          page = row ? withSampleDetails(key, decodeDocument(key, row.title, row.body) as Admissions) : initialPage(key);
+        } catch { continue; } // 未支持的旧版格式不作为新栏目展示。
+        if (page.guide && !page.guide.visible) continue;
+        for (const item of page.guide?.items ?? []) {
+          if (uuid.test(item.image) && !row?.images.includes(item.image)) item.image = 'none';
+        }
+        pages[key] = { ...page, updated: row?.published_at.toISOString() ?? null };
+      }
+      return { pages, schema };
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取园所资料。');
+    }
+  }
+
+  @Get('images/:id')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  image(@Param('id') id: string) { return image(this.db, id); }
+
   @Get('pages')
   @Header('Cache-Control', 'no-store')
   async page(@Query('path') path: unknown) {
@@ -65,7 +125,7 @@ export class PublicController implements OnModuleDestroy {
     } catch {
       throw new ServiceUnavailableException('暂时无法读取页面');
     }
-    if (!page) {
+    if (!page || page.body.blocks.some(b => b.type === 'guide' && b.visible === false)) {
       throw new NotFoundException('页面尚未发布');
     }
 

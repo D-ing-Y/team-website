@@ -5,16 +5,16 @@
 | 模块 | 采用方案 | 选择依据与文件 |
 | --- | --- | --- |
 | 官网 | Next.js 16 App Router、React 19、TypeScript | 服务端输出可直接阅读的 HTML，适配招生简章与园所介绍。见 `frontend/app/`。 |
-| 管理端 | React 19、Vite 8、Ant Design 6 | 复用表单、状态和列表组件。首期提供公开内容检查页，静态产物位于 `/admin/`。 |
+| 管理端 | React 19、Vite 8、Ant Design 6 | 复用表单、状态和列表组件。工作台位于 `/admin/`，编辑首页图文与简章，预览复用官网组件。 |
 | 后端 | NestJS 12、TypeScript、node-postgres（pg 8） | 一个 API 应用，按业务逐步拆分模块。参数化 SQL 可直接沿用视图与触发器。 |
 | 数据库 | PostgreSQL 17、UTF-8、SQL 迁移 | 表结构、内容版本与发布规则由 `database/migrations/` 管理。 |
 | 运行与依赖 | Node.js 24 LTS、npm、TypeScript 5.9 | 三个应用独立安装，精确依赖由各自的 `package-lock.json` 锁定。 |
-| 入口与部署 | Nginx 1.30、Docker Engine、Compose v2 | 单个回环入口，统一转发官网、管理端、API。联调与开发共用服务名和镜像来源。 |
+| 入口与部署 | Nginx 1.30、Docker Engine、Compose v2 | 默认只监听本机，独立预览可叠加 [HTTPS 配置](docs/https.md)。网关统一转发官网、管理端、API。 |
 | 接口与协作 | HTTP JSON、OpenAPI 3.0.3、GitHub PR | `docs/openapi.yaml` 是前后端共享的请求与响应约定。 |
 
 ## 选型变更
 
 - Node 主版本要同步核对 `.nvmrc`、三个应用的 package.json、Dockerfile 和锁文件。基础镜像按受支持的版本线更新补丁，锁文件固定应用依赖。需要二进制完全可复现的发布应记录镜像摘要。
 - 数据库升级主版本需要单独的备份、恢复演练和迁移计划。PostgreSQL 17 的数据目录使用 `/var/lib/postgresql/data`。
-- 首期接口仅提供公开只读能力。后台写入、登录鉴权、文件存储、异步任务和多园区能力按需求单独设计。引入缓存或队列时说明当前瓶颈、数据一致性和故障恢复方式。
+- 公开接口保持只读。后台通过独立编辑角色和单实例会话写入现有五表，使用 sharp 校验、转码并清理图片元数据，文件留在 Docker 具名卷。未新增框架或基础服务。详见[工作台说明](docs/admin.md)。
 - 新选型在 PR 中列明变更理由、影响模块、迁移与回退步骤，负责人确认后更新本文及运行配置。

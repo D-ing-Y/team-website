@@ -1,21 +1,16 @@
-import Bulletin from "../bulletin";
+import Bulletin, { getBulletin } from '../bulletin';
+import { getHome, getGuide } from '../home';
+import { Site } from '../site';
 
-export const metadata = {
-  title: "招生简章",
-  description: "查看幼儿园当前发布的招生简章和发布时间。",
-};
+export async function generateMetadata() {
+  const [home, page] = await Promise.all([getHome(), getBulletin().catch(() => null)]);
+  return {
+    title: page?.title || home?.navAdmissions || '招生简章',
+    description: page?.body.blocks[0]?.text.slice(0, 180) || home?.description || undefined,
+  };
+}
 
-export default function Admissions() {
-  return (
-    <div className="reading">
-      <nav className="crumbs" aria-label="当前位置">
-        <a href="/">首页</a><span aria-hidden="true">/</span>招生简章
-      </nav>
-      <Bulletin />
-      <div className="reading-links">
-        <a href="/">← 返回首页</a>
-        <a href="/#questions">入园问答 →</a>
-      </div>
-    </div>
-  );
+export default async function Admissions() {
+  const [home, book] = await Promise.all([getHome(), getGuide()]);
+  return <Site home={home} detail book={book}><Bulletin book={book} /></Site>;
 }
