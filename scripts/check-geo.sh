@@ -31,3 +31,12 @@ check_compose exec -T backend node --input-type=module - http://gateway --connec
 check_compose stop collector detector
 check_compose run --rm --no-deps detector bash -ec 'Xvfb "$DISPLAY" -screen 0 1440x1000x24 -nolisten tcp -noreset & npm run typecheck && node --import tsx --test test/managed.test.ts && node --import tsx test/managed-replay.ts'
 check_compose run --rm --no-deps detector bash -ec 'Xvfb "$DISPLAY" -screen 0 1440x1000x24 -nolisten tcp -noreset & Xvfb :98 -screen 0 900x680x24 -nolisten tcp -noreset & TEST_LIVE_DESKTOP=1 node --import tsx --test test/live-desktop.test.ts test/recovery.test.ts && node --import tsx test/managed-live.ts'
+# Exercise the Windows protocol separately, with two simulated devices and no public ports.
+export DEVICE="$(openssl rand -hex 32)"
+check_compose run -T --rm --no-deps -e DEVICE -e GEO_DEVICE_DIGEST="$(digest DEVICE)" detector bash -ec '
+  export SITE_ORIGIN=http://127.0.0.1:3000 GEO_MANAGED=true QWEN_TRANSPORT=quark DOUBAO_TRANSPORT=native YUANBAO_TRANSPORT=native
+  export SERVICE="$GEO_API_KEY" ADMIN="$GEO_ADMIN_PASSWORD" TEST_FLEET_UI=1
+  export VAULT_DIR="$(mktemp -d)" VAULT_SECRET="$(node -p "crypto.randomBytes(32).toString(\"hex\")")"
+  Xvfb "$DISPLAY" -screen 0 1440x1000x24 -nolisten tcp -noreset &
+  node --import tsx backend/main.ts &
+  node --input-type=module' < scripts/check-geo-fleet.mjs

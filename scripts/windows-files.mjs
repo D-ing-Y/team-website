@@ -8,7 +8,7 @@ export const modules = [
   ...['classic','kimi','page-utils','server','session','wenxin'].map(name => 'apps/geo-worker/platforms/' + name),
 ];
 export const scripts = [
-  'windows/start.mjs','windows/desktop.mjs','browser/chrome.mjs','connection/link.mjs',
+  'windows/agent.mjs','windows/preferences.mjs','windows/host.mjs','windows/start.mjs','windows/desktop.mjs','browser/chrome.mjs','connection/link.mjs',
   'quark/start.mjs','quark/windows.mjs','quark/page.js',
 ];
 export const commands = ['GEO-Worker.cmd','GEO-Link.cmd','GEO-Start.cmd'];

@@ -112,13 +112,15 @@ website_geo exec -T backend node --input-type=module - http://gateway --connecte
 | 独立站服务 | 运行内容 | 运行边界 |
 | --- | --- | --- |
 | storage | PostgreSQL 17，数据库 detector | 仅站内网络访问，使用 detector_data 卷 |
-| migrate | 独立数据库迁移至 `002_windows_platforms.sql`、角色授权和客户绑定 | 等 storage 健康，成功退出后启动 api |
+| migrate | 独立数据库迁移至 `003_collectors.sql`、角色授权和客户绑定 | 等 storage 健康，成功退出后启动 api |
 | api | 管理员会话、平台配置、客户任务、回传与用量 | 密钥使用 vault 加密卷，服务接口按客户凭证校验 |
 | doubao、qwen、yuanbao | 独立平台进程 | 原浏览器使用独立登录卷。夸克模式的 qwen 只接收本机扩展的回传，旧登录卷保留 |
 
 ### Windows 原生采集端
 
-[Windows 原生采集端](geo-windows.md)独立于 Compose。在 Windows 专用桌面双击 `F:\GEO\GEO-Worker.cmd` 默认启动千问夸克和豆包、腾讯元宝、Kimi、百度文心四个专用 Chrome。可在启动器进程中用 `GEO_WINDOWS_PLATFORMS` 选择子集。服务只监听 `127.0.0.1:3101–3105`。登录与图形验证由管理员在各平台原窗口处理。
+云端发布包沿用 `GEO_DEVICE_DIGEST` 绑定首台 Windows。先停止提交任务，等待批次结束并按部署手册备份。沿用原 Compose 项目名、配置及卷，先运行新版 migrate，再更新 api。003 新增设备与执行记录表，取消全站仅允许一个运行中批次的限制。云端只运行一个 API 实例。之后通过「采集管理」登记其他设备，无需重启 API 或开放新端口。
+
+[Windows 桌面采集端](geo-installer.md)独立于 Compose。安装后打开「联问 GEO 采集端」，在平台管理中登录或接管，在连接配置中测试云端。客户端内置 Node.js，主动发起 WSS 连接。本机服务仅监听 `127.0.0.1:3101–3105`。调试用的[便携包](geo-windows.md)保留旧启动脚本，两者不能同时运行。
 
 同机 Windows 维护站可通过 `GEO_NATIVE_KEY_FILE` 和各平台回环地址接入，详见[连接设置](geo-windows.md#同机维护站连接)。Compose 保留原有的三路网页采集和 DeepSeek API，不注入这些 Windows 变量、挂载桌面资料或映射采集端口。容器内的 `127.0.0.1` 指向容器自身。Kimi、百度文心在默认 Docker 环境中显示暂不可用。独立发布包采用[Windows 主动出站的三端部署](geo-release.md)，不依赖共享 Docker 网络。不要向公网映射 3101–3105。
 

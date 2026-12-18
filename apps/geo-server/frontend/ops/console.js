@@ -1,5 +1,5 @@
 import { $, call, icon, message } from './common.js';
-import { refreshPlatforms, restoreTest, setCustomerTask, monitorPlatforms } from './platforms.js';
+import { initDevices, refreshPlatforms, restoreTest, setCustomerTask, monitorPlatforms } from './platforms.js';
 import { filterQuery, resetFilters, showOverview, showTasks, showUsage } from './reporting.js';
 
 for (const node of document.querySelectorAll('[data-icon]')) node.replaceWith(icon(node.dataset.icon));
@@ -21,6 +21,7 @@ async function refresh(automatic = false) {
   message('error');
   try {
     if (view === 'usage') {
+      if (!$('device-stats').hidden) await refreshPlatforms();
       const query = filterQuery();
       const data = await call('usage?' + query);
       if (current !== revision || query !== filterQuery()) return;
@@ -29,7 +30,7 @@ async function refresh(automatic = false) {
       const [tasks, usage, available] = await Promise.all([
         call('tasks?page=' + (view === 'tasks' ? page : 1)),
         view === 'overview' ? call('usage') : null,
-        view !== 'tasks' && !automatic ? refreshPlatforms() : ready,
+        !$('fleet').hidden || (view !== 'tasks' && !automatic) ? refreshPlatforms() : ready,
       ]);
       if (current !== revision) return;
       ready = available;
@@ -53,12 +54,14 @@ async function refresh(automatic = false) {
       $('refresh').disabled = $('apply').disabled = false;
       if (view !== 'usage') {
         pollTimer = setTimeout(() => {
-          if (!document.hidden && !$('modal').open) void refresh(true);
-        }, view === 'tasks' ? 5000 : 15000);
+          if (!document.hidden && !$('modal').open && !$('device-editor').open) void refresh(true);
+        }, view === 'tasks' || !$('fleet').hidden ? 5000 : 15000);
       }
     }
   }
 }
+
+$('device-editor').addEventListener('close', () => { if (!$('console').hidden) void refresh(); });
 
 function updateTitle() {
   const count = $('alerts').childElementCount;
@@ -94,7 +97,8 @@ document.addEventListener('visibilitychange', () => {
 $('modal').addEventListener('close', () => { if (view !== 'usage') void refresh(); });
 window.addEventListener('pagehide', () => { if ($('modal').open) $('modal').close(); });
 
-function enter() {
+function enter(session) {
+  if(session.fleet)initDevices();
   $('checking').hidden = $('entry').hidden = true;
   $('console').hidden = false;
   monitorPlatforms(updateTitle, count => {
@@ -115,7 +119,7 @@ $('signin').onsubmit = async event => {
   try {
     await call('login','POST',{username,password});
     $('signin').reset();
-    enter();
+    enter(await call('session'));
   } catch (error) {
     message('auth-error', error.message);
     $('password').focus();
@@ -134,7 +138,8 @@ $('logout').onclick = async () => {
 };
 
 try {
-  if ((await call('session')).authenticated) enter();
+  const session=await call('session');
+  if (session.authenticated) enter(session);
 } catch (error) {
   if (error.status !== 401) message('auth-error', error.message);
 }

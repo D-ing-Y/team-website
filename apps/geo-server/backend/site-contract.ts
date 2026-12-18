@@ -30,4 +30,5 @@ export const managedRun = requestSchema.extend({
   platforms:selection(platforms),
   questions:z.array(z.string().max(4000).regex(/\S/).refine(v => !v.includes('\0') && !/[\uD800-\uDFFF]/u.test(v))).min(1).max(10),
 });
+export const internalRun = managedRun.extend({deviceId:runId.optional()});
 export const detectionRequest = managedRun.extend({ requestId:runId });

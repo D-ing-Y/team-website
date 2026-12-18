@@ -38,9 +38,10 @@ export function classic(platform: 'doubao' | 'yuanbao'): NativeAdapter {
             Object.assign(turn, hooks);
             ctx.beforeSend();
           });
-      // Doubao can show a challenge after it has created the thread but
-      // before mounting an answer. Preserve only a sole, exact original prompt.
-      if (!bound && platform === 'doubao' && result.error === 'login_after_send') {
+      // A click acknowledgement or the first DOM read can fail after the prompt
+      // landed. Only the original, unique prompt in a new thread permits a read.
+      if (!bound && platform === 'doubao' &&
+          ['login_after_send','send_uncertain','answer_interrupted'].includes(result.error ?? '')) {
         const path = formalConversation(platform, page);
         const prompts = page.locator(selectors.doubao.user).filter({visible:true});
         const matched = await prompts.evaluateAll((nodes, expected) => {

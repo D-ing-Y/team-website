@@ -1,7 +1,8 @@
 import { openapi as original } from './openapi.js';
 import { platforms, browserPlatformSchema, webPlatformSchema, runSchema, createdSchema } from '../../../packages/contracts/types.js';
 import { z } from 'zod';
-import { detectionRequest, managedRun } from './site-contract.js';
+import { deviceSettings, enrollDevice } from './collectors.js';
+import { detectionRequest, internalRun } from './site-contract.js';
 
 const json = (schema: object) => ({'application/json': {schema}});
 const ref = (type: string) => ({ $ref: '#/components/schemas/' + type });
@@ -24,7 +25,7 @@ const loginPaths = Object.fromEntries(Object.entries(original.paths)
   .filter(([path])=>path.startsWith('/site/') && !path.startsWith('/site/login/'))
   .map(([path,methods])=>[path.replace('/site/','/ops/'),Object.fromEntries(Object.entries(methods)
     .map(([method,spec])=>[method,{...spec,security:session,
-      ...(path==='/site/runs' ? {requestBody:{required:true,content:json(schema(managedRun))}} : {}),
+      ...(path==='/site/runs' ? {requestBody:{required:true,content:json(schema(internalRun))}} : {}),
       summary:spec.summary.replace('当前浏览器的','维护站的').replace('个人配置','统一账号').replace('自己的','内部'),
       responses:{...spec.responses,...opsErrors}}]))]));
 const web={type:'string',enum:browserPlatformSchema.options};
@@ -45,7 +46,7 @@ const task = object({id:text,customerId:text,customerName:text,createdAt:{type:'
 const usage = object({customers:list(object({id:text,name:text})),items:list(object({day:date,customerId:text,
   customerName:text,platform,valid:count,failed:count,total:count}))});
 export const managedOpenapi = {
-  openapi:'3.0.3',info:{title:'GEO 检测中心',version:'2.2.0',
+  openapi:'3.0.3',info:{title:'GEO 检测中心',version:'2.3.0',
     description:'独立部署。客户由服务凭证确定，运维操作仅限管理员会话。任务号是客户范围内的请求 UUID。'},
   security:[{service:[]}],
   components:{securitySchemes:{
@@ -66,6 +67,22 @@ export const managedOpenapi = {
     '/v2/runs/{id}/ack':{post:{summary:'完成入库后幂等确认并清理原文',parameters:[pathId,expected],
       responses:{200:ok('已清理',object({ok:bool})),409:{description:'任务尚未结束'},404:{description:'任务不存在'},...errors}}},
     ...loginPaths,
+    '/ops/devices':{
+      get:{summary:'采集机、平台余量、近期执行记录和今日统计。非云端模式返回 managed=false',security:session,
+        parameters:[param('deviceId',{type:'string',format:'uuid'})],
+        responses:{200:ok('设备监测',{type:'object',required:['managed'],properties:{
+          managed:bool,items:list({type:'object',properties:{...schema(deviceSettings).properties,id:text,
+            version:{type:'string',nullable:true},online:bool,connectedAt:{type:'integer',nullable:true},lastSeen:{type:'integer',nullable:true},
+            platforms:list(object({platform:web,state:text,busy:bool,ready:bool,idle:bool}))}}),
+          attempts:list(object({id:text,deviceId:text,device:text,runId:text,questionIndex:count,platform:web,internal:bool,
+            resumed:bool,startedAt:text,endedAt:{type:'string',nullable:true},outcome:{type:'string',nullable:true},reason:{type:'string',nullable:true}})),
+          today:list(object({deviceId:text,platform:web,attempts:count,valid:count,seconds:{type:'number'}}))
+        }}),...opsErrors}},
+      post:{summary:'用 SHA-256 摘要登记独立的采集设备',security:session,requestBody:{required:true,content:json(schema(enrollDevice))},
+        responses:{201:ok('已登记',object({id:text})),409:{description:'已登记该凭证'},...opsErrors}}},
+    '/ops/devices/{id}':{put:{summary:'修改设备调度策略和授权',security:session,parameters:[pathId],
+        requestBody:{required:true,content:json(schema(deviceSettings))},
+        responses:{200:ok('已保存',object({id:text})),404:{description:'未找到设备'},409:{description:'存在在途任务'},...opsErrors}}},
     '/ops/alerts':{get:{summary:'当前任务需要处理的异常与恢复截止时间',security:session,
       responses:{200:ok('管理员告警',object({items:list(object({platform:web,reason:text,
         deadline:{type:'string',format:'date-time'},questionIndex:count,stage:{type:'string',enum:['before_send','after_send']}}))})),...opsErrors}}},
@@ -74,10 +91,10 @@ export const managedOpenapi = {
       post:{summary:'断开指定平台账号',security:session,parameters:webPath,
         requestBody:{required:true,content:json(object({action:{type:'string',enum:['disconnect']}}))},
         responses:{200:ok('状态',state),409:{description:'任务或接管进行中'},...opsErrors}}},
-    '/ops/quark':{post:{summary:'暂停或交还本机夸克采集',security:session,
+    '/ops/quark':{post:{summary:'非设备集群模式暂停或交还本机夸克采集',security:session,
       requestBody:{required:true,content:json(object({action:{type:'string',enum:['open','close']}}))},
       responses:{200:ok('夸克接管状态',quarkState),404:{description:'未启用夸克'},503:{description:'采集服务未连接'},...opsErrors}}},
-    '/ops/native/{platform}':{post:{summary:'暂停或交还 Windows 专用 Chrome 采集',security:session,
+    '/ops/native/{platform}':{post:{summary:'非设备集群模式暂停或交还专用 Chrome 采集',security:session,
       parameters:browserPath(web.enum.filter(p=>p!=='qwen')),
       requestBody:{required:true,content:json(object({action:{type:'string',enum:['open','close']}}))},
       responses:{200:ok('Windows 接管状态',nativeState),404:{description:'未启用本机浏览器'},503:{description:'采集服务未连接'},...opsErrors}}},
@@ -88,13 +105,13 @@ export const managedOpenapi = {
       delete:{summary:'释放对应接管并恢复检测',security:session,parameters:webPath,
         requestBody:{required:true,content:json(object({path:text}))},
         responses:{200:ok('已释放',object({ok:bool})),...opsErrors}}},
-    '/ops/session':{get:{summary:'检查维护站会话',security:[],responses:{200:ok('会话状态',entry)}}},
+    '/ops/session':{get:{summary:'检查维护站会话',security:[],responses:{200:ok('会话状态',{type:'object',required:['authenticated'],properties:{authenticated:bool,fleet:bool}})}}},
     '/ops/login':{post:{summary:'管理员登录',security:[],requestBody:{required:true,
       content:json(object({username:text,password:{type:'string',writeOnly:true}}))},
       responses:{200:ok('签发会话',entry),429:{description:'登录尝试过多'},...opsErrors}}},
     '/ops/logout':{post:{summary:'注销会话',security:session,responses:{200:ok('已注销',entry),...opsErrors}}},
     '/ops/tasks':{get:{summary:'客户任务和异常统计，每页二十条',security:session,parameters:[param('page',{type:'integer',minimum:1})],
-      responses:{200:ok('任务列表',object({items:list(task),total:count})),...opsErrors}}},
+      responses:{200:ok('任务列表',object({items:list(task),total:count,running:count})),...opsErrors}}},
     '/ops/usage':{get:{summary:'按北京时间汇总，默认当天',security:session,
       parameters:[param('start',date),param('end',date),param('customerId',{type:'string',format:'uuid'}),param('platform',platform)],
       responses:{200:ok('有效与无效次数',usage),...opsErrors}}},

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import type { Device } from './device.js';
 import { Runs } from './runs.js';
 import { askOfficial } from './official/index.js';
 import { credentialSchema, type Credential, type Vault } from './vault.js';
@@ -7,6 +8,7 @@ import { type LoginCommand, siteRun, managedRun } from './site-contract.js';
 import { desktopTransport, type workerClient } from './worker-client.js';
 
 export interface SiteOptions {
+  devices?:Device;
   secret: string;
   origin: string;
   vault: Vault;
@@ -36,8 +38,10 @@ export class Site {
     }
     const existing = this.lookup(profile);
     if (existing) return existing;
-    const { vault, workers, fetchImpl } = this.options;
+    const { vault, workers, fetchImpl, devices } = this.options;
     const runs = new Runs({
+      width: devices?.width.bind(devices),
+      dispatch: devices ? (p,q,signal,step,route)=>devices.ask(p,q,signal,profile,step,route) : undefined,
       timeoutMs: this.timeoutMs, pollMs:this.options.pollMs, recoveryMs:this.options.recoveryMs, held:this.options.held,
       // Native agents have already finished reading this turn's evidence.
       finalUnverified: p => desktopTransport(p) === 'native',
@@ -82,18 +86,20 @@ export class Site {
     return this.options.workers.login(platform, profile, command).catch(() => ({ state: 'offline' }));
   }
 
-  async submit(profile: string, input: unknown) {
+  async submit(profile: string, input: unknown, deviceId?:string) {
     const payload = (this.options.recoveryMs ? managedRun : siteRun).safeParse(input);
     if (!payload.success) throw new BadRequestException('请选择平台并输入 1 至 10 条非空问题');
     const { questions, platforms } = payload.data;
     const { workers, vault } = this.options;
-    const checks = await Promise.all(platforms.map(async p => isWeb(p)
+    const checks = await Promise.all(platforms.map(async p => deviceId
+      ? isWeb(p) && this.options.devices?.ready(p,profile,deviceId)
+      : isWeb(p)
       ? (!!this.options.recoveryMs && !desktopTransport(p)) || workers.ready(p, AbortSignal.timeout(45_000), profile).catch(() => false)
       : !!(await vault.get(profile, p))));
     if (!checks.every(Boolean)) throw new ConflictException('请刷新连接状态，先完成所选平台的配置或登录');
     const runs = this.queue(profile);
-    if (runs.running) throw new ConflictException('当前工作区有测试执行中，请等待完成');
-    return runs.submit(questions, platforms);
+    if (runs.running && !this.options.devices) throw new ConflictException('当前工作区有测试执行中，请等待完成');
+    return runs.submit(questions, platforms,undefined,undefined,{deviceId});
   }
 
   result(profile: string, id: string) {

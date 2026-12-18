@@ -30,10 +30,21 @@ try {
     }
     assert(digest(device.token)===read('device-id.txt').trim());
     assert(device.url.startsWith('wss://') && device.platforms.length>0);
-    const check=run(join(root,'node-runtime','node.exe'),['windows/desktop.mjs','--check'],{
+    assert(!existsSync(join(root,'GEO-Start.cmd')));
+    const check=run(join(root,'LianwenGEO.exe'),['--self-test'],{
       cwd:join(root,'worker'),env:{...process.env,NODE_PATH:'',NODE_OPTIONS:''}
     });
-    assert.equal(check.status,0);
+    assert.equal(check.status,0,existsSync(join(root,'data/desktop-check.txt')) ? read('data/desktop-check.txt') : 'No WPF diagnostics');
+    assert.match(read('data/desktop-check.txt'),/six views OK/);
+    assert.match(read('data/desktop-check.txt'),/settings saved/);
+    const saved=JSON.parse(read('data/desktop.json'));
+    assert.equal(saved.url,device.url);
+    assert.deepEqual(saved.platforms,device.platforms);
+    assert(!saved.token);
+    for (const item of ['data/events.json','data/desktop-check.txt']) {
+      assert(!read(item).includes(device.token) && !read(item).includes(key));
+    }
+    assert(!existsSync(join(root,'worker/windows/desktop.mjs')));
     const acl=run(join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe'),
       ['-NoProfile','-NonInteractive','-Command',`
         $ErrorActionPreference='Stop'

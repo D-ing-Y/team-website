@@ -104,7 +104,7 @@ def device(digest):
         target = Path(tmp)/'new'
         create(target,changed)
         target.replace(file)
-    print('已更新唯一设备授权。确认旧机空闲并停止其连接后，重新执行 bash geo.sh up --edge 生效。')
+    print('已更新首台设备授权。新增设备应在采集管理中登记。确认旧机空闲并停止其连接后，重新执行 bash geo.sh up --edge 生效。')
 
 if os.getuid()==0 or os.getgid()==0:
     fail('请使用持有配置目录的非 root 普通操作员账户执行初始化。')

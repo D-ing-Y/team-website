@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { z } from 'zod';
 
-const ports = { qwen:3101, doubao:3102, yuanbao:3103, kimi:3104, wenxin:3105 };
+export const ports = { qwen:3101, doubao:3102, yuanbao:3103, kimi:3104, wenxin:3105 };
 const platform = z.enum(Object.keys(ports));
 const key = z.string().regex(/^[a-f0-9]{64}$/);
 const device = z.strictObject({
@@ -27,7 +27,6 @@ const command = z.discriminatedUnion('op', [
     question:z.string().max(4000).regex(/\S/).refine(s => !s.includes('\0') && !/\p{Surrogate}/u.test(s)),
     continuation:z.strictObject({key:z.string().min(1).max(200), resume:z.boolean()}),
   }),
-  z.strictObject({ ...shared, op:z.literal('takeover'), action:z.enum(['open','close']) }),
 ]);
 
 async function execute(task, workerKey, signal) {
@@ -47,12 +46,13 @@ async function execute(task, workerKey, signal) {
     return data;
   };
   if (op === 'ask') return local('/ask', {platform,profile,question:task.question,continuation:task.continuation});
-  // The takeover endpoint takes no platform field. Check identity before changing its state.
-  const state = await local('/ready?profile=' + profile);
-  return op === 'ready' ? state : local('/takeover', {profile,action:task.action});
+  return local('/ready?profile=' + profile);
 }
 
-export async function runLink({url, token, workerKey, platforms, onState = () => {}, signal = new AbortController().signal}) {
+export async function runLink({url, token, workerKey, platforms, ca, onState = () => {},
+  onTask = () => {}, accepting = () => true, intervalMs = 0, signal = new AbortController().signal}) {
+  const next = new Map();
+  const pending = new Set();
   if (!device.safeParse({url,token,platforms}).success || !key.safeParse(workerKey).success || token === workerKey)
     throw Error('请检查设备地址、平台列表及两份独立凭证。');
   let backoff = 1000;
@@ -60,7 +60,7 @@ export async function runLink({url, token, workerKey, platforms, onState = () =>
   while (!signal.aborted) {
     await new Promise(resolveClosed => {
       const socket = new WebSocket(url, {
-        headers:{Authorization:'Bearer ' + token}, followRedirects:false, handshakeTimeout:10_000,
+        ca, headers:{Authorization:'Bearer ' + token, 'X-Geo-Version':'2.1.0'}, followRedirects:false, handshakeTimeout:10_000,
         maxPayload:32*1024, perMessageDeflate:false,
       });
       const stop = () => socket.terminate();
@@ -99,16 +99,48 @@ export async function runLink({url, token, workerKey, platforms, onState = () =>
         if (seen.size > 1024) seen.delete(seen.values().next().value);
         const request = command.safeParse(raw);
         const result = {id,platform,ok:false};
-        if (request.success && platforms.includes(platform) && active < 32) {
+        const ask = request.success && request.data.op === 'ask';
+        const allowed = request.success && platforms.includes(platform) && active < 32 &&
+          (!ask || (accepting() && !pending.has(platform)));
+        if (allowed) {
           active++;
           try {
+            if (ask) {
+              pending.add(platform);
+              const delayMs = request.data.continuation.resume ? 0 : (next.get(platform) ?? 0) - Date.now();
+              if (delayMs > 0) {
+                onTask({id,platform,phase:'waiting'});
+                await delay(delayMs, undefined, {signal});
+              }
+              if (socket.readyState !== WebSocket.OPEN || signal.aborted) throw Error('Disconnected');
+              onTask({id,platform,phase:'running'});
+            }
             result.data = await execute(request.data, workerKey, signal);
             result.ok = true;
-          } catch { /* No replay or diagnostic payload on transport errors. */ }
-          finally { active--; }
+          } catch { /* Do not expose upstream errors, questions or credentials. */ }
+          finally {
+            active--;
+            if (ask) {
+              next.set(platform, Date.now()+intervalMs);
+              pending.delete(platform);
+            }
+          }
         }
-        // A lost reply must never be sent on another connection or trigger another ask.
-        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(result));
+        // Report only local transmission, never claim the server acknowledged a frame.
+        const finish = error => {
+          if (!allowed || !ask) return;
+          const data = result.data;
+          const phase = error ? 'disconnected' : !result.ok ? 'unreachable' :
+            data?.answer_status === 'completed' && data.answer?.trim?.() ?
+              (data.search_status === 'verified' ? 'verified' : 'unverified') :
+              ['partial','needs_login'].includes(data?.answer_status) ? data.answer_status : 'failed';
+          const reason = ['native_unbound','native_mismatch','native_draft','native_conflict','native_interrupted',
+            'send_uncertain','answer_interrupted','continuation_lost','worker_busy','input_failed','new_chat_failed'].includes(data?.error)
+            ? data.error : undefined;
+          onTask({id,platform,phase,...(reason?{reason}:{})});
+        };
+        if (socket.readyState !== WebSocket.OPEN || signal.aborted) finish(true);
+        else socket.send(JSON.stringify(result), finish);
       });
     });
     if (signal.aborted) return;

@@ -336,3 +336,31 @@ test('豆包临时消息卸载后同页挂载正式消息，等待原题和来�
     assert.equal(await sends(page),'1');
   });
 });
+
+test('豆包点击回执丢失，仅凭新会话中唯一的原题续读，不重发', async t => {
+  await fixture(async page => {
+    const adapter = classic('doubao');
+    let binding: NativeContext['binding'];
+    const ctx: NativeContext = {
+      page, question:'虚构园雨后活动', resume:false, signal:AbortSignal.timeout(10000),
+      beforeSend() {}, saveAnswer() {}, bind(url,turn) { binding={url,turn}; },
+    };
+    const button = page.getByTestId('chat_input_send_button');
+    const click = button.click;
+    t.mock.method(Object.getPrototypeOf(button), 'click', async function(this: typeof button, opts: Parameters<typeof click>[0]) {
+      const submit = !opts?.trial && await this.getAttribute('data-testid') === 'chat_input_send_button';
+      await click.call(this, opts);
+      if (submit) throw Error('click ack lost');
+    });
+    assert.equal((await adapter.ask(ctx)).error,'send_uncertain');
+    assert.ok(binding);
+    const result = await adapter.ask({...ctx,binding,resume:true});
+    assert.equal(result.answer, '测试回答 1');
+    assert.equal(await sends(page),'1');
+    await page.evaluate(()=>{document.body.dataset.mismatch='yes';});
+    binding=undefined;
+    assert.equal((await adapter.ask(ctx)).error,'send_uncertain');
+    assert.equal(binding,undefined);
+    assert.equal(await sends(page),'2');
+  });
+});

@@ -17,7 +17,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("联问 GEO 采集端安装程序")]
 [assembly: AssemblyProduct("联问 GEO")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("2.1.0.0")]
 
 internal static class Setup
 {
@@ -68,9 +68,9 @@ internal static class Setup
     private static Site Payload(string folder)
     {
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string[] required = { "GEO-Start.cmd", "GEO-Worker.cmd", "GEO-Link.cmd", "node-runtime/node.exe",
-            "node-runtime/LICENSE", "worker/package.json", "worker/package-lock.json", "worker/windows/desktop.mjs",
-            "worker/connection/link.mjs", "worker/windows/start.mjs", "worker/browser/chrome.mjs",
+        string[] required = { "LianwenGEO.exe", "node-runtime/node.exe",
+            "node-runtime/LICENSE", "worker/package.json", "worker/package-lock.json", "worker/windows/agent.mjs", "worker/windows/host.mjs", "worker/windows/preferences.mjs",
+            "worker/connection/link.mjs", "worker/browser/chrome.mjs",
             "worker/dist/apps/geo-worker/platforms/server.js", "worker/quark/start.mjs", "worker/node_modules/ws/package.json" };
         Site site = null;
         long size = 0;
@@ -133,13 +133,13 @@ internal static class Setup
         return acl;
     }
 
-    private static string Install(string root, Site custom)
+    private static string Install(string root, Site custom, string previous=null)
     {
         Require(Regex.IsMatch(root, @"^[A-Za-z]:\\") && root.Substring(2).IndexOf(':') < 0, "请选择本地绝对路径。");
         root = Path.GetFullPath(root).TrimEnd('\\');
         var disk = new DriveInfo(root.Substring(0,3));
         Require(disk.DriveType == DriveType.Fixed && disk.DriveFormat == "NTFS" && root.Length <= 96, "请选择本机 NTFS 固定盘中的较短路径。");
-        Require(!Directory.Exists(root) && !File.Exists(root), "目录已存在。请运行该目录中的 GEO-Start.cmd，或选择全新的目录。");
+        Require(!Directory.Exists(root) && !File.Exists(root), "目录已存在。请运行该目录中的 LianwenGEO.exe，或选择全新的目录。");
         var parent = Directory.GetParent(root);
         Require(parent != null && parent.Exists, "请先选择已有的父目录。");
         for (var part = parent; part != null; part = part.Parent)
@@ -164,6 +164,29 @@ internal static class Setup
             string data = Path.Combine(stage,"data");
             Directory.CreateDirectory(data);
             Directory.CreateDirectory(Path.Combine(stage, "temp"));
+            // Same-machine upgrades keep the protected identity and browser profiles in place.
+            // A new machine receives an independent token and an empty profile directory.
+            if (previous != null)
+            {
+                previous=Path.GetFullPath(previous).TrimEnd('\\');
+                var settings=Path.Combine(previous,"data","device.json");
+                Require(Regex.IsMatch(previous,@"^[a-zA-Z]:\\") && new DriveInfo(previous.Substring(0,3)).DriveType==DriveType.Fixed,
+                    "旧资料必须位于本机固定磁盘。");
+                for(var part=new DirectoryInfo(Path.GetDirectoryName(settings));part!=null;part=part.Parent)
+                    Require((part.Attributes & FileAttributes.ReparsePoint)==0,"资料目录不允许重定向。");
+                var info=new FileInfo(settings);
+                Require(info.Exists && info.Length<8192 && (info.Attributes & FileAttributes.ReparsePoint)==0 &&
+                    File.Exists(Path.Combine(previous,"data","worker.key")), "未找到原机设备配置。");
+                var saved=Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(settings,Utf8));
+                Require(saved["url"] as string==site.Url && Regex.IsMatch(saved["token"] as string,"^[0-9a-f]{64}$"),
+                    "旧设备的站点与安装包不一致。");
+                File.WriteAllText(Path.Combine(data,"profile-root.txt"),previous,Utf8);
+                string oldId;
+                using(var sha=SHA256.Create())oldId=Hex(sha.ComputeHash(Utf8.GetBytes((string)saved["token"])));
+                File.WriteAllText(Path.Combine(stage,"device-id.txt"),oldId+"\r\n",Utf8);
+                File.Delete(marker);
+                return oldId;
+            }
             string token = Secret();
             File.WriteAllText(Path.Combine(data,"worker.key"), Secret(), Utf8);
             File.WriteAllText(Path.Combine(data,"device.json"), Json.Serialize(new {
@@ -185,6 +208,20 @@ internal static class Setup
             catch (UnauthorizedAccessException) { }
             throw;
         }
+    }
+
+    private static void Shortcut(string root)
+    {
+        var file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"联问 GEO 采集端.lnk");
+        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        dynamic target=shell.CreateShortcut(file);
+        if(File.Exists(file) && !String.Equals(Path.GetFileName((string)target.TargetPath),"LianwenGEO.exe",StringComparison.OrdinalIgnoreCase))
+            throw new IOException("同名快捷方式已存在。请从安装目录打开 LianwenGEO.exe。");
+        target.TargetPath=Path.Combine(root,"LianwenGEO.exe");
+        target.Arguments="";
+        target.WorkingDirectory=root;
+        target.IconLocation=target.TargetPath+",0";
+        target.Save();
     }
 
     private static string DefaultFolder()
@@ -215,10 +252,12 @@ internal static class Setup
         var info = new Label { Text="已包含 Node.js 和采集程序。请在本机准备所需浏览器。\r\n千问使用夸克，其他网页平台使用 Chrome。", Bounds=new Rectangle(26,75,516,60) };
         var label = new Label { Text="安装到新的专用目录", Bounds=new Rectangle(26,146,510,25) };
         var path = new TextBox { Text=DefaultFolder(),Bounds=new Rectangle(26,176,510,32) };
-        var note = new Label { Text="只为当前账户安装。首次使用由团队登记设备。\r\n现有采集端和浏览器资料将保留。",Bounds=new Rectangle(26,221,521,62) };
+        var note = new Label { Text="只为当前账户安装。新设备首次使用需登记摘要。",Bounds=new Rectangle(26,221,521,62) };
         var start = new Button { Text="安装并启动", Bounds=new Rectangle(369,289,169,43), BackColor=Color.Teal, ForeColor=Color.White, FlatStyle=FlatStyle.Flat };
         var copy = new Button { Text="复制设备摘要", Bounds=new Rectangle(26,289,168,43), Visible=false };
         string digest = null;
+        var reuse = new CheckBox {Text="沿用这台电脑上的旧设备配置与浏览器资料",Bounds=new Rectangle(26,254,520,25)};
+
         copy.Click += delegate { try { Clipboard.SetText(digest); } catch { MessageBox.Show("请从安装目录的 device-id.txt 复制。"); } };
         start.Click += delegate {
             if (digest != null) { form.Close(); return; }
@@ -228,21 +267,32 @@ internal static class Setup
                 form.UseWaitCursor = true;
                 start.Text = "正在安装…";
                 form.Refresh();
-                digest = Install(path.Text.Trim(), site);
+                string previous=null;
+                if(reuse.Checked)
+                {
+                    using(var pick=new FolderBrowserDialog{Description="选择原设备的安装目录（含 data 文件夹）",ShowNewFolderButton=false})
+                    {
+                        if(pick.ShowDialog(form)!=DialogResult.OK)return;
+                        previous=pick.SelectedPath;
+                    }
+                }
+                digest = Install(path.Text.Trim(), site,previous);
+                reuse.Visible=false;
                 path.ReadOnly = true;
                 title.Text = "采集端已安装";
                 info.Text = "请将设备摘要交给 GEO 维护人员授权。\r\n平台登录和验证请在专用浏览器窗口中完成。";
-                label.Text = "下次启动请双击安装目录下的 GEO-Start.cmd";
+                label.Text = "下次启动请双击桌面上的联问 GEO 采集端";
                 copy.Visible = true;
-                note.Text = "设备摘要已保存到 device-id.txt。请勿复制或分享 data 目录。\r\n运行时请保持采集窗口打开。";
+                note.Text = "设备摘要已保存到 device-id.txt。请勿复制或分享 data 目录。\r\n关闭主窗口时默认最小化到系统托盘。";
                 var root = path.Text.Trim();
-                Process.Start(new ProcessStartInfo(Path.Combine(root,@"node-runtime\node.exe"),@"windows\desktop.mjs") {
-                    WorkingDirectory=Path.Combine(root,"worker"), UseShellExecute=false });
+                Shortcut(root);
+                Process.Start(new ProcessStartInfo(Path.Combine(root,"LianwenGEO.exe")){WorkingDirectory=root,UseShellExecute=false});
             }
             catch(Exception e) { MessageBox.Show(form,e.Message,"无法完成操作",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
             finally { form.UseWaitCursor = false; start.Text = digest == null ? "安装并启动" : "完成"; start.Enabled = true; }
         };
-        form.Controls.AddRange(new Control[]{title,info,label,path,note,start,copy});
+        form.Controls.AddRange(new Control[]{title,info,label,path,note,start,copy,reuse});
+        reuse.BringToFront();
         Application.Run(form);
     }
 
@@ -253,6 +303,12 @@ internal static class Setup
         {
             if (args.Length == 1 && args[0] == "--verify-only") { Payload(null); return 0; }
             if (args.Length == 2 && args[0] == "--install-only") { Install(args[1],null); return 0; }
+            if (args.Length == 3 && args[0] == "--install-existing")
+            {
+                Install(args[1],null,args[2]);
+                Shortcut(args[1]);
+                return 0;
+            }
             if (args.Length != 0) return 2;
             Show();
             return 0;

@@ -1,3 +1,4 @@
+import type { Collector,Collectors,Route } from './collectors.js';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -6,7 +7,7 @@ import { z } from 'zod';
 import type { SiteOptions } from './site.js';
 import { managedRun, workerState, type LoginState } from './site-contract.js';
 import { browserPlatformSchema, continuationSchema, failure, outcomeSchema, retryBeforeSend,
-  sourceSchema, type BrowserPlatform, type Continuation } from '../../../packages/contracts/types.js';
+  sourceSchema, type BrowserPlatform, type Continuation, type Outcome } from '../../../packages/contracts/types.js';
 
 const hex = /^[a-f0-9]{64}$/;
 const pull = z.strictObject({
@@ -36,104 +37,120 @@ const outcome = z.strictObject({
   citations: z.array(z.strictObject({ rank: z.number().int().positive(), url: link, tags: z.array(z.string()) })).optional(),
   diagnostics: metadata.optional(), measurement: metadata.optional(),
 }).transform(({ diagnostics, measurement, ...data }) => data);
-type Command = { op: 'ready' } | { op: 'takeover'; action: 'open' | 'close' }
+type Command = { op: 'ready' }
   | { op: 'ask'; question: string; continuation: Continuation };
 type Pending = { platform: BrowserPlatform; finish: (data?: unknown) => void };
 const budget = 10 * 60_000;
 
-// A single authenticated desktop pulls work. Nothing is queued for its successor.
-// Only these three operations cross the boundary, never a URL or a browser command.
+type Peer = {
+  config:Collector; socket?:WebSocket; platforms:Set<BrowserPlatform>;
+  states:Map<BrowserPlatform,LoginState>; active:Set<BrowserPlatform>;
+  pending:Map<string,Pending>; seen?:number; connected?:number; version?:string; last:number;
+};
+type Pin={deviceId:string;until:number};
+const offline: LoginState = {state:'offline'};
+
 export class Device {
-  private readonly expected: Buffer;
-  private readonly hub = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 1024 * 1024 });
-  private server?: Server;
-  private socket?: WebSocket;
-  private platforms = new Set<BrowserPlatform>();
-  private readonly pending = new Map<string, Pending>();
-  private readonly dispatched = new Map<string, number>();
+  private readonly hub = new WebSocketServer({noServer:true,perMessageDeflate:false,maxPayload:1024*1024});
+  private readonly peers=new Map<string,Peer>();
+  private readonly pins=new Map<string,Pin>();
+  private server?:Server;
+  private store?:Collectors;
+  private order=0;
 
-  constructor(digest: string) {
-    if (!hex.test(digest)) throw Error('Invalid device credential digest');
-    this.expected = Buffer.from(digest, 'hex');
+  constructor(private readonly digest:string) {
+    if(!hex.test(digest))throw Error('Invalid device credential digest');
+    this.configure({id:'00000000-0000-4000-8000-000000000001',name:'GEO-WIN-01',enabled:true,paused:false,
+      capacity:2,priority:5,disabled:[],digest});
   }
-
-  bind(server: Server) {
-    if (this.server) throw Error('Device already bound');
-    this.server = server;
-    server.on('upgrade', this.upgrade);
+  async init(store:Collectors){
+    this.store=store;
+    for(const config of await store.load(this.digest))this.configure(config);
   }
-
-  private readonly upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const reject = (status: string) => socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
-    socket.on('error', () => socket.destroy());
-    if (req.url !== '/device/v1') {
-      if (this.server?.listenerCount('upgrade') === 1) reject('404 Not Found');
-      return;
+  configure(config:Collector){
+    let node=this.peers.get(config.id);
+    if(!node){
+      node={config,platforms:new Set(),states:new Map(),active:new Set(),pending:new Map(),last:0};
+      this.peers.set(config.id,node);
     }
-    const token = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization ?? '')?.[1];
-    if (!token || req.headersDistinct.authorization?.length !== 1 || req.headers.origin !== undefined ||
-        !timingSafeEqual(this.expected, createHash('sha256').update(token).digest())) return reject('403 Forbidden');
-    if (this.socket) return reject('409 Conflict');
-    this.hub.handleUpgrade(req, socket, head, ws => this.connect(ws));
+    node.config=config;
+    if(!config.enabled && node.socket)this.drop(node,node.socket);
+    return {id:config.id};
+  }
+  busy(id:string){return !!this.peers.get(id)?.active.size;}
+  bind(server:Server){
+    if(this.server)throw Error('Device already bound');
+    this.server=server;
+    server.on('upgrade',this.upgrade);
+  }
+  private readonly upgrade=(req:IncomingMessage,socket:Duplex,head:Buffer)=>{
+    const reject=(status:string)=>socket.end('HTTP/1.1 '+status+'\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    socket.on('error',()=>socket.destroy());
+    if(req.url!=='/device/v1')return reject('404 Not Found');
+    const token=/^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization??'')?.[1];
+    if(!token || req.headersDistinct.authorization?.length!==1 || req.headers.origin!==undefined)return reject('403 Forbidden');
+    const digest=createHash('sha256').update(token).digest();
+    const node=[...this.peers.values()].find(n=>timingSafeEqual(Buffer.from(n.config.digest,'hex'),digest));
+    if(!node?.config.enabled)return reject('403 Forbidden');
+    if(node.socket)return reject('409 Conflict');
+    this.hub.handleUpgrade(req,socket,head,ws=>{
+      const version=req.headers['x-geo-version'];
+      node.version=typeof version==='string' && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version)?version:undefined;
+      this.connect(node,ws);
+    });
   };
-
-  private connect(ws: WebSocket) {
-    this.socket = ws;
-    let alive = true;
-    const heartbeat = setInterval(() => {
-      if (this.socket !== ws || !alive || !this.platforms.size) return this.drop(ws);
-      alive = false;
+  private connect(node:Peer,ws:WebSocket){
+    node.socket=ws;
+    node.connected=node.seen=Date.now();
+    const heartbeat=setInterval(()=>{
+      if(node.socket!==ws || !node.platforms.size || Date.now()-node.seen!>=45000)return this.drop(node,ws);
       ws.ping();
-    }, 15_000).unref();
-    ws.on('pong', () => { alive = true; });
-    ws.on('error', () => this.drop(ws));
-    ws.once('close', () => { clearInterval(heartbeat); this.drop(ws); });
-    ws.on('message', (data, binary) => {
-      if (this.socket !== ws) return;
-      if (binary) return this.drop(ws);
-      let raw: unknown;
-      try { raw = JSON.parse(data.toString()); } catch { return this.drop(ws); }
-      if (!this.platforms.size) {
-        const registration = pull.safeParse(raw);
-        if (!registration.success) return this.drop(ws);
-        this.platforms = new Set(registration.data.platforms);
+    },15000).unref();
+    ws.on('pong',()=>{if(node.socket===ws)node.seen=Date.now();});
+    ws.on('error',()=>this.drop(node,ws));
+    ws.once('close',()=>{clearInterval(heartbeat);this.drop(node,ws);});
+    ws.on('message',(frame,binary)=>{
+      if(node.socket!==ws || binary)return this.drop(node,ws);
+      let raw:unknown;
+      try{raw=JSON.parse(frame.toString());}catch{return this.drop(node,ws);}
+      if(!node.platforms.size){
+        const registration=pull.safeParse(raw);
+        if(!registration.success)return this.drop(node,ws);
+        node.platforms=new Set(registration.data.platforms);
         return;
       }
-      const parsed = reply.safeParse(raw);
-      if (!parsed.success) return this.drop(ws);
-      const result = parsed.data;
-      const call = this.pending.get(result.id);
-      if (!call) return; // Late or duplicate response.
-      if (call.platform !== result.platform) return this.drop(ws);
-      call.finish(result.ok ? result.data : undefined);
+      const msg=reply.safeParse(raw);
+      if(!msg.success)return this.drop(node,ws);
+      const result=msg.data;
+      const call=node.pending.get(result.id);
+      if(!call)return;
+      if(call.platform!==result.platform)return this.drop(node,ws);
+      call.finish(result.ok?result.data:undefined);
     });
   }
-
-  private drop(ws: WebSocket) {
-    if (this.socket !== ws) return;
-    this.socket = undefined;
-    this.platforms.clear();
-    for (const call of this.pending.values()) call.finish();
+  private drop(node:Peer,ws:WebSocket){
+    if(node.socket!==ws)return;
+    node.socket=undefined;
+    node.platforms.clear();
+    node.states.clear();
+    for(const call of node.pending.values())call.finish();
     ws.terminate();
   }
-
-  onModuleDestroy() {
-    this.server?.off('upgrade', this.upgrade);
-    if (this.socket) this.drop(this.socket);
+  onModuleDestroy(){
+    this.server?.off('upgrade',this.upgrade);
+    for(const n of this.peers.values())if(n.socket)this.drop(n,n.socket);
     this.hub.close();
-    this.dispatched.clear();
+    this.pins.clear();
   }
-
   // Undefined means definitely not dispatched. After ws.send, timeout, malformed
   // replies and socket loss all mean that a submission may already have occurred.
-  private send(platform: BrowserPlatform, profile: string | undefined, command: Command, signal: AbortSignal) {
-    const ws = this.socket;
-    if (!ws || ws.readyState !== WebSocket.OPEN || !this.platforms.has(platform) || !profile ||
-        !hex.test(profile) || signal.aborted || this.pending.size >= 32 || ws.bufferedAmount >= 512 * 1024) return;
-    const id = randomUUID();
+  private send(node:Peer, platform: BrowserPlatform, profile: string | undefined, command: Command, signal: AbortSignal,id=randomUUID()) {
+    const ws = node.socket;
+    if (!ws || ws.readyState !== WebSocket.OPEN || !node.platforms.has(platform) || !profile ||
+        !hex.test(profile) || signal.aborted || node.pending.size >= 32 || ws.bufferedAmount >= 512 * 1024) return;
     return new Promise<unknown>(resolve => {
       const finish = (data?: unknown) => {
-        if (!this.pending.delete(id)) return;
+        if (!node.pending.delete(id)) return;
         clearTimeout(timer);
         signal.removeEventListener('abort', abort);
         resolve(data);
@@ -141,50 +158,119 @@ export class Device {
       const abort = () => finish();
       const timer = setTimeout(abort, command.op === 'ask' ? budget : 12_000).unref();
       signal.addEventListener('abort', abort, { once: true });
-      this.pending.set(id, { platform, finish });
+      node.pending.set(id, { platform, finish });
       try {
-        ws.send(JSON.stringify({ id, platform, profile, ...command }), error => { if (error) this.drop(ws); });
-      } catch { this.drop(ws); }
+        ws.send(JSON.stringify({ id, platform, profile, ...command }), error => { if (error) this.drop(node,ws); });
+      } catch { this.drop(node,ws); }
     });
   }
 
-  private async status(platform: BrowserPlatform, signal: AbortSignal, profile?: string, action?: 'open' | 'close'): Promise<LoginState> {
-    const data = await this.send(platform, profile, action ? { op: 'takeover', action } : { op: 'ready' }, signal);
-    const parsed = state.safeParse(data);
-    if (!parsed.success || parsed.data.platform !== platform ||
-        parsed.data.transport !== (platform === 'qwen' ? 'quark' : 'native') ||
-        parsed.data.ready !== (parsed.data.state === 'ready') ||
-        (parsed.data.ready && (parsed.data.held || parsed.data.reason))) return { state: 'offline' };
-    return workerState.parse(parsed.data);
+  private available(node:Peer,p:BrowserPlatform){
+    const c=node.config;
+    return node.platforms.has(p)&&c.enabled&&!c.paused&&!c.disabled.includes(p);
   }
-
-  readonly workers: SiteOptions['workers'] = {
-    status: (platform, signal, profile) => this.status(platform, signal, profile),
-    ready: async (platform, signal, profile) => (await this.status(platform, signal, profile)).state === 'ready',
-    login: async () => ({ state: 'offline' }),
-    openLive: (platform, profile) => this.status(platform, AbortSignal.timeout(12_000), profile, 'open'),
-    closeLive: (platform, profile) => this.status(platform, AbortSignal.timeout(12_000), profile, 'close'),
-    ask: async (platform, question, signal, profile, continuation) => {
-      const step = continuationSchema.safeParse(continuation);
-      if (!step.success || !managedRun.shape.questions.element.safeParse(question).success) return failure('native_conflict');
-      const key = [platform, profile, step.data.key].join(':');
-      const now = Date.now();
-      for (const [id, until] of this.dispatched) if (until <= now) this.dispatched.delete(id);
-      // Retain only IDs, across reconnects, beyond the shared batch deadline.
-      if (!step.data.resume && this.dispatched.has(key)) return failure('send_uncertain');
-      if (!this.dispatched.has(key) && this.dispatched.size >= 4096) return failure('worker_busy');
-      const result = this.send(platform, profile, { op: 'ask', question, continuation: step.data }, signal);
-      if (!result) return failure('worker_not_configured');
-      this.dispatched.set(key, now + budget + 120_000);
-      const response = outcome.safeParse(await result);
-      if (!response.success) return failure('send_uncertain');
-      const data = response.data;
-      if ((data.answer_status === 'completed' && !data.answer.trim()) ||
-          (data.search_status === 'verified' && !data.search_evidence) ||
-          (data.search_evidence === 'source_panel' && !data.sources.length)) return failure('invalid_worker_response');
-      if (!step.data.resume && retryBeforeSend(data.error) && !data.answer &&
-          data.answer_status !== 'completed') this.dispatched.delete(key);
-      return data;
-    },
+  width(p:BrowserPlatform){
+    return [...this.peers.values()].filter(n=>this.available(n,p) && n.states.get(p)?.state==='ready'
+      && !n.active.has(p) && n.active.size<n.config.capacity).length;
+  }
+  private async probe(node:Peer,p:BrowserPlatform,signal:AbortSignal,profile?:string){
+    const ws=node.socket;
+    const data=state.safeParse(await this.send(node,p,profile,{op:'ready'},signal));
+    const s=data.data;
+    const value=s && s.platform===p && s.transport===(p==='qwen'?'quark':'native') &&
+      s.ready===(s.state==='ready') && !(s.ready && (s.held || s.reason)) ? workerState.parse(s) : offline;
+    if(ws!==node.socket)return offline;
+    node.states.set(p,value);
+    return value;
+  }
+  private async status(p:BrowserPlatform,signal:AbortSignal,profile?:string,deviceId?:string){
+    const nodes=[...this.peers.values()].filter(n=>(!deviceId||n.config.id===deviceId)&&this.available(n,p));
+    const statuses=await Promise.all(nodes.map(n=>this.probe(n,p,signal,profile)));
+    return statuses.find(s=>s.state==='ready')??statuses[0]??offline;
+  }
+  async inventory(profile:string){
+    const signal=AbortSignal.timeout(5000);
+    const items=await Promise.all([...this.peers.values()].map(async n=>{
+      await Promise.all([...n.platforms].map(p=>this.probe(n,p,signal,profile)));
+      const {digest,...config}=n.config;
+      return {...config,online:!!n.platforms.size,version:n.version??null,
+        connectedAt:n.socket?n.connected:null,lastSeen:n.seen??null,
+        platforms:[...n.platforms].map(platform=>{
+          const state=n.states.get(platform);
+          const busy=n.active.has(platform);
+          const ready=this.available(n,platform)&&state?.state==='ready';
+          return {platform,state:state?.reason||state?.state||'offline',busy,ready,
+            idle:ready&&!busy&&n.active.size<config.capacity};
+        })};
+    }));
+    return {items};
+  }
+  async ask(p:BrowserPlatform,question:string,signal:AbortSignal,profile?:string,step?:Continuation,route:Route={}){
+    if(!step || !continuationSchema.safeParse(step).success || !managedRun.shape.questions.element.safeParse(question).success)
+      return failure('native_conflict');
+    const key=[p,profile,step.key].join(':');
+    const now=Date.now();
+    for(const [id,pin] of this.pins)if(pin.until<=now)this.pins.delete(id);
+    const prior=this.pins.get(key);
+    if(!step.resume && prior)return failure('send_uncertain');
+    if(step.resume && !prior)return failure('native_unbound');
+    if(!prior && this.pins.size>=4096)return failure('worker_busy');
+    const target=prior?.deviceId??route.deviceId;
+    const candidates=[...this.peers.values()].filter(n=>(!target || n.config.id===target)&&this.available(n,p));
+    if(!candidates.length)return failure('worker_not_configured');
+    const node=candidates.filter(n=>!n.active.has(p)&&n.active.size<n.config.capacity &&
+      (step.resume || !this.store || n.states.get(p)?.state==='ready'))
+      .sort((a,b)=>b.config.priority-a.config.priority ||
+        a.active.size/a.config.capacity-b.active.size/b.config.capacity || a.last-b.last)[0];
+    if(!node)return failure('worker_busy');
+    // Reserve before the first await. A late reply can only settle the socket that received this task.
+    const deviceId=node.config.id;
+    const pin=prior??{deviceId,until:now+budget+120000};
+    this.pins.set(key,pin);
+    node.active.add(p);
+    node.last=++this.order;
+    const id=randomUUID();
+    let sent=false,logged=false;
+    let result:Outcome=failure('worker_not_configured');
+    try {
+      if(this.store){
+        const [batch,,index]=step.key.split(':');
+        await this.store.begin({id,deviceId,platform:p,resumed:step.resume,runId:route.requestId??batch,
+          customer:route.customer,index:Number(index)});
+        logged=true;
+      }
+      if(!this.available(node,p))return result;
+      const response=this.send(node,p,profile,{op:'ask',question,continuation:step},signal,id);
+      if(!response)return result;
+      sent=true;
+      result=failure('send_uncertain');
+      const parsed=outcome.safeParse(await response);
+      if(!parsed.success)return result;
+      const data=parsed.data;
+      if((data.answer_status==='completed'&&!data.answer.trim())||
+          (data.search_status==='verified'&&!data.search_evidence)||
+          (data.search_evidence==='source_panel'&&!data.sources.length)||
+          (retryBeforeSend(data.error)&&(!!data.answer||data.answer_status==='completed')))
+        return result=failure('invalid_worker_response');
+      return result=data;
+    } catch {
+      return result;
+    } finally {
+      node.active.delete(p);
+      if(!prior && (!sent || retryBeforeSend(result.error)))this.pins.delete(key);
+      if(logged){
+        const phase=result.answer_status==='completed'?result.search_status:result.answer_status;
+        await this.store!.end(id,phase,result.error).catch(()=>console.warn('采集记录更新失败'));
+      }
+    }
+  }
+  readonly workers:SiteOptions['workers']={
+    status:(p,signal,profile)=>this.status(p,signal,profile),
+    ready:async(p,signal,profile)=>(await this.status(p,signal,profile)).state==='ready',
+    login:async()=>offline,openLive:async()=>offline,closeLive:async()=>offline,
+    ask:(p,q,s,profile,step)=>this.ask(p,q,s,profile,step),
   };
+  async ready(p:BrowserPlatform,profile:string,id:string){
+    return (await this.status(p,AbortSignal.timeout(10000),profile,id)).state==='ready';
+  }
 }

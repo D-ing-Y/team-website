@@ -8,13 +8,14 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { required } from '../../../packages/shared/config.js';
+import { enrollDevice, deviceSettings } from './collectors.js';
 import type { Device } from './device.js';
 import { Ledger, sha, type Task } from './ledger.js';
 import { desktopTransport, windowsQuark } from './worker-client.js';
 import { Site, web, type SiteOptions } from './site.js';
 import { Takeovers, connectDisplay } from './takeover.js';
 import { browserPlatformSchema, isWeb, platforms, type BrowserPlatform, type WebPlatform, type Platform } from '../../../packages/contracts/types.js';
-import { detectionRequest, runId } from './site-contract.js';
+import { detectionRequest, internalRun, runId } from './site-contract.js';
 
 type Request = IncomingMessage & { customer: string };
 function browser(name:string) {
@@ -84,8 +85,8 @@ class Managed {
   private readonly lastReady = new Map<BrowserPlatform,number>();
   private checking = false;
   // Coalesce concurrent identical requests even while the account checks are in progress.
-  private accepting?: {customer:string;task:Task;receipt:Promise<{run_id:string;status:string;total:number}>};
-  constructor(readonly site: Site, readonly ledger: Ledger) {
+  private accepting = new Map<string,{task:Task;receipt:Promise<{run_id:string;status:string;total:number}>}>();
+  constructor(readonly site: Site, readonly ledger: Ledger, readonly devices?:Device) {
     this.profile = createHmac('sha256',site.options.secret).update('managed-platforms/v2').digest('hex');
     const {workers,origin}=site.options;
     this.live=new Takeovers({
@@ -129,23 +130,24 @@ class Managed {
     const {requestId,questions,platforms:selected} = task;
     const receipt = {run_id:requestId,status:'running',total:questions.length*selected.length};
     if (await this.ledger.exists(customer,task)) return receipt;
-    const current = this.accepting;
-    if (current?.customer===customer && current.task.requestId===requestId) {
+    const key=customer+':'+requestId;
+    const current = this.accepting.get(key);
+    if (current) {
       if (JSON.stringify(current.task)!==JSON.stringify(task)) throw new ConflictException('请求编号已使用');
       return current.receipt;
     }
-    if (current) throw new ConflictException('已有任务执行中');
-    const accepted = this.exclusive(async () => {
+    const submit=async () => {
       // A temporary web login gate belongs to the recovery window, not admission control.
       const ready = await Promise.all(selected.filter(p=>!isWeb(p)||desktopTransport(p)).map(p=>this.ready(p)));
       if (!ready.every(Boolean)) throw new ConflictException('所选平台暂不可用');
       await this.ledger.create(customer,task);
       this.site.queue(this.profile).submit(questions,selected,r=>this.ledger.record(customer,requestId,r),
-        (p,i,reason)=>this.ledger.pause(customer,requestId,p,i,reason));
+        (p,i,reason)=>this.ledger.pause(customer,requestId,p,i,reason),{customer,requestId});
       return receipt;
-    });
-    this.accepting = {customer,task,receipt:accepted};
-    try { return await accepted; } finally { this.accepting = undefined; }
+    };
+    const accepted=this.devices ? submit() : this.exclusive(submit);
+    this.accepting.set(key,{task,receipt:accepted});
+    try { return await accepted; } finally { this.accepting.delete(key); }
   }
 }
 
@@ -175,7 +177,7 @@ class ServiceApi {
 class Operations {
   constructor(@Inject(Managed) private readonly m: Managed) {}
   @Get('session')
-  session(@Req() req: Request) { return {authenticated:this.m.session.valid(req)}; }
+  session(@Req() req: Request) { return {authenticated:this.m.session.valid(req),...(this.m.devices && this.m.session.valid(req)?{fleet:true}:{})}; }
 
   @Post('login') @HttpCode(200)
   async login(@Body() body: unknown, @Res({passthrough:true}) res:ServerResponse) {
@@ -191,16 +193,47 @@ class Operations {
     return result;
   }
 
+  private fleet(){
+    if(!this.m.devices)throw new NotFoundException();
+    return this.m.devices;
+  }
+  @Get('devices')
+  async devices(@Query('deviceId') id?:string){
+    if(!this.m.devices)return {managed:false};
+    const registry=this.m.ledger.collectors;
+    const [inventory,attempts,today]=await Promise.all([
+      this.m.devices.inventory(this.m.profile),registry.recent(id===undefined?undefined:uuid(id)),registry.today()
+    ]);
+    return {managed:true,...inventory,attempts,today};
+  }
+  @Post('devices') @HttpCode(201)
+  async enroll(@Body() input:unknown){
+    const devices=this.fleet();
+    const parsed=enrollDevice.safeParse(input);
+    if(!parsed.success)throw new BadRequestException('请核对设备名称和登记摘要');
+    return devices.configure(await this.m.ledger.collectors.enroll(parsed.data));
+  }
+  @Put('devices/:id')
+  async update(@Param('id') id:string,@Body() input:unknown){
+    const devices=this.fleet();
+    const parsed=deviceSettings.safeParse(input);
+    if(!parsed.success)throw new BadRequestException('设备设置无效');
+    if(!parsed.data.enabled && devices.busy(uuid(id)))throw new ConflictException('请先暂停调度并等待任务结束');
+    return devices.configure(await this.m.ledger.collectors.update(uuid(id),parsed.data));
+  }
+
   @Get('alerts')
   alerts() { return {items:this.m.site.lookup(this.m.profile)?.alerts ?? []}; }
 
   @Post('takeover/:platform') @HttpCode(200)
   open(@Req() req:Request,@Param('platform') name:string) {
+    if(this.m.devices)throw new NotFoundException();
     return this.m.live.open(remote(name),req);
   }
 
   @Delete('takeover/:platform')
   close(@Param('platform') name:string,@Body() body:unknown) {
+    if(this.m.devices)throw new NotFoundException();
     const parsed=z.strictObject({path:z.string().regex(/^\/ops\/live\/[0-9a-f]{48}$/)}).safeParse(body);
     if (!parsed.success) throw new BadRequestException();
     return this.m.live.close(remote(name),parsed.data.path);
@@ -254,6 +287,7 @@ class Operations {
   }
 
   private async control(platform:BrowserPlatform,input:unknown) {
+    if(this.m.devices)throw new NotFoundException();
     const parsed=z.strictObject({action:z.enum(['open','close'])}).safeParse(input);
     if (!parsed.success) throw new BadRequestException();
     const workers=this.m.site.options.workers;
@@ -265,6 +299,7 @@ class Operations {
 
   @Post('login/:platform') @HttpCode(200)
   action(@Param('platform') platform:string,@Body() input:unknown) {
+    if(this.m.devices)throw new NotFoundException();
     const selected=remote(platform);
     if (!z.strictObject({action:z.literal('disconnect')}).safeParse(input).success) throw new BadRequestException();
     if (this.m.live.active(selected)) throw new ConflictException('请先结束接管');
@@ -277,7 +312,13 @@ class Operations {
 
   // Internal tests share the accounts and scheduler but never write to the customer ledger.
   @Post('runs') @HttpCode(202)
-  test(@Body() input:unknown) { return this.m.exclusive(()=>this.m.site.submit(this.m.profile,input)); }
+  test(@Body() input:unknown) {
+    if(!this.m.devices)return this.m.exclusive(()=>this.m.site.submit(this.m.profile,input));
+    const parsed=internalRun.safeParse(input);
+    if(!parsed.success)throw new BadRequestException('请核对采集设备、问题和平台');
+    const {deviceId,...task}=parsed.data;
+    return this.m.site.submit(this.m.profile,task,deviceId);
+  }
 
   @Get('runs/:id')
   result(@Param('id') id:string) { return this.m.site.result(this.m.profile,id); }
@@ -294,9 +335,10 @@ class Health {
 }
 
 export async function managedApi(options: SiteOptions, timeout: number, device?: Device) {
-  const site = new Site({recoveryMs,...options},timeout);
+  const site = new Site({recoveryMs,...options,devices:device},timeout);
   const ledger = new Ledger(options.secret);
-  const managed = new Managed(site,ledger);
+  if(device)await device.init(ledger.collectors);
+  const managed = new Managed(site,ledger,device);
   const host = new URL(options.origin).host;
   @Module({controllers:[Health,Operations,ServiceApi],providers:[
     ...(device ? [{provide:'WindowsDevice',useValue:device}] : []),

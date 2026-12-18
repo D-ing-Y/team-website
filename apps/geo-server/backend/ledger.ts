@@ -1,3 +1,4 @@
+import { Collectors } from './collectors.js';
 import { ConflictException, GoneException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { createHash, createHmac } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
@@ -14,6 +15,7 @@ export const isValid = (result: Result) => result.answer_status === 'completed'
 export class Ledger {
   readonly reader: Pool;
   private readonly writer: Pool;
+  readonly collectors: Collectors;
   private cleanup?: NodeJS.Timeout;
 
   constructor(private readonly secret: string) {
@@ -24,6 +26,7 @@ export class Ledger {
     };
     this.reader = pool('detection_reader', required('GEO_READER_PASSWORD'));
     this.writer = pool('detection_writer', required('GEO_WRITER_PASSWORD'));
+    this.collectors = new Collectors(this.reader,this.writer);
   }
 
   private async transaction<T>(op: (db: PoolClient) => Promise<T>) {
@@ -172,8 +175,8 @@ export class Ledger {
         AND reason IS NOT NULL GROUP BY platform,reason) issues),'[]') AS issues
       FROM detection_runs r JOIN customers c ON c.id=r.customer_id ORDER BY r.created_at DESC LIMIT 20 OFFSET $1`,
     [(page-1)*20]);
-    const count = await this.reader.query('SELECT count(*)::int AS total FROM detection_runs');
-    return {items:rows,total:count.rows[0].total};
+    const count = await this.reader.query("SELECT count(*)::int AS total,count(*) FILTER (WHERE status='running')::int AS running FROM detection_runs");
+    return {items:rows,...count.rows[0]};
   }
 
   async usage(start: string, end: string, customer?: string, platform?: Platform) {

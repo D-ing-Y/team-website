@@ -1,12 +1,12 @@
 # team-website
 
-单园官网展示已发布的招生简章。官网工作台供客户和信息科管理问题、发起 GEO 检测、分析回答。独立 GEO 站供维护人员管理平台账号、查看任务和统计客户用量。
+单园官网展示已发布的招生简章。官网工作台供客户和信息科管理问题、发起 GEO 检测、分析回答。云端 GEO 站负责设备登记、调度、定向试问和客户用量统计。各平台网页登录与人工验证留在对应的 Windows 采集机。
 
 开发前请阅读[协作与验收](docs/development.md)、[技术选型](TECH_STACK.md)和[仓库约定](AGENTS.md)。
 
 工作台可选 DeepSeek、豆包、千问、腾讯元宝、Kimi 和百度文心，每批最多 10 题、60 项。实际可选平台取决于检测站连接情况。DeepSeek 使用官方 API。
 
-[Windows 原生采集端](docs/geo-windows.md)在专用桌面运行 `F:\GEO\GEO-Worker.cmd`，默认打开千问专用夸克和豆包、腾讯元宝、Kimi、百度文心各自的 Chrome。仅同机程序能调用采集端。下方 Docker 部署保留原有连接方式，不会自动连接 Windows 或启用 Kimi、百度文心。
+[Windows 采集端](docs/geo-installer.md)安装后双击桌面上的「联问 GEO 采集端」。在「平台管理」中打开专用浏览器完成登录，保存选择后点击「开始接收任务」。客户端主动连接云端，浏览器接口只监听本机。管理员在云端「采集管理」查看各平台可用和空闲的采集机，登记后续设备或点设备旁的「测试」。下方 Docker 环境独立运行。
 
 ## 源码目录
 
@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 官网与工作台 | [apps/website](apps/website/) | `node scripts/pack-services.mjs customer ../release/customer v1` |
 | GEO 检测站 | [apps/geo-server](apps/geo-server/) | `node scripts/pack-services.mjs geo ../release/geo v1` |
-| Windows 采集端 | [apps/geo-worker](apps/geo-worker/) | `node scripts/pack-windows.mjs ../release/windows` |
+| Windows 采集端 | [apps/geo-worker](apps/geo-worker/) | `node scripts/pack-windows.mjs ../release/windows`，再[构建桌面安装包](docs/geo-installer.md#从源代码构建) |
 
 共享类型和工具位于 [packages](packages/)。命令从仓库根目录执行，输出到新目录。升级旧副本前先按[配置迁移说明](docs/geo-repository.md#从旧目录升级本地副本)核对环境文件和项目名，保留原卷。
 

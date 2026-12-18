@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:windows": "npm run build && node --test windows/native.test.mjs",
+    "test:windows": "npm run build && node --test windows/*.test.mjs",
     "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {

@@ -86,11 +86,18 @@
       </section>
 
       <section id="platforms" hidden>
+        <div class="panel" id="fleet" hidden>
+          <div class="row"><h2>采集设备</h2><span id="online" class="muted"></span><button class="primary" id="enroll">登记设备</button></div>
+          <p class="muted">平台登录和验证在对应的 Windows 客户端完成。暂停调度后，在途任务仍可回传。</p>
+          <div id="devices"></div>
+        </div>
+        <div class="panel" id="capacity" hidden><h2>平台资源</h2><div id="resources"></div></div>
         <p class="muted">平台账号供客户检测和内部测试共用。检测期间，请通过上方提醒接管需要处理的平台。</p>
         <div id="providers" class="providers"></div>
       </section>
 
       <section id="tasks" hidden>
+        <div id="dispatch" class="panel" hidden><div class="row"><h2>采集执行记录</h2><span class="muted">最近 50 条 · 含内部测试</span></div><div id="attempts"></div></div>
         <div id="test-reference" class="panel row" hidden>
           <h2>本次内部试问</h2>
           <span id="test-position" class="muted"></span>
@@ -106,6 +113,8 @@
       </section>
 
       <section id="usage" hidden>
+        <div id="device-stats" class="panel" hidden><h2>今日设备运行统计</h2>
+        <p class="muted">按北京时间统计已结束的执行记录，包含内部试问和续读。客户用量单独计次。</p><div id="stats"></div></div>
         <form class="panel filters" id="filters">
           <label>客户<select id="customer"><option value="">全部客户</option></select></label>
           <label>平台<select id="platform"><option value="">全部平台</option></select></label>
@@ -125,6 +134,7 @@
         <div class="panel">
           <div class="row"><h2>内部试问</h2><a href="#platforms">管理平台<i data-icon="arrow"></i></a></div>
           <p class="muted">试问会请求真实平台，可能产生费用。结果仅在此处展示，不计入客户用量。请勿输入个人信息。</p>
+          <label id="target-label" hidden>任务分配<select id="target"><option value="">自动调度</option></select></label>
           <div id="choices" aria-label="选择测试平台"></div>
           <div class="row" id="quark-test" hidden>
             <span id="quark-summary" class="muted" role="status"></span>
@@ -149,6 +159,25 @@
     </main>
   </div>
 
+  <dialog id="device-editor" aria-labelledby="device-title">
+    <form id="device-form">
+      <div class="row"><h2 id="device-title"></h2><button type="button" class="plain" id="cancel-device">取消</button></div>
+      <p id="device-meta" class="muted"></p>
+      <label>设备名称<input id="device-name" required maxlength="48" placeholder="如 GEO-WIN-02"></label>
+      <label id="enrollment">设备登记摘要<input id="digest" required autocomplete="off" pattern="[0-9a-fA-F]{64}" placeholder="从 Windows 客户端的连接配置页复制"></label>
+      <div id="policy">
+        <div class="row">
+          <label>设备状态<select id="device-mode"><option value="active">正常调度</option><option value="paused">暂停调度</option><option value="disabled">禁用连接</option></select></label>
+          <label>并发上限<input type="number" id="max-jobs" required min="1" max="5"></label>
+          <label>优先级（10 最高）<input type="number" id="priority" required min="1" max="10"></label>
+        </div>
+        <p>允许接收任务的平台</p><div id="allowed" class="row"></div>
+        <p class="muted">实际可用范围以本机已启用且登录的平台为准。禁用连接会断开设备，请先暂停并等待在途任务完成。</p>
+      </div>
+      <p id="device-error" role="alert" hidden></p>
+      <div class="actions"><button class="primary" id="save-device">保存</button></div>
+    </form>
+  </dialog>
   <dialog id="modal" aria-labelledby="modal-title">
     <div class="row"><img id="modal-logo" alt=""><h2 id="modal-title"></h2>
       <button class="plain" id="close" aria-label="关闭"><i data-icon="x"></i></button>

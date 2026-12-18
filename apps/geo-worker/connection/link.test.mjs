@@ -85,9 +85,8 @@ test('同一连接并行领取，断开后仅重新登记，不重问或跨连�
   await rejected(task('takeover',{action:'open'}));
   assert.ok(!calls.some(c=>c.url==='/takeover'));
   identity='yuanbao';
-  send(socket,task('takeover',{action:'open'}));
-  assert.equal((await message(socket)).ok,true);
-  assert.deepEqual(calls.at(-1).body,{profile,action:'open'});
+  await rejected(task('takeover',{action:'open'}));
+  assert.ok(!calls.some(c=>c.url==='/takeover'));
   redirect=true;
   await rejected(task('ready'));
   assert.ok(!calls.some(c=>c.url==='/exchange'));
@@ -162,4 +161,28 @@ test('设备状态区分未登记与已有设备在线，不显示凭证或服�
     url:'ws://127.0.0.1:'+server.address().port+'/device/v1',
     onState(value){states.push(value);if(states.length===2)control.abort()}});
   assert.deepEqual(states,['unauthorized','busy']);
+});
+
+test('桌面端显示队列和回传状态，不记录题文，暂停不接新任务', {timeout:6000},async t=>{
+  let count=0,allow=true;
+  const worker=createServer((req,res)=>{
+    count++;
+    req.resume();res.end(JSON.stringify({answer_status:'completed',search_status:'verified',answer:'虚构的展馆'}));
+  });
+  worker.listen(3103,'127.0.0.1');await once(worker,'listening');
+  const server=new WebSocketServer({host:'127.0.0.1',port:0,path:'/device/v1'});
+  await once(server,'listening');
+  const events=[],controller=new AbortController(),connection=once(server,'connection');
+  const running=runLink({...settings,url:'ws://127.0.0.1:'+server.address().port+'/device/v1',
+    intervalMs:300,onTask:e=>events.push(e),accepting:()=>allow,signal:controller.signal});
+  t.after(async()=>{controller.abort();await running;server.close();worker.closeAllConnections();worker.close();});
+  const [ws]=await connection;await message(ws);
+  for(const i of [1,2,3]){
+    allow=i!==3;
+    send(ws,task('ask',{question:'虚构问题',continuation:{key:'test:'+i,resume:false}}));
+    assert.equal((await message(ws)).ok,allow);
+  }
+  assert.equal(count,2);
+  assert.deepEqual(events.map(e=>e.phase),['running','verified','waiting','running','verified']);
+  for (const e of events) assert.deepEqual(Object.keys(e).sort(),['id','phase','platform']);
 });

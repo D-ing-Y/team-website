@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "GEO 检测中心",
-    "version": "2.2.0",
+    "version": "2.3.0",
     "description": "独立部署。客户由服务凭证确定，运维操作仅限管理员会话。任务号是客户范围内的请求 UUID。"
   },
   "security": [
@@ -752,6 +752,10 @@
                         "wenxin"
                       ]
                     }
+                  },
+                  "deviceId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$"
                   }
                 },
                 "required": [
@@ -829,6 +833,438 @@
           },
           "404": {
             "description": "无权查看、已过期或不存在"
+          }
+        }
+      }
+    },
+    "/ops/devices": {
+      "get": {
+        "summary": "采集机、平台余量、近期执行记录和今日统计。非云端模式返回 managed=false",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "deviceId",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "设备监测",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "managed"
+                  ],
+                  "properties": {
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 48,
+                            "pattern": "^[^\\p{C}]+$"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "paused": {
+                            "type": "boolean"
+                          },
+                          "priority": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 10
+                          },
+                          "capacity": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5
+                          },
+                          "disabled": {
+                            "maxItems": 5,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "doubao",
+                                "yuanbao",
+                                "qwen",
+                                "kimi",
+                                "wenxin"
+                              ]
+                            }
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "online": {
+                            "type": "boolean"
+                          },
+                          "connectedAt": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "lastSeen": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "platforms": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "platform": {
+                                  "type": "string",
+                                  "enum": [
+                                    "doubao",
+                                    "yuanbao",
+                                    "qwen",
+                                    "kimi",
+                                    "wenxin"
+                                  ]
+                                },
+                                "state": {
+                                  "type": "string"
+                                },
+                                "busy": {
+                                  "type": "boolean"
+                                },
+                                "ready": {
+                                  "type": "boolean"
+                                },
+                                "idle": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "platform",
+                                "state",
+                                "busy",
+                                "ready",
+                                "idle"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "attempts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "deviceId": {
+                            "type": "string"
+                          },
+                          "device": {
+                            "type": "string"
+                          },
+                          "runId": {
+                            "type": "string"
+                          },
+                          "questionIndex": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "doubao",
+                              "yuanbao",
+                              "qwen",
+                              "kimi",
+                              "wenxin"
+                            ]
+                          },
+                          "internal": {
+                            "type": "boolean"
+                          },
+                          "resumed": {
+                            "type": "boolean"
+                          },
+                          "startedAt": {
+                            "type": "string"
+                          },
+                          "endedAt": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "deviceId",
+                          "device",
+                          "runId",
+                          "questionIndex",
+                          "platform",
+                          "internal",
+                          "resumed",
+                          "startedAt",
+                          "endedAt",
+                          "outcome",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "today": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "deviceId": {
+                            "type": "string"
+                          },
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "doubao",
+                              "yuanbao",
+                              "qwen",
+                              "kimi",
+                              "wenxin"
+                            ]
+                          },
+                          "attempts": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "valid": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "seconds": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "deviceId",
+                          "platform",
+                          "attempts",
+                          "valid",
+                          "seconds"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      },
+      "post": {
+        "summary": "用 SHA-256 摘要登记独立的采集设备",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "pattern": "^[^\\p{C}]+$"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "digest"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已登记",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "409": {
+            "description": "已登记该凭证"
+          }
+        }
+      }
+    },
+    "/ops/devices/{id}": {
+      "put": {
+        "summary": "修改设备调度策略和授权",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 48,
+                    "pattern": "^[^\\p{C}]+$"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "paused": {
+                    "type": "boolean"
+                  },
+                  "priority": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10
+                  },
+                  "capacity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "disabled": {
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "doubao",
+                        "yuanbao",
+                        "qwen",
+                        "kimi",
+                        "wenxin"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "enabled",
+                  "paused",
+                  "priority",
+                  "capacity",
+                  "disabled"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已保存",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "404": {
+            "description": "未找到设备"
+          },
+          "409": {
+            "description": "存在在途任务"
           }
         }
       }
@@ -1158,7 +1594,7 @@
     },
     "/ops/quark": {
       "post": {
-        "summary": "暂停或交还本机夸克采集",
+        "summary": "非设备集群模式暂停或交还本机夸克采集",
         "security": [
           {
             "adminSession": []
@@ -1263,7 +1699,7 @@
     },
     "/ops/native/{platform}": {
       "post": {
-        "summary": "暂停或交还 Windows 专用 Chrome 采集",
+        "summary": "非设备集群模式暂停或交还专用 Chrome 采集",
         "security": [
           {
             "adminSession": []
@@ -1519,15 +1955,17 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {
-                    "authenticated": {
-                      "type": "boolean"
-                    }
-                  },
                   "required": [
                     "authenticated"
                   ],
-                  "additionalProperties": false
+                  "properties": {
+                    "authenticated": {
+                      "type": "boolean"
+                    },
+                    "fleet": {
+                      "type": "boolean"
+                    }
+                  }
                 }
               }
             }
@@ -1780,11 +2218,16 @@
                     "total": {
                       "type": "integer",
                       "minimum": 0
+                    },
+                    "running": {
+                      "type": "integer",
+                      "minimum": 0
                     }
                   },
                   "required": [
                     "items",
-                    "total"
+                    "total",
+                    "running"
                   ],
                   "additionalProperties": false
                 }

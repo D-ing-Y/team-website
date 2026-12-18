@@ -82,11 +82,7 @@ test('单连接跨平台并行，回执乱序、重复或传输模式不符都�
   respond(client, ask, { ...result, diagnostics: { mode: 'quick' } });
   assert.equal(await probe, true);
   assert.deepEqual(await pending, result);
-  const openLive = workers.openLive('qwen', profile);
-  const action = await next();
-  assert.deepEqual(action, { id: action.id, op: 'takeover', platform: 'qwen', profile, action: 'open' });
-  respond(client, action, { ...status('qwen'), transport: 'native' });
-  assert.deepEqual(await openLive, { state: 'offline' });
+  assert.deepEqual(await workers.openLive('qwen',profile),{state:'offline'});
   assert.equal(received.length, 0);
 });
 

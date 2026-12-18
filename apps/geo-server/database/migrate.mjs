@@ -38,6 +38,8 @@ try {
   await query(`GRANT USAGE ON SCHEMA public TO detection_reader,detection_writer;
     GRANT SELECT ON customers,service_credentials,detection_runs,detection_items,usage_records,result_payloads TO detection_reader;
     GRANT SELECT,INSERT,UPDATE ON detection_runs,detection_items,result_payloads TO detection_writer;
+    GRANT SELECT ON collectors,collector_attempts TO detection_reader;
+    GRANT SELECT,INSERT,UPDATE ON collectors,collector_attempts TO detection_writer;
     GRANT DELETE ON result_payloads TO detection_writer;
     GRANT SELECT,INSERT ON usage_records TO detection_writer`);
   await query('INSERT INTO customers(id,name) VALUES ($1,$2) ON CONFLICT(id) DO UPDATE SET name=excluded.name',[id,name]);

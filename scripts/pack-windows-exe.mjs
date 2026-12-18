@@ -28,6 +28,7 @@ if (existsSync(out)) throw Error('Output already exists. Choose a new name.');
 checked(dirname(out), true);
 const packageDir = checked(dir, true);
 const source = checked(setup || join(import.meta.dirname, '../apps/geo-worker/installer/Setup.cs'));
+const desktop = setup ? join(dirname(source),'desktop') : join(dirname(source),'../desktop');
 const node = checked(process.execPath);
 const npm = checked(join(dirname(node), 'node_modules/npm/bin/npm-cli.js'));
 const license = checked(join(dirname(node), 'LICENSE'));
@@ -90,7 +91,8 @@ try {
     mkdirSync(dirname(target), {recursive:true});
     copyFileSync(checked(from), target, constants.COPYFILE_EXCL);
   }
-  for (const name of files) copy(join(packageDir, name), name);
+  // The portable package retains the legacy CLI. A desktop installation only exposes the GUI.
+  for (const name of files.filter(name => name.startsWith('worker/') && !['worker/windows/start.mjs','worker/windows/desktop.mjs'].includes(name))) copy(join(packageDir, name), name);
   copy(node, 'node-runtime/node.exe');
   copy(license, 'node-runtime/LICENSE');
   if (site && site !== '-') writeFileSync(join(payload, 'site.json'), publicSite(site), {flag:'wx'});
@@ -110,15 +112,22 @@ try {
     {cwd:worker, stdio:'inherit'});
 
   const compiler = ['/nologo', '/codepage:65001', '/platform:x64', '/optimize+'];
+  const wpf = join(dirname(csc),'WPF');
+  const gui = ['System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Xaml.dll',
+    ...['WindowsBase','PresentationCore','PresentationFramework'].map(name=>checked(join(wpf,name+'.dll')))];
+  for(const file of ['Client.cs','Controls.cs','History.cs','Main.xaml','Desktop.ico'])
+    copyFileSync(checked(join(desktop,file)), join(stage,file), constants.COPYFILE_EXCL);
+  execFileSync(csc, [...compiler,'/target:winexe','/reference:' + gui.join(','),'/win32icon:Desktop.ico',
+    '/resource:Main.xaml,Main.xaml','/out:payload/LianwenGEO.exe','Client.cs','Controls.cs','History.cs'],build);
   const compression = ['System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll'];
   writeFileSync(join(stage, 'Archive.cs'), zipSource);
   execFileSync(csc, [...compiler, '/reference:' + compression.join(','), 'Archive.cs'], build);
   execFileSync(join(stage, 'Archive.exe'), [], build);
 
-  const refs = [...compression, 'System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Security.dll'];
+  const refs = [...compression, 'System.Windows.Forms.dll', 'System.Drawing.dll', 'System.Web.Extensions.dll', 'System.Security.dll','Microsoft.CSharp.dll'];
   if (existsSync(join(dirname(csc), 'System.Net.Http.dll'))) refs.push('System.Net.Http.dll');
   copyFileSync(source, join(stage, 'Setup.cs'));
-  execFileSync(csc, [...compiler, '/target:winexe', '/reference:' + refs.join(','),
+  execFileSync(csc, [...compiler, '/target:winexe', '/win32icon:Desktop.ico', '/reference:' + refs.join(','),
     '/resource:payload.zip,payload.zip', '/out:GEO-Setup.exe', 'Setup.cs'], build);
   const exe = join(stage, 'GEO-Setup.exe');
   execFileSync(exe, ['--verify-only'], {...build, timeout:120_000});

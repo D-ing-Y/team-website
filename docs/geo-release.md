@@ -18,7 +18,7 @@ flowchart LR
 
 ## 选择交付方式
 
-[仓库边界索引](geo-repository.md)标出三个部署单元和共享模块。园所服务器只接收 customer 发布物及团队单独配置的本园环境。运维团队可生成[内含四个镜像的 GEO 离线包](../apps/geo-server/deploy/MIGRATE.md)与 [Windows 安装程序](geo-installer.md)。Windows 安装后默认在单个采集窗口运行。手动部署和开发调试可继续使用下方独立目录和分进程启动方式。
+[仓库边界索引](geo-repository.md)标出三个部署单元和共享模块。园所服务器只接收 customer 发布物及团队单独配置的本园环境。运维团队可生成[内含四个镜像的 GEO 离线包](../apps/geo-server/deploy/MIGRATE.md)与 [Windows 安装程序](geo-installer.md)。Windows 安装后通过桌面图标「联问 GEO 采集端」操作。手动部署和开发调试可继续使用下方独立目录和分进程启动方式。
 
 ## 在构建机分别打包
 
@@ -50,12 +50,16 @@ node scripts/check-release.mjs ../release/customer ../release/geo ../release/win
 服务为 storage、migrate、api。浏览器在 Windows 上运行。API 通过原生设备通道调度五个网页平台，DeepSeek 仍由 API 调用。管理员在回环地址管理，公网入口仅转发设备升级请求与客户接口。
 
 - 在云端按模板独立生成数据库密码和 32 字节随机十六进制 `VAULT_SECRET`。保存原库与原密钥配对备份。设置与客户包相同的客户 UUID，`GEO_SERVICE_DIGEST` 填客户凭证原文（64 个小写十六进制字符，不含换行）的 SHA-256 十六进制摘要。
-- `GEO_ADMIN_DIGEST` 是独立随机管理员密码的摘要。`GEO_DEVICE_DIGEST` 是单独生成的设备令牌的摘要。管理员密码、客户凭证、本机 worker.key 和设备令牌分开管理。只将各自所需的凭证交付相应一端，绝不把 worker.key 复制到云端。云模式不设置 `GEO_NATIVE_KEY_FILE`。
+- `GEO_ADMIN_DIGEST` 是独立随机管理员密码的摘要。`GEO_DEVICE_DIGEST` 是首台设备令牌的摘要。管理员密码、客户凭证、本机 worker.key 和设备令牌分开管理。只将各自所需的凭证交付相应一端，绝不把 worker.key 复制到云端。云模式不设置 `GEO_NATIVE_KEY_FILE`。
 - 使用示例入口时 `GEO_ADMIN_PORT=13001`。令 `GEO_EDGE_UID`、`GEO_EDGE_GID` 等于持有 TLS 文件的非特权操作员 UID 和 GID。证书链为 `tls/server.crt`，私钥为 `tls/server.key`，仅操作员可读取私钥。确保证书匹配公网域名或 IP 并按期更新。复制 `edge.conf.example` 为 `edge.conf`，把两处示例地址分别换成 Windows 出口和客户工作台出口。仅在授权后于云防火墙和系统防火墙允许这些来源的 TCP 18443。改变入口端口时同步更新客户端地址。
 - 通过 `docker compose -p geo-cloud -f compose.yaml -f compose.edge.yaml up -d --no-build --wait` 启动。示例入口用 Linux host 网络连接本机 13001。若由现有 HTTPS 网关终止 TLS，可仅启用基础清单，并为设备路径启用 WebSocket 升级及足够的空闲超时。不要代理整个管理站。
 - 在主机上检查 `curl -fsS http://127.0.0.1:13001/health`。外部请求 `/ops/session` 应返回 404。客户来源无凭证访问 `/v2/platforms` 应返回 401。
 
 ## Windows 包 windows
+
+正式交付请继续[构建 EXE](geo-installer.md#从源代码构建)，安装后使用图形界面。下面步骤仅适用于独立调试采集引擎的便携包。
+
+### 便携包调试
 
 保持专用普通账户、Node 24、独立浏览器资料及已有的受保护本地磁盘目录。将发布包放在安装根目录，保留 `data`、浏览器和 `node-runtime`，只在 `worker` 运行 `npm.cmd ci --omit=dev --ignore-scripts`。发布包已编译，无需运行源码构建。
 
@@ -77,12 +81,14 @@ Start-Process -FilePath 'F:\GEO\GEO-Worker.cmd'
 & 'F:\GEO\GEO-Link.cmd'
 ```
 
-确认工作台能看到元宝可用。退出连接程序后，平台应变为不可用，已入库的历史和总览仍可读取。重新打开连接程序，核对平台恢复且没有增加任务。若两个来源地址不同，防火墙和网关须分别允许正确的出口地址。校园网出口变更或证书到期时，先核对来源和证书，再更新对应配置，保持证书校验开启。
+确认工作台能看到元宝可用。退出连接程序后，若无其他采集机提供该平台，平台应变为不可用，已入库的历史和总览仍可读取。重新打开连接程序，核对平台恢复且没有增加任务。若两个来源地址不同，防火墙和网关须分别允许正确的出口地址。校园网出口变更或证书到期时，先核对来源和证书，再更新对应配置，保持证书校验开启。
 
 ## 通信与恢复
 
-云端仅允许一台通过授权的 Windows 采集机在线。握手使用设备 Bearer 令牌，拒绝浏览器 Origin。Windows 主动发出 pull 声明可处理的平台，在该连接持续领取任务并回传结果。仅允许 ready、ask、takeover 三种操作。消息用 UUID 和平台匹配，题目通过原 continuation.key 标识。连接程序不能代理任意 URL、远程命令、浏览器调试或夸克扩展交换接口。
+每台 Windows 用单独的 Bearer 凭证主动连接云端。每个凭证同时只允许一条连接，拒绝浏览器 Origin。设备以 pull 声明平台，云端仅能查询状态（ready）和分派问题或续读（ask）。每 15 秒探测心跳，45 秒未收到回应清除连接。回执必须匹配设备、消息 UUID 和平台。连接程序无法代理任意 URL、远程命令或浏览器调试。
 
-短时掉线按退避重连。无法确定是否已发送时只允许续读。云端进程重启会把未完成任务标记为中断，不能将已发送题目自动转交另一台电脑。浏览器验证仍由管理员在原机完成。本期没有多机调度。
+管理员在「采集管理」查看设备和平台余量，按[设备登记说明](geo-installer.md#团队授权与换机)配置或定向测试。云端按优先级、负载比例和最近分配顺序选机，保留题序。不同机器可并行处理同一平台，同机同平台串行。园方接口不接受设备编号。客户用量以结果入库为准，设备执行记录单列内部测试和续读。
+
+短时掉线按退避重连。只有确认未发送的题目才能重新调度。可能已发出的题目只允许在原设备按原编号续读，不能自动跨机重发。云端 API 运行单实例，重启会把未完成任务标成中断。
 
 升级前确认在途任务结束，备份数据库及密钥。更换镜像时保留项目名、原有卷和凭证，迁移只经 migrate。回退时使用兼容数据库的前一版本。停用试点时停止本项目和 Link，保留卷，撤销试点防火墙规则与设备令牌。

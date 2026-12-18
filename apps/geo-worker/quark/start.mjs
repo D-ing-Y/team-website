@@ -88,6 +88,7 @@ const server=createServer(async(req,res)=>{
 function stop(error) {
   if (stopping) return;
   stopping=true;
+  if(win && process.connected)process.disconnect();
   const offline=win && Date.now()-lastBeat>30000;
   if (offline) console.error('退出时未检测到有效的夸克心跳。');
   process.exitCode=error || offline ? 1:0;
@@ -112,6 +113,7 @@ function launch() {
     '--disable-background-timer-throttling','--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding','--load-extension='+ext,target],{stdio:'ignore',env:desktop?.browserEnv ?? Object.fromEntries(
       ['HOME','PATH','LANG','USER','TMPDIR'].flatMap(k=>process.env[k]?[[k,process.env[k]]]:[]))});
+  if (native && process.send) process.send({pid:browser.pid});
   browser.on('exit',code=>stop(win && (code!==0 || !lastBeat)));
   browser.on('error',()=>stop(true));
   console.info('已启动千问专用夸克，请保留窗口，验证时在原窗口操作。');
@@ -166,6 +168,10 @@ process.once('exit',()=>{
   }
   try {rmdirSync(ext);} catch {}
 });
+if (win && process.send) {
+  process.once('disconnect',()=>stop(false));
+  process.on('message', msg=>{if(msg==='close') stop(false);});
+}
 process.once('SIGINT',()=>stop(false));
 process.once('SIGTERM',()=>stop(false));
 server.listen(0,'127.0.0.1',()=>{

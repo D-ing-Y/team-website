@@ -1,3 +1,4 @@
+import { canTest, counts, showFleet } from './fleet.js';
 import { $, element, button, logo, names, ids, message, toast, call } from './common.js';
 import { openLogin } from './login.js';
 import { alertFor, showGuide, showDeadline, watchAlerts } from './alerts.js';
@@ -15,11 +16,21 @@ let changing = false, revision = 0;
 const ready = id => desktops[id] ? !desktops[id].held && !desktops[id].reason && desktops[id].state === 'ready'
   : states[id] === 'configured' || states[id] === 'ready';
 // An operator can test recovery of an expired login without a customer batch.
-const testable = id => ready(id) || (!desktops[id] && id !== 'deepseek' && states[id] === 'login');
+const testable = id => fleet ? (id==='deepseek' ? !$('target').value && ready(id) : canTest(id)) : ready(id) || (!desktops[id] && id !== 'deepseek' && states[id] === 'login');
 const questions = () => $('prompt').value.split(/\r?\n/).filter(q => q.trim());
 let deepseek, current, stopLogin;
 let running = false, customerTask, timer;
-const active = () => running || !!customerTask || ids.some(alertFor);
+let fleet=false;
+const active = () => running || (!fleet && (!!customerTask || ids.some(alertFor)));
+
+export function initDevices(){
+  fleet=true;
+  for(const id of ['fleet','capacity','dispatch','device-stats','target-label'])$(id).hidden=false;
+  document.querySelector('#platforms > p').hidden=true;
+  document.querySelector('nav a[href="#platforms"]').lastChild.textContent='采集管理';
+  for(const a of document.querySelectorAll('a[href="#platforms"]:not(nav a)'))a.firstChild.textContent='采集管理';
+  $('target').onchange=repaint;
+}
 
 function setConfig(data) {
   deepseek = data?.deepseek;
@@ -87,7 +98,11 @@ function identity(id) {
   avatar.append(logo(id));
   const label = element('div','provider-label',names[id]);
   label.append(element('small','',id === 'deepseek' ? '官方 API' : desktopInfo(id)?.title || '网页账号'));
-  row.append(avatar, label, stateBadge(id));
+  if(fleet && id!=='deepseek'){
+    const c=counts(id);
+    label.lastChild.textContent=c.busy+' 执行中 · '+c.failed+' 异常';
+    row.append(avatar,label,element('span','resource',c.ready+' 可用 / '+c.idle+' 空闲'));
+  }else row.append(avatar, label, stateBadge(id));
   return row;
 }
 
@@ -201,14 +216,14 @@ $('quark-manage').onclick = () => configure('qwen');
 
 function repaint() {
   renderDesktop();
-  if (!$('platforms').hidden) $('providers').replaceChildren(...ids.map(provider));
+  if (!$('platforms').hidden) $('providers').replaceChildren(...(fleet?['deepseek']:ids).map(provider));
   if (!$('overview').hidden) $('connections').replaceChildren(...ids.map(identity));
   for (const [id, pick] of choices) {
     if (!testable(id) && !running) pick.ariaPressed = 'false';
     pick.disabled = running || !testable(id);
-    pick.title = desktops[id] ? desktopInfo(id).notice : ready(id) ? '' : testable(id) ? '可先开始测试，再接管浏览器完成登录' : labels[states[id]];
+    pick.title = fleet ? (testable(id) ? '' : '当前调度范围暂无可用设备') : desktops[id] ? desktopInfo(id).notice : ready(id) ? '' : testable(id) ? '可先开始测试，再接管浏览器完成登录' : labels[states[id]];
   }
-  $('prompt').disabled = running;
+  $('prompt').disabled = $('target').disabled = running;
   count();
 }
 
@@ -218,6 +233,12 @@ export function setCustomerTask(task) {
 }
 
 export async function refreshPlatforms() {
+  if(fleet){
+    const [data,config]=await Promise.all([call('devices'),call('config')]);
+    showFleet(data);
+    setConfig(config);
+    return ids.filter(p=>p==='deepseek'?ready(p):counts(p).ready>0).length;
+  }
   await Promise.all(ids.map(async id => {
     if (current === id && modal.open) return;
     if (id === 'deepseek') {
@@ -282,6 +303,7 @@ async function configure(id) {
 }
 
 export function monitorPlatforms(updateTitle, updateReady) {
+  if(fleet)return;
   watchAlerts(configure, () => {
     updateTitle();
     if (stopLogin) showGuide(current);
@@ -378,7 +400,7 @@ async function poll(id) {
     testPosition(run.finished + ' / ' + run.total + ' 完成');
     $('forget').hidden = running;
     const paused = run.paused_platforms;
-    const guide = paused.some(p => desktops[p]) ? '请查看上方提醒。' : '请通过上方提醒接管浏览器。';
+    const guide = fleet ? '请在采集管理查看执行设备和异常。' : paused.some(p => desktops[p]) ? '请查看上方提醒。' : '请通过上方提醒接管浏览器。';
     message('pending', paused.length ? paused.map(p => names[p]).join('、') + ' 等待处理，' + guide : '');
     showResults(run);
     if (running) timer = setTimeout(() => poll(id), 2500);
@@ -415,7 +437,7 @@ $('run').onclick = async () => {
   message('test-error');
   $('forget').hidden = true;
   try {
-    const run = await call('runs','POST',{questions:list,platforms});
+    const run = await call('runs','POST',{questions:list,platforms,deviceId:$('target').value||undefined});
     sessionStorage.setItem('geo.test.id',run.run_id);
     $('results').replaceChildren();
     testPosition('0 / ' + run.total + ' 完成');

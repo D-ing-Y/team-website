@@ -34,7 +34,7 @@ function indicator(label, value, glyph, accent='') {
   return panel;
 }
 
-function table(headings, body, emptyMessage) {
+export function table(headings, body, emptyMessage) {
   if (!body.length) return element('div','empty',emptyMessage);
   const container = element('div','table-wrap');
   const grid = element('table');
@@ -55,7 +55,7 @@ function customer(item) {
   return label;
 }
 
-function platform(id) {
+export function platform(id) {
   const provider = element('span','provider',names[id]);
   provider.prepend(logo(id));
   return provider;
@@ -68,7 +68,7 @@ function state(item) {
     (item.status === 'interrupted' ? ['bad','已中断'] : ['ok','已完成']);
   wrap.append(element('span','state ' + badge[0], badge[1]));
   for (const paused of item.paused) {
-    const link = element('a','',names[paused] + ' · 平台管理');
+    const link = element('a','',names[paused] + ' · 查看状态');
     link.href = '#platforms';
     wrap.append(link);
   }
@@ -104,7 +104,7 @@ export function showOverview(ready, tasks, usage, active) {
   const failed = sum(usage.items, 'failed');
   $('indicators').replaceChildren(
     indicator('可用平台', ready + ' / ' + ids.length, 'platform'),
-    indicator('当前客户任务', active ? active.finished + ' / ' + active.total : '空闲', 'clock'),
+    indicator('当前客户任务', tasks.running > 1 ? tasks.running + ' 个执行中' : active ? active.finished + ' / ' + active.total : '空闲', 'clock'),
     indicator('今日有效次数', number(sum(usage.items, 'valid')), 'usage', 'positive'),
     indicator('今日未计次', number(failed), 'alert', failed ? 'negative' : ''),
   );

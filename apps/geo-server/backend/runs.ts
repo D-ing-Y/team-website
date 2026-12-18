@@ -1,3 +1,4 @@
+import type { Route } from './collectors.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { failure, retryBeforeSend, isWeb, platforms, legacyPlatforms, type Ask, type Outcome, type Platform, type Result,
@@ -5,6 +6,8 @@ import { failure, retryBeforeSend, isWeb, platforms, legacyPlatforms, type Ask, 
 
 export interface RunnerOptions {
   ask: Ask;
+  width?: (platform:BrowserPlatform) => number;
+  dispatch?: (platform:BrowserPlatform,question:string,signal:AbortSignal,step:{key:string;resume:boolean},route:Route)=>Promise<Outcome>;
   ready: (platform: BrowserPlatform, signal: AbortSignal) => Promise<boolean>;
   timeoutMs: number;
   pollMs?: number;
@@ -21,6 +24,7 @@ export type Alert = {
 };
 
 type Batch = {
+  route:Route;
   deadline: number;
   pause?: (platform: BrowserPlatform, index:number, reason:string) => Promise<void>;
   id: string;
@@ -66,7 +70,7 @@ export class Runs {
   // One promise chain per platform, shared across batches.
   private readonly tails = new Map<Platform, Promise<void>>();
   private readonly paused = new Set<BrowserPlatform>();
-  private readonly issues = new Map<BrowserPlatform, Alert>();
+  private readonly issues = new Map<string, Alert>();
   get alerts() { return [...this.issues.values()]; }
   private readonly stop = new AbortController();
 
@@ -75,14 +79,18 @@ export class Runs {
   get empty() { return this.batches.size === 0; }
   get running() { return [...this.batches.values()].some(b => b.finished < b.total); }
 
-  submit(questions: string[], selected: readonly Platform[] = legacyPlatforms, persist?: Batch['persist'], pause?: Batch['pause']) {
+  submit(questions: string[], selected: readonly Platform[] = legacyPlatforms, persist?: Batch['persist'], pause?: Batch['pause'], route:Route={}) {
     const id = randomUUID();
     const total = questions.length * selected.length;
     const batch: Batch = {
-      id, total, persist, pause, deadline: Date.now() + (this.options.recoveryMs ?? 0), finished: 0, records: new Map(), pending: new Set(selected),
+      id, total, persist, pause, route, deadline: Date.now() + (this.options.recoveryMs ?? 0), finished: 0, records: new Map(), pending: new Set(selected),
     };
     this.batches.set(id, batch);
     for (const platform of selected) {
+      if(this.options.dispatch && isWeb(platform)){
+        void this.process(batch,questions,platform);
+        continue;
+      }
       const tail = this.tails.get(platform) ?? Promise.resolve();
       const next = tail.then(() => this.process(batch, questions, platform));
       this.tails.set(platform, next);
@@ -96,7 +104,8 @@ export class Runs {
     return {
       run_id: id, status: batch.finished === batch.total ? 'completed' : 'running',
       total: batch.total, finished: batch.finished,
-      paused_platforms: [...this.paused].filter(p => batch.pending.has(p)),
+      paused_platforms: [...batch.pending].filter((p):p is BrowserPlatform=>isWeb(p) &&
+        (this.paused.has(p)||[...this.issues.keys()].some(k=>k.startsWith(id+':'+p+':')))),
       results: [...batch.records].sort(([a], [b]) => a - b).map(([, result]) => result),
     };
   }
@@ -139,7 +148,9 @@ export class Runs {
         }
         if (!remaining() || signal.aborted) break;
         const outcome = this.options.held?.(platform) ? failure('manual_control')
-          : await boundedAsk(s => this.options.ask(platform,question,s,{key,resume}),
+          : await boundedAsk(s => this.options.dispatch
+              ? this.options.dispatch(platform,question,s,{key,resume},batch.route)
+              : this.options.ask(platform,question,s,{key,resume}),
             Math.min(this.options.timeoutMs + 1500,remaining()),signal);
         if (outcome.answer_status === 'completed' && outcome.answer.trim()) {
           if (outcome.search_status === 'verified' || unverified || this.options.finalUnverified?.(platform)) return outcome;
@@ -156,10 +167,10 @@ export class Runs {
         last = outcome;
         retries++;
         const reason = outcome.error || (unverified ? 'unverified' : 'empty_answer');
-        this.issues.set(platform,{platform,reason,deadline:new Date(batch.deadline).toISOString(),
+        const first=!this.issues.has(key);
+        this.issues.set(key,{platform,reason,deadline:new Date(batch.deadline).toISOString(),
           stage:resume ? 'after_send' : 'before_send',questionIndex:index});
-        if (!this.paused.has(platform)) {
-          this.paused.add(platform);
+        if (first) {
           if (batch.pause) {
             while (!signal.aborted && remaining()) {
               try { await batch.pause(platform,index,reason); break; }
@@ -170,14 +181,31 @@ export class Runs {
       }
       return unverified ?? { ...failure('recovery_timeout', last?.answer ? 'partial' : 'failed'), answer:last?.answer ?? '' };
     } finally {
-      this.paused.delete(platform);
-      this.issues.delete(platform);
+      this.issues.delete(key);
     }
   }
 
   private async process(batch: Batch, questions: string[], platform: Platform) {
+    // Only automatic cloud batches share a platform across separate machines.
+    const width = isWeb(platform) && !batch.route.deviceId ? this.options.width?.(platform) ?? 1 : 1;
+    let next = 0;
+    const take = () => next++;
+    await Promise.all(Array.from({length:Math.max(1,Math.min(width,questions.length))},
+      () => this.collect(batch,questions,platform,take)));
+    batch.pending.delete(platform);
+    if (!batch.pending.size && !this.stop.signal.aborted) {
+      if (batch.persist) {
+        this.batches.delete(batch.id);
+        return;
+      }
+      batch.expiry = setTimeout(() => this.batches.delete(batch.id), this.options.ttlMs ?? 3_600_000);
+      batch.expiry.unref();
+    }
+  }
+
+  private async collect(batch: Batch, questions: string[], platform: Platform, take:()=>number) {
     const web = isWeb(platform);
-    for (let i = 0; i < questions.length; ) {
+    for (let i = take(); i < questions.length; ) {
       const key = i * platforms.length + platforms.indexOf(platform);
       const managed = web && !!this.options.recoveryMs;
       if (web && !managed) await this.waitUntilReady(platform);
@@ -208,16 +236,7 @@ export class Runs {
         if (result.error === 'needs_login') continue;
       }
       batch.finished++;
-      i++;
-    }
-    batch.pending.delete(platform);
-    if (!batch.pending.size && !this.stop.signal.aborted) {
-      if (batch.persist) {
-        this.batches.delete(batch.id);
-        return;
-      }
-      batch.expiry = setTimeout(() => this.batches.delete(batch.id), this.options.ttlMs ?? 3_600_000);
-      batch.expiry.unref();
+      i = take();
     }
   }
 
