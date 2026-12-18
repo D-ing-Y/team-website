@@ -2,6 +2,7 @@ import { openapi as original } from './openapi.js';
 import { platforms, browserPlatformSchema, webPlatformSchema, runSchema, createdSchema } from '../../../packages/contracts/types.js';
 import { z } from 'zod';
 import { deviceSettings, enrollDevice } from './collectors.js';
+import { credentialAction, customerCreate, customerKind, customerUpdate } from './customers.js';
 import { detectionRequest, internalRun } from './site-contract.js';
 
 const json = (schema: object) => ({'application/json': {schema}});
@@ -18,7 +19,7 @@ const object = (properties:Record<string,object>) => ({type:'object',properties,
 const list = (items:object) => ({type:'array',items});
 const platform = {type:'string',enum:[...platforms]};
 const entry = object({authenticated:bool});
-const errors = {401:{description:'服务凭证无效'},403:{description:'工作台客户不匹配'}};
+const errors = {401:{description:'服务凭证无效或客户已停用'},403:{description:'工作台身份或来源不符，或客户已暂停新检测'}};
 const opsErrors = {401:{description:'未登录或会话已过期'},403:{description:'来源无效'}};
 const schema = (value:z.ZodType) => z.toJSONSchema(value,{target:'openapi-3.0'});
 const loginPaths = Object.fromEntries(Object.entries(original.paths)
@@ -43,19 +44,28 @@ const task = object({id:text,customerId:text,customerName:text,createdAt:{type:'
   finished:count,total:count,platforms:list(platform),paused:list(platform),
   status:{type:'string',enum:['running','completed','interrupted']},acknowledged:bool,valid:count,
   issues:list(object({platform,reason:text,count}))});
-const usage = object({customers:list(object({id:text,name:text})),items:list(object({day:date,customerId:text,
-  customerName:text,platform,valid:count,failed:count,total:count}))});
+const kind = schema(customerKind);
+const customer = object({...schema(customerUpdate).properties,kind,id:pathId.schema,
+  createdAt:{type:'string',format:'date-time'},credentialIssuedAt:{type:'string',format:'date-time',nullable:true},
+  credentialActive:bool});
+const issued = object({customer:ref('Customer'),apiKey:{type:'string',pattern:'^[0-9a-f]{64}$',
+  description:'仅签发时返回一次。工作台后端专用，请安全保管。'}});
+const editErrors = {...opsErrors,400:{description:'客户资料或版本无效'},404:{description:'客户不存在'},
+  409:{description:'客户已被修改或没有可撤销的凭证'}};
+const usage = object({customers:list(object({id:text,name:text,kind})),items:list(object({day:date,customerId:text,
+  customerName:text,kind,platform,valid:count,failed:count,total:count}))});
 export const managedOpenapi = {
-  openapi:'3.0.3',info:{title:'GEO 检测中心',version:'2.3.0',
+  openapi:'3.0.3',info:{title:'GEO 检测中心',version:'2.4.0',
     description:'独立部署。客户由服务凭证确定，运维操作仅限管理员会话。任务号是客户范围内的请求 UUID。'},
   security:[{service:[]}],
   components:{securitySchemes:{
     service:{type:'http',scheme:'bearer'},adminSession:{type:'apiKey',in:'cookie',name:'geo_ops_session'},
   },schemas:{...original.components.schemas,
-    Run:schema(runSchema),Accepted:schema(createdSchema),DetectionRequest:schema(detectionRequest)}},
+    Run:schema(runSchema),Accepted:schema(createdSchema),DetectionRequest:schema(detectionRequest),
+    Customer:customer,IssuedCredential:issued,CredentialAction:schema(credentialAction)}},
   paths:{
     '/health':original.paths['/health'],
-    '/v2/platforms':{get:{summary:'脱敏可用性，桌面采集器按实时连接状态，容器网页平台保留最近十分钟就绪状态',parameters:[expected],
+    '/v2/platforms':{get:{summary:'脱敏可用性，暂停接入时全部不可用。桌面采集器按实时连接状态，容器网页平台保留最近十分钟就绪状态',parameters:[expected],
       responses:{200:ok('可用平台',object({platforms:list(object({platform,available:bool}))})),...errors}}},
     '/v2/runs':{post:{summary:'按客户与请求编号幂等受理，问题长度不超过 4000 字符',parameters:[expected],
       requestBody:{required:true,content:json(ref('DetectionRequest'))},
@@ -67,6 +77,21 @@ export const managedOpenapi = {
     '/v2/runs/{id}/ack':{post:{summary:'完成入库后幂等确认并清理原文',parameters:[pathId,expected],
       responses:{200:ok('已清理',object({ok:bool})),409:{description:'任务尚未结束'},404:{description:'任务不存在'},...errors}}},
     ...loginPaths,
+    '/ops/customers':{
+      get:{summary:'客户和凭证状态，不返回凭证或摘要',security:session,
+        responses:{200:ok('客户列表',object({customers:list(ref('Customer'))})),...opsErrors}},
+      post:{summary:'创建正式或开发客户并签发第一份凭证',security:session,
+        requestBody:{required:true,content:json(schema(customerCreate))},
+        responses:{201:ok('请立即保存配置',ref('IssuedCredential')),400:{description:'客户资料无效'},...opsErrors}}},
+    '/ops/customers/{id}':{put:{summary:'按版本更新客户。暂停可补取和确认，停用禁止全部服务访问。来源列表为空时只沿用网络限制',
+      security:session,parameters:[pathId],requestBody:{required:true,content:json(schema(customerUpdate))},
+      responses:{200:ok('客户资料',ref('Customer')),...editErrors}}},
+    '/ops/customers/{id}/credentials':{post:{summary:'签发或轮换凭证，原凭证立即失效，不改变客户状态',
+      security:session,parameters:[pathId],requestBody:{required:true,content:json(ref('CredentialAction'))},
+      responses:{201:ok('请立即保存配置',ref('IssuedCredential')),...editErrors}}},
+    '/ops/customers/{id}/revoke':{post:{summary:'撤销当前凭证，保留客户和历史用量',
+      security:session,parameters:[pathId],requestBody:{required:true,content:json(ref('CredentialAction'))},
+      responses:{200:ok('更新后的客户资料',ref('Customer')),...editErrors}}},
     '/ops/devices':{
       get:{summary:'采集机、平台余量、近期执行记录和今日统计。非云端模式返回 managed=false',security:session,
         parameters:[param('deviceId',{type:'string',format:'uuid'})],
@@ -113,7 +138,7 @@ export const managedOpenapi = {
     '/ops/tasks':{get:{summary:'客户任务和异常统计，每页二十条',security:session,parameters:[param('page',{type:'integer',minimum:1})],
       responses:{200:ok('任务列表',object({items:list(task),total:count,running:count})),...opsErrors}}},
     '/ops/usage':{get:{summary:'按北京时间汇总，默认当天',security:session,
-      parameters:[param('start',date),param('end',date),param('customerId',{type:'string',format:'uuid'}),param('platform',platform)],
-      responses:{200:ok('有效与无效次数',usage),...opsErrors}}},
+      parameters:[param('start',date),param('end',date),param('customerId',{type:'string',format:'uuid'}),param('platform',platform),param('kind',kind)],
+      responses:{200:ok('全部客户选项与匹配条件的有效和无效次数',usage),400:{description:'统计条件无效'},...opsErrors}}},
   },
 };

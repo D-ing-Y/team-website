@@ -1,9 +1,11 @@
 // Run only on the isolated, migrated Compose test database with simulated workers.
 import { platforms, runSchema } from '../../../packages/contracts/types.js';
 import { fixture } from './managed-fixture.js';
+import { checkCustomerAccess } from './managed-customers.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 const origin='http://127.0.0.1:3001';
@@ -75,6 +77,35 @@ try {
     await page.locator('#history tr').first().waitFor();
     await page.click('nav a[href="#usage"]');
     await page.locator('#breakdown tr').first().waitFor();
+    await page.click('nav a[href="#customers"]');
+    await page.locator('#customer-list tbody tr').first().waitFor();
+    await page.click('#new-customer');
+    const label='虚构接入测试 '+randomUUID().slice(0,8);
+    await page.fill('#customer-name',label);
+    await page.selectOption('#customer-kind','development');
+    await page.fill('#customer-ips','127.0.0.1');
+    await page.click('#save-customer');
+    await page.locator('#customer-config').waitFor();
+    const [download]=await Promise.all([page.waitForEvent('download'),page.click('#download-credential')]);
+    assert.equal(download.suggestedFilename(),'geo.env');
+    const file=await readFile(await download.path(),'utf8');
+    await download.delete();
+    const config=/^GEO_CUSTOMER_ID=([a-f0-9-]{36})\nGEO_API_KEY=([a-f0-9]{64})\n$/.exec(file);
+    assert.ok(config && file===await page.inputValue('#customer-config'));
+    await service('/v2/platforms',200,undefined,config[2]);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>document.querySelector<HTMLTextAreaElement>('#customer-config')?.value==='');
+    const row=page.locator('#customer-list tr').filter({hasText:label});
+    await row.getByRole('button',{name:'用量'}).click();
+    await page.locator('#usage-kind').waitFor();
+    assert.equal(await page.inputValue('#usage-kind'),'development');
+    assert.equal(await page.inputValue('#customer'),config[1]);
+    await page.click('nav a[href="#customers"]');
+    await row.getByRole('button',{name:'撤销'}).click();
+    await page.click('#confirm-credential');
+    await row.getByRole('button',{name:'签发',exact:true}).waitFor();
+    await service('/v2/platforms',401,undefined,config[2]);
+    console.log('浏览器新建客户、下载可用的专属配置、关闭清除、用量跳转和凭证撤销通过');
     await page.click('nav a[href="#platforms"]');
     await page.getByRole('button',{name:'DeepSeek · 配置 API'}).click();
     await page.fill('#api-key','simulated-only');
@@ -119,4 +150,5 @@ try {
     assert.deepEqual(errors,[]);
     console.log('维护站浏览器登录、概览、任务、用量、模拟密钥保存、内部试问、退出均通过');
   } finally {await browser.close();}
+  await checkCustomerAccess();
 } finally {await third.close();}

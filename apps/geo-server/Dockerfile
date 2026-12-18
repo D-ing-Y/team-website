@@ -104,6 +104,7 @@ COPY apps/geo-server/frontend/*.html apps/geo-server/frontend/*.svg apps/geo-ser
 FROM server AS managed-api
 ENV GEO_MANAGED=true
 COPY --from=build /app/apps/geo-server/dist/apps/geo-server/backend/managed.js /app/apps/geo-server/dist/apps/geo-server/backend/device.js \
+    /app/apps/geo-server/dist/apps/geo-server/backend/customers.js \
     /app/apps/geo-server/dist/apps/geo-server/backend/ledger.js /app/apps/geo-server/dist/apps/geo-server/backend/collectors.js /app/apps/geo-server/dist/apps/geo-server/backend/takeover.js ./apps/geo-server/backend/
 COPY --from=build /app/apps/geo-server/dist/ops ./dist/ops
 COPY apps/geo-server/frontend/ops ./frontend/ops

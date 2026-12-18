@@ -28,6 +28,8 @@
 
 ## 本机启动官网工作台和 GEO 检测站
 
+维护人员登录检测中心后进入[客户接入](docs/geo-dashboard.md#客户接入)，可为园所或开发者签发独立工作台凭证、设置来源 IPv4、暂停接入和查询分类用量。配置文件只在签发时提供。仅通过受控渠道交付给对应的工作台部署人员。
+
 使用 Node.js 24、Git、Docker Engine 或 Docker Desktop、Compose 2.32 及以上版本、Bash 和 OpenSSL。Windows 可在 WSL2 中运行。命令均从仓库根目录执行。已有环境先核对 Docker 项目名和端口，按[升级步骤](docs/geo-dashboard.md)备份并确认没有在途任务。
 
 ```bash

@@ -115,7 +115,7 @@ website_geo exec -T backend node --input-type=module - http://gateway < scripts/
 | 独立站服务 | 运行内容 | 运行边界 |
 | --- | --- | --- |
 | storage | PostgreSQL 17，数据库 detector | 仅站内网络访问，使用 detector_data 卷 |
-| migrate | 独立数据库迁移至 `003_collectors.sql`、角色授权和客户绑定 | 等 storage 健康，成功退出后启动 api |
+| migrate | 独立数据库迁移至 `004_customer_access.sql`、角色授权和客户绑定 | 等 storage 健康，成功退出后启动 api |
 | api | 管理员会话、平台配置、客户任务、回传与用量 | 密钥使用 vault 加密卷，服务接口按客户凭证校验 |
 | doubao、qwen、yuanbao | 独立平台进程 | 原浏览器使用独立登录卷。夸克模式的 qwen 只接收本机扩展的回传，旧登录卷保留 |
 
@@ -167,9 +167,10 @@ node ../geo-worker/quark/start.mjs
 | GEO_NETWORK | 两套 Compose | 默认 yqt-geo-private。两个项目必须使用同一名称 |
 | apps/geo-server/.env | 独立站 | API_TOKEN 用于旧测试站。新版使用 WORKER_TOKEN 与 VAULT_SECRET，保留已有值 |
 | GEO_ADMIN_PORT | 独立站 api | 默认 3001，绑定本机回环地址 |
+| GEO_TRUSTED_PROXY_IP | 独立站 api | 默认空，直接使用连接来源。需要按实际出口限制客户时，仅填写覆盖 X-Real-IP 的专用网关在 API 侧的单个 IPv4，见[部署说明](geo-release.md) |
 | GEO_MANAGED | 独立站 api、三个网页进程 | 由 compose.integration.yaml 固定为 true，使用托管账号和实时接管。独立站 API 的构建目标为 `managed-api`，旧版独立测试用 `api`。这两个镜像只包含各自的页面和接口。x11vnc 与 Chromium 同镜像，构建时需可访问 Debian 软件源。无新增主机端口或卷。 |
 | GEO_ADMIN_PASSWORD、GEO_ADMIN_DIGEST | 独立站初始化、api | 仅管理员 DingYi 本机使用密码，初始化脚本生成摘要，容器只接收摘要 |
-| GEO_SERVICE_DIGEST、GEO_CUSTOMER_NAME | 独立站 migrate | 客户服务凭证的 SHA-256 摘要和客户名称 |
+| GEO_SERVICE_DIGEST、GEO_CUSTOMER_NAME | 独立站 migrate | 首次建立该 UUID 时使用的客户服务凭证 SHA-256 摘要和客户名称。已有客户以数据库为准 |
 | GEO_POSTGRES_PASSWORD | 独立站 storage、migrate | 独立数据库管理员密码 |
 | GEO_READER_PASSWORD、GEO_WRITER_PASSWORD | 独立站 migrate、api | detection_reader 和 detection_writer 各自独立的密码 |
 | CHROMIUM_BASE | start-geo.sh | 可选已有的可信浏览器基础镜像，默认按 Dockerfile 构建 |
@@ -182,7 +183,7 @@ node ../geo-worker/quark/start.mjs
 
 工作台数据库名为 kindergarten，检测站数据库名为 detector。真实密码、令牌及数据库导出禁止进入 Git、镜像、Agent 对话和公开日志。已有卷使用初始化时设置的密码。在 .env 直接换值不会重设数据库角色密码。需要轮换时由负责人先备份，在容器里用 psql 的 `\password` 交互命令更新指定角色，再同步 .env 并重建受影响服务。意外遗失配置先找回原有密钥。
 
-修改管理员密码后重新执行初始化以更新摘要，再重建独立站 api。客户服务凭证轮换前先等批次结束，妥善保存原配置。工作台更新随机的 64 位小写十六进制凭证，独立站配置其 SHA-256 摘要。保持两端客户 ID 一致。重新运行初始化、迁移和启动检查。独立站迁移会撤销该客户的旧凭证，已撤销的摘要不能复用。
+修改管理员密码后重新执行初始化以更新摘要，再重建独立站 api。升级时先运行独立站 migrate 到 004，再启动新 api。已有客户自动归入正式客户，启停状态、凭证和历史用量保留。此后在[客户接入](geo-dashboard.md#客户接入)中换发凭证，保持客户 UUID 不变。先等在途批次确认，再更新工作台私有配置并重建 collector。更换客户 ID 时 backend 也需重建。本机配对初始化脚本仍会校验两侧配置，若换发了初始客户凭证，重跑脚本前须同步更新独立站配置的摘要。仅修改初始化环境变量不会改变已登记的凭证或恢复被撤销的密钥。
 
 旧官网接入云端 GEO 时先运行 `bash scripts/init-env.sh --enable-geo`，补齐本地编辑、采集及内部转发密钥，保留已有配置。客户凭证由部署方配发。旧版本的 GEO_LOCAL_ACCESS 已失效，任何环境都需登录。
 
