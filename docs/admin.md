@@ -1,5 +1,7 @@
 # 官网工作台使用与交接
 
+官网内容管理使用 `/admin/`。独立的 [GEO 工作台](geo-dashboard.md)使用 `/admin/dashboard` 和 `/admin/geo`，复用主管理员会话。改密、停用、退出和过期会同时影响两个入口。受邀编辑无 GEO 权限。
+
 ## 园方如何换掉演示图文
 
 看官网只需打开预览链接。要编辑，先向负责人领取自己的邀请链接，在 48 小时内打开并设置密码。密码需 12–128 位，至少包含四种不同字符，且不含账号。以后打开同一 HTTPS 地址下的 `/admin/`，输入账号、密码即可。无需安装软件。未登录也可以点「查看公开版本与服务状态」。
@@ -42,12 +44,12 @@
 
 ## 开发与部署
 
-新副本按 [README](../README.md) 安装。已有副本由负责人先备份，再运行 `bash scripts/init-env.sh --enable-admin` 补齐编辑连接密码，执行 `docker compose up -d --build --wait`。沿用原项目名。旧的共享口令已停用，可以从当前 .env 去掉 `ADMIN_KEY`。`EDITOR_DB_PASSWORD` 仅供数据库连接。
+新副本按 [README](../README.md) 安装。已有副本由负责人先备份，再运行 `bash scripts/init-env.sh --enable-admin` 补齐编辑连接密码，执行 `docker compose --project-directory apps/website --env-file apps/website/.env up -d --build --wait`。沿用原项目名。旧的共享口令已停用，可以从当前 .env 去掉 `ADMIN_KEY`。`EDITOR_DB_PASSWORD` 仅供数据库连接。
 
 在**运行镜像**的受控终端执行一次，以下示例使用本机开发地址。公网预览请使用[对应项目的命令和实际 HTTPS 地址](https.md)。输出的私人链接相当于一次设置密码的授权，请勿记入日志、Git 或群聊。
 
 ```bash
-docker compose exec -T backend node dist/invite-admin.js init http://127.0.0.1:8080
+docker compose --project-directory apps/website --env-file apps/website/.env exec -T backend node dist/invite-admin.js init http://127.0.0.1:8080
 ```
 
 `init` 遇到已有账号会退出。仅在主管理员丢失访问权或初始邀请失效后，由部署负责人将命令中的 `init` 改成 `reset`。这会立即让原登录、密码与邀请失效。不要在日常启动时重置。
@@ -55,7 +57,7 @@ docker compose exec -T backend node dist/invite-admin.js init http://127.0.0.1:8
 - 主管理员关联原 `core.member` 中的 `site:editor`，受邀人各自关联 `site:login:账号`，稿件按身份记账。数据库中已禁用的成员不能通过重发邀请恢复。
 - 后端仅在交接时用 `provisionOwner` 校验未使用的主管理员邀请，不能覆盖已激活的账号。请保持后端仅通过网关对外，网关从实际连接设置 `X-Real-IP` 并覆盖同名请求头。前面增加反向代理或 CDN 时，请重新评估来源识别，禁止把共享代理出口设为临时登录来源。
 - 密码用独立随机盐和 scrypt 存为散列值，账号卷只挂载给后端。单实例会话最长 8 小时，退出或重启后端后失效。公网登录使用 HTTPS，浏览器会话标记为 Secure、HttpOnly 和 SameSite=Strict。
-- 公开接口、工作台接口和错误码见 [OpenAPI](openapi.yaml)。跨应用类型见 [shared/site.d.ts](../shared/site.d.ts)。三端构建使用仓库根目录作为上下文，统一通过 Compose 执行。
+- 公开接口、工作台接口和错误码见 [OpenAPI](openapi.yaml)。跨应用类型见 [shared/site.d.ts](../apps/website/shared/site.d.ts)。官网、后台和后端均使用 `apps/website/` 作为构建上下文，统一通过 Compose 执行。
 
 ### 验收
 
@@ -65,11 +67,11 @@ docker compose exec -T backend node dist/invite-admin.js init http://127.0.0.1:8
 export COMPOSE_PROJECT_NAME=site-editor-check
 export WEB_PORT=18092
 bash scripts/init-env.sh --demo
-docker compose config --quiet
-docker compose -f compose.yaml -f compose.dev.yaml config --quiet
-docker compose up -d --build --wait
-docker compose exec -T backend node --input-type=module - --isolated < scripts/verify-editor.mjs
-docker compose exec -T backend node --input-type=module - http://gateway --published < scripts/verify.mjs
+docker compose --project-directory apps/website --env-file apps/website/.env config --quiet
+docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.dev.yaml config --quiet
+docker compose --project-directory apps/website --env-file apps/website/.env up -d --build --wait
+docker compose --project-directory apps/website --env-file apps/website/.env exec -T backend node --input-type=module - --isolated < scripts/verify-editor.mjs
+docker compose --project-directory apps/website --env-file apps/website/.env exec -T backend node --input-type=module - http://gateway --published < scripts/verify.mjs
 ```
 
 手工检查邀请、登录、跨栏目草稿、隐藏和重新展示、确认发布、手机及电脑预览、旧稿恢复、停用、无权限与退出。照片测试只用自带示意图或虚构素材。脚本会创建初始账号、虚构稿件并写入一个故意不兼容的测试稿。每次都用独立的新项目和空卷，不能在预览站或共享站执行。

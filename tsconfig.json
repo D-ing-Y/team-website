@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": ["packages", "apps/geo-server/backend", "apps/geo-worker/platforms", "tests/geo"]
+}

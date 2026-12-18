@@ -1,0 +1,7 @@
+/data/
+/profiles/
+/node-runtime/
+/temp/
+/worker/
+*.exe
+questions.json

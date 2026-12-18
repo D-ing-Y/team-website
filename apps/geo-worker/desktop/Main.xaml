@@ -1,0 +1,213 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="联问 GEO 采集端" Width="1100" Height="762" MinWidth="940" MinHeight="630"
+ WindowStartupLocation="CenterScreen" Background="#F4F7F8" Foreground="#172F38"
+ FontFamily="Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#FFFFFF"/><Setter Property="Foreground" Value="#234750"/>
+   <Setter Property="BorderBrush" Value="#CDDCE0"/><Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="15,8"/>
+   <Setter Property="FontWeight" Value="Medium"/><Setter Property="FontSize" Value="13"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#18A293"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Frame" Property="Opacity" Value="0.65"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.46"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button" x:Key="Primary" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Background" Value="#05796F"/><Setter Property="BorderBrush" Value="#05796F"/><Setter Property="Foreground" Value="White"/>
+  </Style>
+  <Style x:Key="Nav" TargetType="RadioButton">
+   <Setter Property="Foreground" Value="#CAE0DF"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="FontSize" Value="15"/><Setter Property="Margin" Value="0,3"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border x:Name="Item" Padding="18,13" CornerRadius="7" Background="Transparent"><ContentPresenter/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Item" Property="Background" Value="#21464A"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="Item" Property="Background" Value="#0B736B"/><Setter Property="Foreground" Value="White"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Card" TargetType="Border">
+   <Setter Property="Background" Value="White"/><Setter Property="Padding" Value="20,16"/><Setter Property="CornerRadius" Value="10"/>
+   <Setter Property="BorderBrush" Value="#DFE8EB"/><Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style x:Key="H2" TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="16"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="Foreground" Value="#566D79"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style TargetType="TextBox"><Setter Property="Padding" Value="9,7"/><Setter Property="BorderBrush" Value="#C6D5D9"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="0,6,0,14"/></Style>
+  <Style TargetType="CheckBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/></Style>
+  <Style TargetType="DataGrid">
+   <Setter Property="IsReadOnly" Value="True"/><Setter Property="CanUserAddRows" Value="False"/><Setter Property="CanUserSortColumns" Value="False"/>
+   <Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="HeadersVisibility" Value="Column"/><Setter Property="RowHeight" Value="38"/><Setter Property="FontSize" Value="13"/>
+   <Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#23414A"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="HorizontalGridLinesBrush" Value="#EFF3F4"/>
+  </Style>
+  <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#F1F6F7"/><Setter Property="Foreground" Value="#536974"/><Setter Property="Padding" Value="6,9"/></Style>
+  <Style TargetType="DataGridCell"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Padding="5,0" Background="{TemplateBinding Background}"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter></Style>
+ </Window.Resources>
+ <Grid Background="#F4F7F8">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <DockPanel Background="#103337" LastChildFill="False">
+   <StackPanel DockPanel.Dock="Top" Margin="16,30,16,0">
+    <StackPanel Orientation="Horizontal" Margin="8,0,0,32">
+     <Border Background="#14A68D" CornerRadius="9" Width="38" Height="38">
+      <Path Stroke="White" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,12 L8,4 14,10 21,3 M0,19 L8,11 14,17 21,10"/>
+     </Border>
+     <StackPanel Margin="11,-2,0,0"><TextBlock Foreground="White" Text="联问 GEO" FontSize="19" FontWeight="Bold"/><TextBlock Foreground="#99C4BF" Text="桌面采集端" FontSize="12"/></StackPanel>
+    </StackPanel>
+        <RadioButton Name="Nav0" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" Width="31" VerticalAlignment="Center"/><TextBlock Text="运行概览"/></StackPanel></RadioButton>
+        <RadioButton Name="Nav1" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8F1;" Width="31" VerticalAlignment="Center"/><TextBlock Text="平台管理"/></StackPanel></RadioButton>
+        <RadioButton Name="Nav2" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9D5;" Width="31" VerticalAlignment="Center"/><TextBlock Text="检测任务"/></StackPanel></RadioButton>
+        <RadioButton Name="Nav3" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE968;" Width="31" VerticalAlignment="Center"/><TextBlock Text="连接配置"/></StackPanel></RadioButton>
+        <RadioButton Name="Nav4" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8A5;" Width="31" VerticalAlignment="Center"/><TextBlock Text="运行日志"/></StackPanel></RadioButton>
+        <RadioButton Name="Nav5" Style="{StaticResource Nav}"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" Width="31" VerticalAlignment="Center"/><TextBlock Text="系统设置"/></StackPanel></RadioButton>
+   </StackPanel>
+   <StackPanel DockPanel.Dock="Bottom" Margin="24,12,16,24">
+    <TextBlock Foreground="#94BCBA" Text="当前设备" FontSize="12"/>
+    <TextBlock Name="Device" Foreground="White" Text="正在加载" TextTrimming="CharacterEllipsis" Margin="0,5,0,8"/>
+    <TextBlock Foreground="#91B1B0" Text="Windows   /   v2.1.0" FontSize="12"/>
+   </StackPanel>
+  </DockPanel>
+  <DockPanel Grid.Column="1" Margin="28,22,28,14">
+   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16" LastChildFill="False">
+    <TextBlock DockPanel.Dock="Left" Name="Headline" FontSize="25" FontWeight="Bold" VerticalAlignment="Center"/>
+    <Button Name="Toggle" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="开始接收任务" Margin="15,0,0,0" MinWidth="118" IsEnabled="False"/>
+    <Border DockPanel.Dock="Right" Background="#E4EFEE" CornerRadius="16" Padding="13,5" VerticalAlignment="Center"><TextBlock Name="Link" Foreground="#176C64" Text="正在初始化" FontSize="13"/></Border>
+   </DockPanel>
+   <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+    <Button Name="Shutdown" DockPanel.Dock="Right" Content="退出客户端" Padding="11,5"/>
+    <TextBlock Name="Notice" Style="{StaticResource Label}" Margin="0,0,8,0" Text="正在检查采集环境…" TextTrimming="CharacterEllipsis" MaxHeight="40"/>
+   </DockPanel>
+   <Grid>
+    <ScrollViewer Name="Page0" VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <UniformGrid Columns="4" Margin="0,0,0,14">
+          <Border Style="{StaticResource Card}" Margin="0,0,6,0"><StackPanel><TextBlock Style="{StaticResource Label}" Text="今日完成" ToolTip="按本机最近 500 条任务统计"/><TextBlock Name="Stat0" Text="—" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+          <Border Style="{StaticResource Card}" Margin="6,0,6,0"><StackPanel><TextBlock Style="{StaticResource Label}" Text="有效率"/><TextBlock Name="Stat1" Text="—" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+          <Border Style="{StaticResource Card}" Margin="6,0,6,0"><StackPanel><TextBlock Style="{StaticResource Label}" Text="平均耗时"/><TextBlock Name="Stat2" Text="—" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+          <Border Style="{StaticResource Card}" Margin="6,0,0,0"><StackPanel><TextBlock Style="{StaticResource Label}" Text="平台就绪"/><TextBlock Name="Stat3" Text="—" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0"/></StackPanel></Border>
+      </UniformGrid>
+      <Border Style="{StaticResource Card}">
+       <StackPanel>
+        <DockPanel><Button DockPanel.Dock="Right" Name="Manage" Content="管理平台  ›" Padding="10,5"/><TextBlock Style="{StaticResource H2}" Text="平台连接"/></DockPanel>
+        <StackPanel Name="OverviewRows" Margin="0,7,0,0"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+       <StackPanel>
+        <DockPanel Margin="0,0,0,10"><Button DockPanel.Dock="Right" Name="AllTasks" Content="全部任务  ›" Padding="10,5"/><TextBlock Style="{StaticResource H2}" Text="最近任务"/></DockPanel>
+        <TextBlock Name="Empty" Style="{StaticResource Label}" Text="暂无本机任务。确认平台登录后，点击右上角开始接收任务。" Margin="0,4,0,12"/>
+        <DataGrid Name="Recent" MaxHeight="154"><DataGrid.Columns>
+          <DataGridTextColumn MinWidth="131" Header="时间" Binding="{Binding Time}" Width="1.3*"/>
+          <DataGridTextColumn MinWidth="88" Header="平台" Binding="{Binding Platform}" Width="*"/>
+          <DataGridTextColumn MinWidth="93" Header="任务编号" Binding="{Binding Number}" Width="*"/>
+          <DataGridTextColumn MinWidth="149" Header="状态" Binding="{Binding Status}" Width="1.6*"/>
+          <DataGridTextColumn MinWidth="85" Header="耗时" Binding="{Binding Duration}" Width=".8*"/>
+        </DataGrid.Columns></DataGrid>
+       </StackPanel>
+      </Border>
+     </StackPanel>
+    </ScrollViewer>
+    <ScrollViewer Name="Page1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+     <StackPanel>
+      <Border Style="{StaticResource Card}">
+       <StackPanel>
+        <DockPanel><Button DockPanel.Dock="Right" Name="Refresh" Content="刷新状态"/><TextBlock Style="{StaticResource H2}" Text="浏览器账号"/></DockPanel>
+        <TextBlock Style="{StaticResource Label}" Text="在各平台专用窗口完成登录或切换账号。遇到验证请手动完成，再交还采集。" Margin="0,9,0,13"/>
+        <StackPanel Name="PlatformRows"/>
+        <DockPanel Margin="0,20,0,4"><Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Name="SavePlatforms" Content="保存平台"/><TextBlock Style="{StaticResource Label}" Text="暂停接收后可编辑。保存后，只有已启用的平台会接收任务。"/></DockPanel>
+       </StackPanel>
+      </Border>
+      <TextBlock Style="{StaticResource Label}" Text="DeepSeek 使用云端 API，请在 GEO 管理站维护密钥和模型。" Margin="4,15"/>
+     </StackPanel>
+    </ScrollViewer>
+    <Border Name="Page2" Style="{StaticResource Card}" Visibility="Collapsed">
+     <DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+       <ComboBox DockPanel.Dock="Right" Name="Filter" Width="128" SelectedIndex="0" Padding="9,7">
+        <ComboBoxItem Content="全部记录"/><ComboBoxItem Content="进行中"/><ComboBoxItem Content="已结束"/>
+       </ComboBox>
+       <TextBlock Style="{StaticResource H2}" Text="本机任务记录"/>
+      </DockPanel>
+      <TextBlock DockPanel.Dock="Bottom" Margin="0,12,0,0" Style="{StaticResource Label}" Text="记录最近 500 条本机请求。已回传表示本机已发送，最终计次以云端用量统计为准。"/>
+      <Grid><DataGrid Name="Tasks"><DataGrid.Columns>
+          <DataGridTextColumn MinWidth="131" Header="时间" Binding="{Binding Time}" Width="1.3*"/>
+          <DataGridTextColumn MinWidth="88" Header="平台" Binding="{Binding Platform}" Width="*"/>
+          <DataGridTextColumn MinWidth="93" Header="任务编号" Binding="{Binding Number}" Width="*"/>
+          <DataGridTextColumn MinWidth="149" Header="状态" Binding="{Binding Status}" Width="1.6*"/>
+          <DataGridTextColumn MinWidth="85" Header="耗时" Binding="{Binding Duration}" Width=".8*"/>
+        </DataGrid.Columns></DataGrid>
+       <TextBlock Name="EmptyTasks" Text="暂无符合条件的任务" Style="{StaticResource Label}" HorizontalAlignment="Center"/>
+      </Grid>
+     </DockPanel>
+    </Border>
+    <ScrollViewer Name="Page3" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <Border Style="{StaticResource Card}"><StackPanel>
+       <DockPanel Margin="0,0,0,16">
+        <Button DockPanel.Dock="Right" Name="Import" Content="导入站点文件"/>
+        <Button DockPanel.Dock="Right" Name="Restore" Content="恢复初始站点" Margin="0,0,8,0"/>
+        <TextBlock Style="{StaticResource H2}" Text="云端连接"/>
+       </DockPanel>
+       <TextBlock Style="{StaticResource Label}" Text="设备名称（仅本机）"/>
+       <TextBox Name="DeviceName" MaxLength="48"/>
+       <TextBlock Style="{StaticResource Label}" Text="服务器地址"/>
+       <TextBox Name="Endpoint" MaxLength="500" FontFamily="Consolas"/>
+       <TextBlock Style="{StaticResource Label}" Name="Trust" Margin="0,0,0,16"/>
+       <DockPanel LastChildFill="False">
+        <Button Name="SaveConnection" Style="{StaticResource Primary}" Content="保存配置"/>
+        <Button Name="TestConnection" Content="测试连接" Margin="10,0,0,0"/>
+        <Button Name="Reset" Content="取消修改" Margin="10,0,0,0"/>
+       </DockPanel>
+      </StackPanel></Border>
+      <Border Style="{StaticResource Card}" Margin="0,14,0,0"><StackPanel>
+       <TextBlock Style="{StaticResource H2}" Text="设备登记"/>
+       <TextBlock Style="{StaticResource Label}" Margin="0,8,0,0" Text="只将以下摘要交给维护人员。更换站点或证书后，请核对新的设备摘要和云端授权。"/>
+       <TextBox Name="Digest" IsReadOnly="True" FontFamily="Consolas" FontSize="13" Margin="0,12"/>
+       <Button Name="Copy" HorizontalAlignment="Left" Content="复制设备摘要"/>
+      </StackPanel></Border>
+     </StackPanel>
+    </ScrollViewer>
+    <Border Name="Page4" Style="{StaticResource Card}" Visibility="Collapsed">
+     <DockPanel>
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16"><Button Name="Export" DockPanel.Dock="Right" Content="导出日志"/><TextBlock Style="{StaticResource H2}" Text="运行日志"/></DockPanel>
+      <TextBlock DockPanel.Dock="Bottom" Margin="0,12,0,0" Style="{StaticResource Label}" Text="保留最近 500 条事件，不记录问题、回答、平台账号或设备令牌。"/>
+      <DataGrid Name="Log"><DataGrid.Columns>
+       <DataGridTextColumn MinWidth="131" Header="时间" Binding="{Binding Time}" Width="146"/>
+       <DataGridTextColumn MinWidth="65" Header="级别" Binding="{Binding Level}" Width="70"/>
+       <DataGridTextColumn MinWidth="389" Header="事件" Binding="{Binding Message}" Width="*"/>
+      </DataGrid.Columns></DataGrid>
+     </DockPanel>
+    </Border>
+    <ScrollViewer Name="Page5" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+     <StackPanel>
+      <Border Style="{StaticResource Card}"><StackPanel>
+       <TextBlock Style="{StaticResource H2}" Text="启动与采集"/>
+       <CheckBox Name="AtLogin" Content="登录 Windows 桌面后自动启动" Margin="0,20,0,12"/>
+       <CheckBox Name="Auto" Content="客户端启动时自动连接并接收任务" Margin="0,4,0,12"/>
+       <CheckBox Name="Tray" Content="关闭主窗口时最小化到系统托盘" Margin="0,4,0,12"/>
+       <StackPanel Orientation="Horizontal" Margin="0,4,0,16">
+        <TextBlock VerticalAlignment="Center" Text="同一平台采集间隔"/>
+        <TextBox Name="Interval" Width="60" MaxLength="2" Margin="12,0" HorizontalContentAlignment="Center"/>
+        <TextBlock Style="{StaticResource Label}" Text="秒（0–60），原任务续读不受影响"/>
+       </StackPanel>
+       <Button Name="SaveSystem" Style="{StaticResource Primary}" Content="保存设置" HorizontalAlignment="Left"/>
+      </StackPanel></Border>
+      <Border Style="{StaticResource Card}" Margin="0,14,0,0"><StackPanel>
+       <TextBlock Style="{StaticResource H2}" Text="关于联问 GEO"/>
+       <TextBlock Style="{StaticResource Label}" Text="采集端 2.1.0  ·  Windows x64  ·  本地安装包更新" Margin="0,10"/>
+       <TextBlock Style="{StaticResource Label}" Name="Location"/>
+       <StackPanel Orientation="Horizontal" Margin="0,16,0,0"><Button Name="Folder" Content="打开安装目录"/><Button Name="Profiles" Content="打开资料目录" Margin="10,0"/><Button Name="Update" Content="选择更新安装包"/></StackPanel>
+      </StackPanel></Border>
+     </StackPanel>
+    </ScrollViewer>
+   </Grid>
+  </DockPanel>
+ </Grid>
+</Window>

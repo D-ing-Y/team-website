@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>GEO 检测中心</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/console.css">
+  <script type="module" src="/console.js"></script>
+</head>
+<body>
+  <div id="checking" role="status">正在检查登录状态…</div>
+  <main id="entry" hidden>
+    <section class="access">
+      <div class="cover">
+        <div class="brand"><img src="/mark.svg" alt="">GEO 检测中心</div>
+        <div class="radar" aria-hidden="true">
+          <div class="crosshair"></div>
+          <div class="orbit"></div>
+          <div class="sweep"></div>
+          <div class="target"></div>
+          <span><img src="/images/deepseek.svg" alt=""></span>
+          <span><img src="/images/doubao.svg" alt=""></span>
+          <span><img src="/images/yuanbao.svg" alt=""></span>
+          <span><img src="/images/qwen.svg" alt=""></span>
+          <span><img src="/images/kimi.svg" alt=""></span>
+          <span><img src="/images/wenxin.svg" alt=""></span>
+        </div>
+        <div class="submark">GEO <b> / </b> OPERATIONS</div>
+      </div>
+      <form id="signin" autocomplete="off">
+        <h1>管理员登录</h1>
+        <p class="muted">管理平台连接、检测任务和客户用量</p>
+        <label for="username">管理员账号</label>
+        <input required type="text" id="username" placeholder="请输入账号" autocapitalize="off" spellcheck="false" maxlength="80">
+        <label for="password">密码</label>
+        <input required type="password" id="password" placeholder="请输入密码" maxlength="256">
+        <p id="auth-error" role="alert" hidden></p>
+        <button id="enter" class="primary">登录<i data-icon="arrow"></i></button>
+      </form>
+    </section>
+  </main>
+
+  <div id="console" hidden>
+    <aside>
+      <div class="brand"><img src="/mark.svg" alt="">GEO 检测中心</div>
+      <nav aria-label="主导航">
+        <a href="#overview"><i data-icon="overview"></i>运行概览</a>
+        <a href="#platforms"><i data-icon="platform"></i>平台管理</a>
+        <a href="#tasks"><i data-icon="tasks"></i>检测任务</a>
+        <a href="#usage"><i data-icon="usage"></i>用量统计</a>
+        <a href="#test"><i data-icon="test"></i>检测测试</a>
+      </nav>
+      <div class="account">
+        <span class="profile"><i data-icon="profile"></i></span><div>管理员</div>
+        <button id="logout" class="plain" aria-label="退出登录" title="退出登录"><i data-icon="exit"></i></button>
+      </div>
+    </aside>
+    <main class="workspace">
+      <header>
+        <h1 id="title"></h1>
+        <span id="updated"></span>
+        <button id="refresh"><i data-icon="refresh"></i>刷新</button>
+      </header>
+      <p role="alert" id="error" hidden></p>
+      <p role="alert" id="alert-error" hidden></p>
+      <div id="alerts" role="region" aria-label="待处理的平台提醒" hidden></div>
+
+      <section id="overview" hidden>
+        <div id="indicators" class="indicators"></div>
+        <div class="status-grid">
+          <div class="panel">
+            <div class="row"><h2>平台连接</h2><a href="#platforms">管理平台<i data-icon="arrow"></i></a></div>
+            <div id="connections"></div>
+          </div>
+          <div class="panel">
+            <div class="row"><h2>今日用量</h2><a href="#usage">查看统计<i data-icon="arrow"></i></a></div>
+            <div id="today"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="row"><h2>最近检测任务</h2><a href="#tasks">全部任务<i data-icon="arrow"></i></a></div>
+          <div id="recent"></div>
+        </div>
+      </section>
+
+      <section id="platforms" hidden>
+        <div class="panel" id="fleet" hidden>
+          <div class="row"><h2>采集设备</h2><span id="online" class="muted"></span><button class="primary" id="enroll">登记设备</button></div>
+          <p class="muted">平台登录和验证在对应的 Windows 客户端完成。暂停调度后，在途任务仍可回传。</p>
+          <div id="devices"></div>
+        </div>
+        <div class="panel" id="capacity" hidden><h2>平台资源</h2><div id="resources"></div></div>
+        <p class="muted">平台账号供客户检测和内部测试共用。检测期间，请通过上方提醒接管需要处理的平台。</p>
+        <div id="providers" class="providers"></div>
+      </section>
+
+      <section id="tasks" hidden>
+        <div id="dispatch" class="panel" hidden><div class="row"><h2>采集执行记录</h2><span class="muted">最近 50 条 · 含内部测试</span></div><div id="attempts"></div></div>
+        <div id="test-reference" class="panel row" hidden>
+          <h2>本次内部试问</h2>
+          <span id="test-position" class="muted"></span>
+          <a href="#test">查看试问<i data-icon="arrow"></i></a>
+        </div>
+        <div class="panel">
+          <div class="row"><h2>客户任务</h2><span id="task-total" class="muted"></span></div>
+          <div id="history"></div>
+          <div id="pager" class="row" hidden>
+            <button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="usage" hidden>
+        <div id="device-stats" class="panel" hidden><h2>今日设备运行统计</h2>
+        <p class="muted">按北京时间统计已结束的执行记录，包含内部试问和续读。客户用量单独计次。</p><div id="stats"></div></div>
+        <form class="panel filters" id="filters">
+          <label>客户<select id="customer"><option value="">全部客户</option></select></label>
+          <label>平台<select id="platform"><option value="">全部平台</option></select></label>
+          <label>开始日期<input type="date" required id="start"></label>
+          <label>结束日期<input type="date" required id="end"></label>
+          <button class="primary" id="apply">查询</button><button type="button" id="reset">重置</button>
+        </form>
+        <div class="indicators" id="totals"></div>
+        <div class="panel">
+          <div class="row"><h2>用量明细</h2><small>北京时间</small></div>
+          <p class="muted">每个问题在每个平台的完整、非空且经联网验证的回答计 1 次。内部测试不计入客户用量。</p>
+          <div id="breakdown"></div>
+        </div>
+      </section>
+
+      <section id="test" hidden>
+        <div class="panel">
+          <div class="row"><h2>内部试问</h2><a href="#platforms">管理平台<i data-icon="arrow"></i></a></div>
+          <p class="muted">试问会请求真实平台，可能产生费用。结果仅在此处展示，不计入客户用量。请勿输入个人信息。</p>
+          <label id="target-label" hidden>任务分配<select id="target"><option value="">自动调度</option></select></label>
+          <div id="choices" aria-label="选择测试平台"></div>
+          <div class="row" id="quark-test" hidden>
+            <span id="quark-summary" class="muted" role="status"></span>
+            <button class="plain" id="quark-manage"></button>
+          </div>
+          <label for="prompt">测试问题</label>
+          <textarea id="prompt" rows="5" placeholder="每行一个问题，最多 10 题"></textarea>
+          <div class="row">
+            <span class="muted" id="size"></span>
+            <button id="run" class="primary"><i data-icon="play"></i>开始测试</button>
+          </div>
+          <p role="alert" id="test-error" hidden></p>
+        </div>
+        <div class="panel">
+          <div class="row"><h2>测试结果</h2><span id="progress" role="status"></span>
+            <button class="plain" id="forget" hidden>清除显示</button>
+          </div>
+          <p id="pending" role="status" hidden></p>
+          <div id="results"><div class="empty">提交测试后可在这里查看回答与联网来源</div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="device-editor" aria-labelledby="device-title">
+    <form id="device-form">
+      <div class="row"><h2 id="device-title"></h2><button type="button" class="plain" id="cancel-device">取消</button></div>
+      <p id="device-meta" class="muted"></p>
+      <label>设备名称<input id="device-name" required maxlength="48" placeholder="如 GEO-WIN-02"></label>
+      <label id="enrollment">设备登记摘要<input id="digest" required autocomplete="off" pattern="[0-9a-fA-F]{64}" placeholder="从 Windows 客户端的连接配置页复制"></label>
+      <div id="policy">
+        <div class="row">
+          <label>设备状态<select id="device-mode"><option value="active">正常调度</option><option value="paused">暂停调度</option><option value="disabled">禁用连接</option></select></label>
+          <label>并发上限<input type="number" id="max-jobs" required min="1" max="5"></label>
+          <label>优先级（10 最高）<input type="number" id="priority" required min="1" max="10"></label>
+        </div>
+        <p>允许接收任务的平台</p><div id="allowed" class="row"></div>
+        <p class="muted">实际可用范围以本机已启用且登录的平台为准。禁用连接会断开设备，请先暂停并等待在途任务完成。</p>
+      </div>
+      <p id="device-error" role="alert" hidden></p>
+      <div class="actions"><button class="primary" id="save-device">保存</button></div>
+    </form>
+  </dialog>
+  <dialog id="modal" aria-labelledby="modal-title">
+    <div class="row"><img id="modal-logo" alt=""><h2 id="modal-title"></h2>
+      <button class="plain" id="close" aria-label="关闭"><i data-icon="x"></i></button>
+    </div>
+    <form id="key-form" hidden autocomplete="off">
+      <label for="api-key">API Key</label>
+      <input type="password" id="api-key" autocomplete="new-password" placeholder="输入新的 DeepSeek API Key" maxlength="4096" required>
+      <label for="model">模型名称</label>
+      <input id="model" type="text" spellcheck="false" required maxlength="128">
+      <p class="muted">密钥加密保存，保存后无法回显。可在检测测试中验证配置是否可用。</p>
+      <div class="actions">
+        <button type="button" id="remove" class="danger plain" hidden>移除配置</button>
+        <button type="button" id="cancel">取消</button><button class="primary" id="save">保存配置</button>
+      </div>
+    </form>
+    <div id="quark-login" hidden>
+      <p id="quark-status" role="status"></p>
+      <p id="quark-guide" class="muted"></p>
+      <div class="actions">
+        <span id="quark-time" class="countdown" hidden></span>
+        <button id="quark-action" class="primary"></button>
+      </div>
+    </div>
+    <div id="web-login" hidden>
+      <div class="row help">
+        <span id="guide" class="muted"></span>
+        <span id="window-time" class="countdown" hidden></span>
+      </div>
+      <div id="screen">
+        <div id="desktop" role="group" aria-label="平台实时浏览器"></div>
+        <span id="loading" role="status"></span>
+      </div>
+      <div class="actions"><span id="login-status" role="status"></span>
+        <button id="zoom" hidden>原始大小</button>
+        <button id="reconnect" hidden>重新连接</button>
+        <button class="primary" id="done" disabled>结束接管</button>
+      </div>
+    </div>
+    <div id="confirm" hidden>
+      <p id="confirm-text"></p>
+      <div class="actions"><button id="no">取消</button><button class="destructive" id="yes">确认断开</button></div>
+    </div>
+    <p id="dialog-error" role="alert" hidden></p>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

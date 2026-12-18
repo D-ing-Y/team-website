@@ -1,0 +1,11 @@
+{
+  "questions": [
+    "虚构的云帆科技馆周末几点开门？"
+  ],
+  "platforms": [
+    "doubao",
+    "yuanbao",
+    "qwen",
+    "deepseek"
+  ]
+}

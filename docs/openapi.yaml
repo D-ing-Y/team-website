@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: 单园官网与管理工作台
-  version: 0.3.0
-  description: 公开接口只读。管理写请求须同源并携带 X-Site-Editor 值 1。会话有效期 8 小时。
+  version: 0.6.0
+  description: 公开接口只读。管理写请求须同源并携带 X-Site-Editor 值 1。会话有效期 8 小时。GEO 接口使用相同会话，仅主管理员可用。
 servers:
   - url: /
 paths:
@@ -348,13 +348,223 @@ paths:
         '403': { description: 请求来源不符或管理员已停用 }
         '404': { description: 不存在或已撤回 }
         '503': { description: 撤回失败 }
+  /api/geo/session:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoSession
+      summary: 仅本站主管理员可使用独立 GEO 工作台，沿用官网后台登录会话
+      responses:
+        '200':
+          description: 当前主管理员的登录名
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [username]
+                properties:
+                  username: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 账号服务暂不可用 }
+  /api/geo/overview:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoOverview
+      summary: 按北京时间自然日统计当前园所，含今天，只统计本园实际检测。
+      parameters:
+        - $ref: '#/components/parameters/Days'
+        - $ref: '#/components/parameters/Platform'
+      responses:
+        '200':
+          description: 比例以百分数表示，无样本或无提及时排名为空。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Overview' }
+        '400': { description: 周期、平台或重复参数无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 数据库或监测配置不可用 }
+  /api/geo/answers:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoAnswers
+      summary: 相同筛选条件下的 AI 原话，按日期倒序，每页 10 条。
+      parameters:
+        - $ref: '#/components/parameters/Days'
+        - $ref: '#/components/parameters/Platform'
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+      responses:
+        '200':
+          description: 当前页回答
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [day, platform, question, answer, citations, sources, mentioned, position, sentiment]
+                  properties:
+                    day: { type: string, format: date }
+                    platform: { $ref: '#/components/schemas/Platform' }
+                    question: { type: string }
+                    answer: { type: string }
+                    sources: { type: array, items: { $ref: '#/components/schemas/GeoLink' } }
+                    mentioned: { type: boolean }
+                    position: { type: integer, nullable: true }
+                    sentiment: { type: string, nullable: true }
+                    citations: { type: array, items: { type: string, format: uri } }
+        '400': { description: 筛选条件或页码无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 数据库或监测配置不可用 }
+  /api/geo/runs:
+    get:
+      security: [{ session: [] }]
+      summary: 当前园所历史，分页按创建时间降序
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        '200':
+          description: 每页最多 20 个业务批次
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/GeoRun' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '400': { description: 页码无效 }
+        '503': { description: 暂时无法读取历史 }
+    post:
+      security: [{ session: [] }]
+      summary: 按园所和提交编号幂等创建本地批次。仅确认未受理时可在 10 分钟内重试，受理状态未知时只查询原编号。
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [requestId, questions, platforms]
+              properties:
+                requestId: { type: string, format: uuid }
+                questions: { type: array, minItems: 1, maxItems: 10, items: { type: string, minLength: 1, maxLength: 4000 } }
+                platforms: { type: array, minItems: 1, maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
+      responses:
+        '202':
+          description: 本地任务已创建或返回同一次提交的任务，按 id 查询状态
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        '400': { description: 无效参数 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '409': { description: 提交编号冲突或本园已有进行中的任务 }
+        '503': { description: 暂时无法确认本地任务 }
+  /api/geo/runs/{id}:
+    get:
+      security: [{ session: [] }]
+      summary: 读取当前园所的已保存快照与历史原文，返回本地编号
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 等待期间统一显示检测中，不返回运维状态。结束后无有效回答的条目仅给出空结果。来源和正文引用分别存放。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/GeoRun' }
+                  - type: object
+                    required: [results]
+                    properties:
+                      results:
+                        type: array
+                        maxItems: 60
+                        items: { $ref: '#/components/schemas/GeoResult' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '404': { description: 批次不存在或无权读取 }
+        '503': { description: 暂时无法读取历史 }
+  /api/geo/settings:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoSettings
+      summary: 读取本园共享设置，首次返回空数组、版本 0 和空时间
+      responses:
+        '200': { $ref: '#/components/responses/Settings' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 暂时无法读取设置 }
+    put:
+      security: [{ session: [] }]
+      operationId: saveGeoSettings
+      summary: 用读取到的版本保存草稿，允许空数组。不会发起检测。
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GeoSettings' }
+      responses:
+        '200': { $ref: '#/components/responses/Settings' }
+        '400': { description: 设置无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '409': { description: 设置已更新，请重新读取 }
+        '503': { description: 暂时无法保存设置 }
+  /api/geo/platforms:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoPlatforms
+      summary: 返回平台可用性，隐藏账号及维护详情
+      responses:
+        '200':
+          description: 是否可接收检测。服务短暂中断时可使用最近 10 分钟的可用性。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [platforms]
+                properties:
+                  platforms:
+                    type: array
+                    items:
+                      type: object
+                      required: [platform, available]
+                      properties:
+                        platform: { $ref: '#/components/schemas/Platform' }
+                        available: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 暂时无法读取平台状态 }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: site_editor }
   parameters:
+    Days:
+      in: query
+      name: days
+      schema: { type: integer, enum: [7, 30, 90], default: 30 }
+    Platform:
+      in: query
+      name: platform
+      description: 省略时统计所有平台
+      schema: { $ref: '#/components/schemas/Platform' }
     ImageId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     Editor: { name: X-Site-Editor, in: header, required: true, schema: { type: string, enum: ['1'] } }
   responses:
+    GeoForbidden: { description: 仅主管理员可访问，请从本站工作台操作 }
+    Settings:
+      description: 设置及最新版本号
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/GeoSettings' }
     Unauthenticated: { description: 请重新登录 }
     Image:
       description: 受授权限制，每次访问均重新检查
@@ -467,6 +677,112 @@ components:
             properties:
               question: { type: string, maxLength: 80 }
               answer: { type: string, maxLength: 800 }
+    GeoSettings:
+      type: object
+      additionalProperties: false
+      required: [questions, platforms, version, updatedAt]
+      properties:
+        questions: { type: array, maxItems: 10, items: { type: string, minLength: 1, maxLength: 4000 } }
+        platforms: { type: array, maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time, nullable: true, readOnly: true }
+    GeoRun:
+      type: object
+      required: [id, status, createdAt, questions, platforms, finished, total, paused]
+      properties:
+        id: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        status: { type: string, enum: [running, completed, ended], description: 检测中、全部处理完毕或提前结束 }
+        issue: { type: string, nullable: true, description: 仅保留兼容字段，始终为 null }
+        questions: { type: array, items: { type: string } }
+        platforms: { type: array, minItems: 1, maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
+        finished: { type: integer, minimum: 0, maximum: 60 }
+        total: { type: integer, minimum: 1, maximum: 60 }
+        paused: { type: array, maxItems: 0, description: 兼容字段，始终为空, items: { $ref: '#/components/schemas/Platform' } }
+    GeoLink:
+      type: object
+      properties:
+        url: { type: string, format: uri }
+        title: { type: string }
+        site: { type: string }
+    GeoResult:
+      type: object
+      properties:
+        question_index: { type: integer }
+        question: { type: string }
+        platform: { $ref: '#/components/schemas/Platform' }
+        answer: { type: string }
+        answer_status: { type: string, enum: [completed, empty] }
+        search_status: { type: string, enum: [verified, unverified] }
+        search_evidence: { type: string, nullable: true }
+        error: { type: string, nullable: true }
+        sources: { type: array, items: { $ref: '#/components/schemas/GeoLink' } }
+        citations: { type: array, items: { $ref: '#/components/schemas/GeoLink' } }
+    Platform: { type: string, enum: [deepseek, doubao, qwen, yuanbao, kimi, wenxin] }
+    Metrics:
+      type: object
+      required: [total, mentions, rate, recommended, first, top3, top5]
+      properties:
+        total: { type: integer }
+        mentions: { type: integer }
+        rate: { type: number }
+        recommended: { type: number }
+        first: { type: number }
+        top3: { type: number }
+        top5: { type: number }
+    Overview:
+      type: object
+      required: [brand, start, end, questions, ranking, trend, platforms, sentiment, citations, sourceCount]
+      properties:
+        brand: { type: string }
+        sourceCount: { type: integer }
+        start: { type: string, format: date }
+        end: { type: string, format: date }
+        questions: { type: integer }
+        ranking:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Metrics' }
+              - type: object
+                required: [brand, rank]
+                properties:
+                  brand: { type: string }
+                  rank: { type: integer, nullable: true }
+        trend:
+          type: array
+          description: 每日提及率与排名数组顺序一致，无样本日为 null。
+          items:
+            type: object
+            required: [day, rates]
+            properties:
+              day: { type: string, format: date }
+              rates: { type: array, items: { type: number, nullable: true } }
+        platforms:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Metrics' }
+              - type: object
+                required: [platform]
+                properties:
+                  platform: { $ref: '#/components/schemas/Platform' }
+        sentiment:
+          type: object
+          required: [positive, neutral, negative, unknown]
+          properties:
+            positive: { type: integer }
+            neutral: { type: integer }
+            negative: { type: integer }
+            unknown: { type: integer }
+        citations:
+          type: array
+          items:
+            type: object
+            required: [domain, count]
+            properties:
+              domain: { type: string }
+              count: { type: integer }
     PagePath:
       type: string
       pattern: '^/(?:[^/?#\s\x00-\x1f\x7f-\x9f]+(?:/[^/?#\s\x00-\x1f\x7f-\x9f]+)*)?$'

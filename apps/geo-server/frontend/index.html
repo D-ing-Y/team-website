@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>联问 · 多平台测试台</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="mast"><div class="wrap bar">
+  <img src="/mark.svg" alt="" width="34" height="34"><strong>联问</strong><span class="product">多平台测试台</span>
+  <span class="spacer"></span><span id="service" class="health dot">连接中</span>
+  <button id="help" class="plain"><i data-icon="help"></i>使用说明</button>
+</div></header>
+<main class="wrap">
+  <section aria-labelledby="platform-title">
+    <div class="section-head"><h1 id="platform-title">平台连接</h1><span id="count" class="count">0 / 4</span>
+      <button id="refresh" class="plain"><i data-icon="refresh"></i>刷新状态</button>
+    </div>
+    <div id="providers" class="providers"></div>
+  </section>
+  <section class="panel query">
+    <div class="section-head">
+      <h2>提问测试</h2><button class="plain link" id="example"><i data-icon="bulb"></i>填入示例</button>
+    </div>
+    <div class="writing">
+      <textarea id="prompt" rows="4" aria-label="测试问题" placeholder="输入想测试的问题，每行一个，最多 10 个问题"></textarea>
+      <div class="note"><button class="plain" id="clear" hidden>清空</button><span id="size">0 / 10 题</span></div>
+    </div>
+    <div class="tools"><div class="choices" id="choices" aria-label="选择测试平台"></div>
+      <button id="run" class="primary"><i data-icon="play"></i><span>开始测试</span></button>
+    </div>
+    <div role="alert" id="error" hidden></div>
+  </section>
+  <section class="panel results">
+    <div class="section-head"><h2>测试结果</h2><span id="progress" aria-live="polite"></span><button class="plain" id="forget" hidden><i data-icon="clear"></i>清除显示</button></div>
+    <div id="pending" hidden></div>
+    <div id="results">
+      <div class="empty"><img src="empty.svg" width="90" height="66" alt=""><b>等待测试</b><p>连接平台并发送问题后，这里会显示各平台的回答和联网来源。</p></div>
+    </div>
+  </section>
+  <footer><i data-icon="shield"></i>配置与当前浏览器绑定，测试结果在完成后保留 1 小时。</footer>
+</main>
+<dialog id="modal" aria-labelledby="modal-title">
+  <div class="section-head"><img id="modal-logo" width="28" height="28" alt=""><h2 id="modal-title"></h2><button class="square" aria-label="关闭" id="close"><i data-icon="x"></i></button></div>
+  <div id="guide" hidden>
+    <h3>1　逐个连接平台</h3>
+    <p>豆包、腾讯元宝和千问使用网页账号。点击各平台的“登录账号”，在官方页面按提示扫码或输入验证码。遇到安全验证请本人完成。</p>
+    <p>只有 DeepSeek 需要配置 API Key 和模型名称。保存密钥不会产生调用费用，能否使用以测试结果为准。</p>
+    <h3>2　发送同一组问题</h3>
+    <p>勾选要测试的平台，每行输入一道题。每个平台对每道题只提交一次。调用 DeepSeek API 可能产生费用。请勿输入敏感信息。</p>
+    <h3>3　检查联网证据</h3>
+    <p>只有回答完整且出现搜索完成信号或可核实的来源，才标记为“联网已验证”。无证据时仍会显示原文。</p>
+    <div class="info">本机测试版用当前浏览器的站点数据识别工作区。同一浏览器的其他使用者也能使用这些配置。请使用独立浏览器配置，勿清除站点数据。断开网页账号仅解除本地关联。</div>
+  </div>
+  <form id="key-form" hidden autocomplete="off">
+    <p id="key-guide">请使用 DeepSeek 开放平台生成的密钥。</p>
+    <label for="api-key">API Key</label>
+    <div class="field"><input type="password" id="api-key" autocomplete="new-password" placeholder="粘贴 API Key" maxlength="4096" required><button type="button" class="square" id="reveal" aria-label="显示密钥"><i data-icon="eye"></i></button></div>
+    <label for="model">模型名称</label><input id="model" type="text" spellcheck="false" required maxlength="128">
+    <p class="muted">密钥加密存储，保存后无法回显。仅在你提交测试时调用。</p>
+    <div class="actions"><button type="button" class="plain danger" id="remove" hidden>移除配置</button><span class="spacer"></span><button type="button" class="secondary" id="cancel">取消</button><button class="primary" id="save">保存配置</button></div>
+  </form>
+  <div id="web-login" hidden>
+    <p>在下方官方页面中扫码登录，或点击输入框后直接键入。若需要验证，请手动完成。</p>
+    <div class="screen" id="screen"><span id="loading">正在打开登录页…</span><img id="frame" hidden alt="平台官方登录界面" tabindex="0" draggable="false"></div>
+    <div class="actions"><span id="login-status" role="status"></span><span class="spacer"></span><button class="secondary" id="reload"><i data-icon="refresh"></i>重新加载</button><button id="done" class="primary">检查登录</button></div>
+  </div>
+  <div id="confirm" hidden><p id="confirm-text"></p><div class="actions"><button id="no" class="secondary">取消</button><button class="primary destructive" id="yes">确认断开</button></div></div>
+  <p id="dialog-error" role="alert" hidden></p>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

@@ -1,0 +1,114 @@
+x-pg-client: &pg-client
+  PGHOST: database
+  PGPORT: "5432"
+  PGDATABASE: kindergarten
+
+x-http-check: &http-check
+  interval: 10s
+  timeout: 6s
+  retries: 6
+  start_period: 30s
+
+services:
+  database:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kindergarten
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先执行 bash scripts/init-env.sh}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "kindergarten"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: migration
+    environment:
+      <<: *pg-client
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?管理员密码不能为空}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?业务账号密码不能为空}
+      GEO_DB_PASSWORD: ${GEO_DB_PASSWORD:-}
+      EDITOR_DB_PASSWORD: ${EDITOR_DB_PASSWORD:-}
+      SEED_DEMO: ${SEED_DEMO:-false}
+    depends_on:
+      database:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      <<: *pg-client
+      PGUSER: website_reader
+      PGPASSWORD: ${APP_DB_PASSWORD:?业务账号密码不能为空}
+      EDITOR_DB_PASSWORD: ${EDITOR_DB_PASSWORD:-}
+      SITE_NAME: ${SITE_NAME:-示范幼儿园}
+      SEED_DEMO: ${SEED_DEMO:-false}
+    volumes:
+      - site_images:/app/media
+      - site_accounts:/app/accounts
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      <<: *http-check
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1))"]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      SITE_NAME: ${SITE_NAME:-示范幼儿园}
+      INTERNAL_API_URL: http://backend:3000
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-check
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1))"]
+
+  admin:
+    build:
+      context: .
+      dockerfile: admin/Dockerfile
+      target: runtime
+    restart: unless-stopped
+    healthcheck:
+      <<: *http-check
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/admin/"]
+
+  gateway:
+    build: ./deploy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      frontend:
+        condition: service_healthy
+      admin:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      <<: *http-check
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+
+volumes:
+  postgres_data:
+  site_images:
+  site_accounts:

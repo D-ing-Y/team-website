@@ -5,9 +5,10 @@ const args = process.argv.slice(2);
 const base = args[0] && !args[0].startsWith('--') ? args.shift() : 'http://gateway';
 const mode = args[0] ?? '--published';
 // 兼容旧版验收命令中的 --demo，它和 --published 都要求已有公开页面。
-assert.ok(args.length <= 1 && ['--published', '--unpublished', '--demo'].includes(mode),
-  '用法：node scripts/verify.mjs [网关地址] [--published | --unpublished]');
+assert.ok(args.length <= 1 && ['--published', '--unpublished', '--demo', '--homepage-demo'].includes(mode),
+  '用法：node scripts/verify.mjs [网关地址] [--published | --unpublished | --homepage-demo]');
 const published = mode !== '--unpublished';
+const homepageDemo = mode === '--homepage-demo';
 
 async function request(path, accepted) {
   const res = await fetch(new URL(path, base), { signal: AbortSignal.timeout(15000) });
@@ -22,7 +23,15 @@ await request('/healthz', [200]);
 const home = await (await request('/api/home', [200])).json();
 assert.ok(home.name && Array.isArray(home.questions));
 const book = await (await request('/api/guide', [200])).json();
-for (const key of ['about', 'programs', 'team', 'campus', 'day', 'visit']) {
+const sections = ['about', 'programs', 'team', 'campus', 'day', 'visit'];
+if (homepageDemo) {
+  assert.equal(home.hero, 'default', '缺少首页示例插画，请检查 SEED_DEMO');
+  assert.equal(home.questions.length, 3, '首页示例问答不完整');
+  for (const key of [...sections, 'admissions']) {
+    assert.ok(book.pages[key]?.guide?.demo, '缺少示例栏目 ' + key);
+  }
+}
+for (const key of sections) {
   assert.ok(book.schema[key].groups.length);
   const page = book.pages[key];
   if (!page) continue;
@@ -57,6 +66,15 @@ for (const path of ['/', '/admissions']) {
   const notFound = response.status === 404 && !/<h1\b/i.test(html) && html.includes(expectedTitle);
   assert.ok(hasTitle || notFound,
     path + (published ? ' 标题与公开 API 不一致' : ' 未显示未发布提示'));
+  if (homepageDemo && path === '/') {
+    assert.ok(html.includes('src="/garden.webp"'), '首页未展示插画');
+    for (const key of sections) {
+      assert.ok(html.includes('<h2>' + book.pages[key].title + '</h2>'), '首页缺少栏目 ' + key);
+    }
+    for (const { question } of home.questions) {
+      assert.ok(html.includes('<summary>' + question + '</summary>'), '首页缺少入园问答');
+    }
+  }
 }
 
 const admin = await (await request('/admin/', [200])).text();

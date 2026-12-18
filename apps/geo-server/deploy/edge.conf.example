@@ -1,0 +1,41 @@
+worker_processes 1;
+pid /tmp/geo-edge.pid;
+error_log /dev/stderr warn;
+events { worker_connections 256; }
+http {
+    access_log off;
+    server_tokens off;
+    client_body_temp_path /tmp/client;
+    proxy_temp_path /tmp/proxy;
+    fastcgi_temp_path /tmp/fastcgi;
+    scgi_temp_path /tmp/scgi;
+    uwsgi_temp_path /tmp/uwsgi;
+    client_max_body_size 256k;
+    client_body_buffer_size 256k;
+    server {
+        listen 18443 ssl;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_certificate /etc/geo-tls/server.crt;
+        ssl_certificate_key /etc/geo-tls/server.key;
+        proxy_http_version 1.1;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 75s;
+        proxy_send_timeout 75s;
+        location = /device/v1 {
+            allow 192.0.2.10/32; # Windows worker
+            deny all;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection upgrade;
+            proxy_set_header Cookie "";
+            proxy_pass http://127.0.0.1:13001/device/v1;
+        }
+        location ~ ^/v2/(platforms|runs(/[0-9a-f-]+(/ack)?)?)$ {
+            allow 192.0.2.20/32; # customer
+            deny all;
+            proxy_set_header Cookie "";
+            proxy_set_header Upgrade "";
+            proxy_pass http://127.0.0.1:13001;
+        }
+        location / { return 404; }
+    }
+}
