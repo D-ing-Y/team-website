@@ -43,6 +43,7 @@ services:
       EDITOR_DB_PASSWORD: ${CHECK_EDITOR:?}
       GEO_DB_PASSWORD: ${CHECK_COLLECTOR:?}
       SEED_DEMO: "true"
+      GEO_SEED_DEMO: "true"
   collector:
     build: {context: ./apps/website, dockerfile: backend/Dockerfile, target: build}
     volumes: ["./apps/website/backend/test:/app/test:ro","./packages/contracts/examples:/packages/contracts/examples:ro"]

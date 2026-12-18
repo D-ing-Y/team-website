@@ -64,6 +64,7 @@ flowchart LR
 - 新增脚本如 `apps/website/database/migrations/006_add_index.sql`。使用 UTF-8 和 LF，编号从 001 连续递增。脚本内只写可放在事务里的 SQL。变更后重建 migrate 镜像，部署步骤见 [Docker 手册](DOCKER.md)。
 - 已合并或已在共享环境执行的迁移保持原样，修复用新迁移。若并行开发导致编号重复，只给本分支未合并且未在共享环境执行的新脚本顺延编号，检查执行顺序后用新的隔离卷复测。保留原卷和迁移历史。
 - `SEED_DEMO=true` 时，种子脚本只在 /admissions 路径不存在时创建虚构管理员、页面、草稿，调用 `content.publish_revision` 发布。重复运行会保留已有页面，包括被下架的页面。改为 false 会停止后续填充，已写入的数据仍保留。
+- 官网演示不会写入 `geo.answer`。仅隔离验收用的 `scripts/geo-check.compose.yaml` 向 site-migrate 传入 `GEO_SEED_DEMO=true` 以测试旧样本兼容性。客户部署不传此参数。
 - 公开连接池使用 `website_reader`，只读 `web.servable_page` 和 `web.servable_media`。通用页面接口只输出纯文本段落。首页专用接口按字段白名单返回，图片请求重新验证当前版本与有效授权。
 - 配置编辑连接后，迁移程序复用或创建 `website_editor`，登记 `site:editor`。该角色可新建页面、稿件与素材引用，更新发布字段和撤回时间。仅主管理员可通过后台邀请新成员，插入 `core.member` 的身份标识与显示名。为支持行锁保留显示名列的更新权限。后台无法改写成员的 `active` 标志，也没有建表或删除业务记录的授权。
 - 登录密码的加盐散列值、邀请摘要和停用状态在单实例的 `site_accounts` 私有卷中。登录和写入均核对成员的 `active`。数据库禁用优先于后台邀请。备份和恢复时须保留账号、图片、数据库三者的对应关系。

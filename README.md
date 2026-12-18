@@ -54,14 +54,14 @@ GEO 工作台与官网后台共用主管理员账号和会话，菜单和页面�
 
 ## 单独启动官网和内容管理后台
 
-在全新个人副本中可单独使用基础 Compose。若需要一份已发布的虚构招生简章，首次初始化加 `--demo`。已有本地配置和数据库卷会保留，旧 GEO 演示样本不参与工作台统计。
+全新个人副本首次初始化加 `--demo`，即可预览官网插画、六个园所栏目、招生简章和入园问答。此开关只影响官网，不会添加 GEO 样本。已有配置会保留，切换本机预览模式见 [Docker 手册](docs/DOCKER.md#2-先跑通一个真实请求)。
 
 ```bash
 bash scripts/init-env.sh --demo
 docker compose --project-directory apps/website --env-file apps/website/.env config --quiet
 docker compose --project-directory apps/website --env-file apps/website/.env up -d --build
 docker compose --project-directory apps/website --env-file apps/website/.env ps -a
-docker compose --project-directory apps/website --env-file apps/website/.env exec -T backend node --input-type=module - http://gateway --published < scripts/verify.mjs
+docker compose --project-directory apps/website --env-file apps/website/.env exec -T backend node --input-type=module - http://gateway --homepage-demo < scripts/verify.mjs
 ```
 
 未启用演示且没有已发布简章时，验收参数换成 `--unpublished`。启动完成后打开 [官网](http://127.0.0.1:8080/)、[工作台](http://127.0.0.1:8080/admin/) 和 [接口健康状态](http://127.0.0.1:8080/api/health)。演示副本应显示“招生简章（演示）”。空库未启用演示时看到“暂无公开内容”符合预期。

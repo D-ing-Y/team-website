@@ -97,6 +97,9 @@ async function migrate() {
   }
   if (process.env.SEED_DEMO === 'true') {
     await db.query(await readFile(resolve(root, 'seeds/admissions.sql'), 'utf8'));
+  }
+  // 旧版 GEO 样本只用于隔离验收，官网演示也可连接真实的检测服务。
+  if (process.env.GEO_SEED_DEMO === 'true') {
     await db.query(await readFile(resolve(root, 'seeds/geo.sql'), 'utf8'));
   }
 }

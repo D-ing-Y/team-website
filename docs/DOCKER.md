@@ -40,7 +40,8 @@ docker compose --project-directory apps/website --env-file apps/website/.env ps 
 docker compose --project-directory apps/website --env-file apps/website/.env logs --tail 30 migrate
 ```
 
-- 脚本只在 .env 缺失时生成密码。`--demo` 允许插入虚构的招生简章和旧演示样本，GEO 工作台只读取本园的实际检测。空库开发若希望自行录入内容，首次执行使用 `bash scripts/init-env.sh`。
+- 脚本只在 .env 缺失时生成密码。`--demo` 开启官网演示，提供插画、入园问答和六个园所栏目，并在招生路径不存在时发布虚构简章。不会写入 GEO 样本。空库自行录入内容时，首次执行使用 `bash scripts/init-env.sh`。
+- 已有本地副本再次执行初始化不会改变模式。需要完整预览时，先备份，再在现有部署的 .env 中设置 `SEED_DEMO=true`，沿用原项目名和 Compose 文件，更新镜像后重新运行 migrate 和 backend。保留已有发布内容和招生页状态。正式站保持 `false`，关闭开关不会删除已写入的演示简章，发布前请在后台替换或下架。
 - `config --quiet` 成功时通常没有输出。完整 `config` 会展开密码，排查时只取 `--services`、`--images` 或 `--volumes`。
 - 等五个常驻服务变成 healthy。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次依次执行 001_single_site.sql、002_geo_answers.sql、003_geo_runs.sql、004_geo_settings.sql 和 005_geo_platforms.sql，后续正常复跑只需看到完成提示。
 
@@ -55,6 +56,7 @@ docker compose --project-directory apps/website --env-file apps/website/.env exe
 健康检查应返回 `{"status":"ok","database":"ok"}`。验收脚本检查网关、错误响应、官网内容和管理端脚本。根据预期状态选择参数，后续服务器命令也适用。
 
 - `--published`（默认，兼容旧参数 `--demo`）要求页面 API 返回 200，首页与招生页标题均与 API 一致。
+- `--homepage-demo` 用于核对全新的官网演示副本，额外检查首页插画、七个栏目和三条入园问答。已编辑的站点使用 `--published` 或 `--unpublished`。
 - `--unpublished` 用于空库或已下架场景，要求页面 API 返回 404，首页与招生页均显示“暂无公开内容”。
 
 主机已装 Node 24 时也可运行 `node scripts/verify.mjs http://127.0.0.1:8080 --published`。验收参数只检查状态，不会写入或下架内容。
