@@ -8,6 +8,18 @@
 
 工作台可选 DeepSeek、豆包、千问、腾讯元宝、Kimi 和百度文心，每批最多 10 题、60 项。实际可选平台取决于检测站连接情况。DeepSeek 使用官方 API。
 
+## 开发工作台连接云端 GEO
+
+正在功能分支上开发的同事，请按[更新代码和接入云端 GEO 操作说明](docs/geo-cloud-quickstart.md)同步主线、配置和验证。
+
+1. 新副本先在仓库根目录运行 `bash scripts/init-env.sh`。已有 `apps/website/.env` 可跳过。
+2. 在 `apps/website/.env` 中填入管理员给你的 `GEO_CUSTOMER_ID` 和 `GEO_API_KEY`，保留其他配置。两项留空可单独开发官网。
+3. 沿用平时的 Docker 启动命令。例如在 `apps/website` 下运行 `docker compose up -d --build`。用本地主管理员登录 [GEO管理](http://127.0.0.1:8080/admin/geo)，查看可用平台。自定义端口以 `WEB_PORT` 为准。
+
+工作台已配好云端地址和公开证书。开发机无需另装联调包、检测站或 Windows 采集端。旧配置迁移、网络放行和换发凭证见 [Docker 手册](docs/DOCKER.md#连接云端-geo)。
+
+## 采集机配置
+
 [Windows 采集端](docs/geo-installer.md)安装后双击桌面上的「联问 GEO 采集端」。在「平台管理」中打开专用浏览器完成登录，保存选择后点击「开始接收任务」。客户端主动连接云端，浏览器接口只监听本机。管理员在云端「采集管理」查看各平台可用和空闲的采集机，登记后续设备或点设备旁的「测试」。下方 Docker 环境独立运行。
 
 ## 源码目录
@@ -27,6 +39,8 @@
 按[三端独立部署](docs/geo-release.md)从同一仓库分别打包。客户仅接收官网和工作台应用镜像、部署清单与本园配置。Linux GEO 端和 Windows 采集端单独升级。Windows 主动发起加密连接。
 
 ## 本机启动官网工作台和 GEO 检测站
+
+仅在需要同时开发本机检测站时使用以下流程。请使用单独的工作副本和项目名，避免混用云端凭证与本机配对配置。
 
 维护人员登录检测中心后进入[客户接入](docs/geo-dashboard.md#客户接入)，可为园所或开发者签发独立工作台凭证、设置来源 IPv4、暂停接入和查询分类用量。配置文件只在签发时提供。仅通过受控渠道交付给对应的工作台部署人员。
 
@@ -78,7 +92,7 @@ docker compose --project-directory apps/website --env-file apps/website/.env exe
 
 ## 开发与维护
 
-基础官网开发可运行 `docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.dev.yaml up --build --watch`。进行 GEO 联调时保持使用两套对应的 Compose 文件和项目名，避免用基础启动命令替换运行中的集成服务。
+官网开发和云端 GEO 接入均可运行 `docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.dev.yaml up --build --watch`。本机双站联调时保持使用两套对应的 Compose 文件和项目名。
 
 - [Docker 操作手册](docs/DOCKER.md)
 - [请求路径与系统架构](docs/architecture.md)
