@@ -1,0 +1,8 @@
+# 仅追加至园方站。凭据和私有写作规则由部署方线下配置，不进入构建上下文。
+services:
+  backend:
+    secrets:
+      - activity_writer
+secrets:
+  activity_writer:
+    file: ${WRITER_CONFIG:?请指定写作配置文件的绝对路径}

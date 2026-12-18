@@ -27,6 +27,10 @@ docs/          运维手册与客户接口
 4. 确认官网数据库、图片、账号三个卷仍指向旧项目。仅启用后台可用 `bash scripts/init-env.sh --enable-admin`。对接云端 GEO 用 `bash scripts/init-env.sh --enable-geo` 补齐本地密钥，按客户包说明补齐服务信息。本机配对用 `bash scripts/init-geo.sh`。已有账号不需要重新激活。
 5. 按 [Docker 手册](DOCKER.md)检查配置再启动。Windows 旧版迁移使用安装器的「沿用」选项，保留原 data 目录、浏览器资料与设备身份。不要在两台电脑上共用同一套设备凭证。
 
+## 独立的园方写作功能
+
+[内容优化](geo-writer.md)使用园方 `admin`、`backend` 和 `frontend`。写作与检测各自使用独立凭据，写作不进入 `collector`、`/v2/*`、检测计次或采集机。客户包只增加可选的 `compose.writer.yaml` 和空路径变量，配置文件由部署负责人另行保管。
+
 ## 一道问题经过哪些代码
 
 | 环节 | 代码入口 | 职责 |

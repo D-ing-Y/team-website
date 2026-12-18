@@ -22,6 +22,7 @@ flowchart TB
     Server["GEO 服务与维护站"] --> GeoDB[("GEO PostgreSQL")]
   end
   Server --> DeepSeek["DeepSeek 官方 API"]
+  Backend -->|"可选，活动写作独立凭据"| DeepSeek
   subgraph Windows["Windows 采集机 · apps/geo-worker"]
     Link["连接程序"] --> Browser["专用 Chrome、夸克"]
   end
@@ -51,18 +52,23 @@ flowchart TB
 | 官网展示、招生与栏目 | [apps/website/frontend/app/](../apps/website/frontend/app/) 下的 `page.tsx`、`home.ts`、`bulletin.tsx` | 首页摘要与详情版本一致，隐藏、未发布、加载失败能区分 |
 | 内容后台、预览与发布 | [apps/website/admin/src/](../apps/website/admin/src/) 下的 `entry.ts`、`main.tsx`、`preview.tsx`，配合 [docs/admin.md](admin.md) | 发布前草稿不可公开读取，图片授权与编辑权限有效 |
 | 园方 GEO 页面 | [apps/website/admin/src/geo/](../apps/website/admin/src/geo/) 下的 `Management.tsx`、`History.tsx`、`Dashboard.tsx` | 设置冲突、任务进度、历史明细、有效样本和空状态 |
+| [内容优化](geo-writer.md)与园所动态 | `apps/website/` 下的 `admin/src/geo/Writer.tsx`、`backend/src/geo/writer.controller.ts` 和 `frontend/app/activities/` | 双稿生成、选稿存档、人工发布、图片授权和下架 |
 | 园方 API 与同步 | [apps/website/backend/src/](../apps/website/backend/src/) 下的 `public.controller.ts`、`admin.controller.ts`、`geo/controller.ts`、`geo/collect.ts`、`geo/provider.ts`、`geo/sync.ts` | 身份和园所隔离、提交去重、先落库后确认 |
 | GEO 调度与维护站 | [apps/geo-server/backend/](../apps/geo-server/backend/) 下的 `managed.ts`、`runs.ts`、`device.ts`、`ledger.ts`，以及 [frontend/ops/](../apps/geo-server/frontend/ops/) | 客户隔离、设备选择、离线恢复与用量，见 [docs/geo-dashboard.md](geo-dashboard.md) |
 | Windows 桌面与平台接入 | [apps/geo-worker/](../apps/geo-worker/) 下的 `desktop/`、`windows/agent.mjs`、`connection/link.mjs`、`platforms/`、`quark/` | 断线续读、原窗口接管、专用浏览器资料隔离。见 [运行手册](geo-windows.md) 和 [安装包说明](geo-installer.md) |
 | 迁移和数据权限 | [园方迁移](../apps/website/database/migrations/) 与 [GEO 迁移](../apps/geo-server/database/migrations/) | 分库递增迁移，各自通过 `migrate` 执行，在隔离卷检查空库、升级和重复执行 |
 
-## 两条核心业务流程
+## 核心业务流程
 
 ### 官网从草稿到上线
 
 编辑在 `/admin/` 保存草稿，经同源消息送到 `/preview` 预览。发布时服务端校验版本、权限和素材，更新当前发布版本。
 
 官网服务端并行获取 `/api/home` 和 `/api/guide`，招生简章还读 `/api/pages?path=%2Fadmissions`。排查“后台已改、首页没变”时，先核对对应栏目是否发布、是否隐藏，再看公开响应、图片授权和页面取值。公开查询使用只读角色，编辑使用独立的授权连接。
+
+### 活动素材到官网动态
+
+主管理员在 GEO 工作台选「内容优化」。仅生成时由园方后端调用模型。保存选中的文章时复用园方页面和版本，发布后才供官网读取。该流程独立于检测批次和设备任务。
 
 ### 一次 GEO 检测从提交到总览
 

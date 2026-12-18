@@ -35,3 +35,4 @@ worker.key
 site.json
 geo-public.crt
 **/private/admin-password
+**/private/activity-writer*.json

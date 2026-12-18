@@ -24,6 +24,10 @@ CHROMIUM_BASE=geo-qa-chromium-base:1.66.0 bash scripts/start-geo.sh
 4. 在“平台管理”填写 DeepSeek 密钥与模型。保存成功仅代表已配置，实际可用性以调用结果为准。工作台支持 DeepSeek、豆包、千问、腾讯元宝、Kimi、百度文心。网页平台各用独立浏览器资料。Kimi 和百度文心需接入 [Windows 采集端](geo-windows.md)，未接入的平台在工作台显示暂不可用。旧个人测试台使用的身份与本系统隔离。
 5. 打开 [GEO管理](http://127.0.0.1:8080/admin/geo) 和[数据总览](http://127.0.0.1:8080/admin/dashboard)。若 `WEB_PORT=8082`，对应入口为 [GEO管理](http://127.0.0.1:8082/admin/geo) 和[数据总览](http://127.0.0.1:8082/admin/dashboard)。维护站端口由 `GEO_ADMIN_PORT` 单独控制。
 
+## 活动推文
+
+左侧「内容优化」进入 `/admin/geo?tab=writer`。从素材生成两稿、存草稿及发布到官网请见[写作说明](geo-writer.md)。生成不会创建检测任务。
+
 ## 客户操作
 
 - 每个客户共用一套设置。支持逐题编辑、删除和批量粘贴，最多 10 题，每题最多 4000 个字符。保留重复问题和原顺序。不同人员同时修改时，版本落后的一方先复制需要保留的内容再加载最新设置。
