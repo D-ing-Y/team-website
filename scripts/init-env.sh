@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../apps/website"
 umask 077
 if [[ -e .env || -L .env ]]; then
   echo '已有 .env，保留现有配置。'
   exit 0
+fi
+if [[ -e ../../.env || -L ../../.env ]]; then
+  echo '检测到旧版 .env。请按 docs/geo-repository.md 沿用原配置和 Compose 项目名。' >&2
+  exit 1
 fi
 seed=false
 case "${1:-}" in

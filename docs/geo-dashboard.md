@@ -12,7 +12,7 @@ bash scripts/init-geo.sh --local
 bash scripts/start-geo.sh --local
 ```
 
-`--local` 把根目录 `.env` 中的 `GEO_LOCAL_ACCESS` 设为 `true`，后续启动沿用此值。此时能访问本机工作台的人都能看本园数据和提交可能产生费用的检测。只在受控个人电脑上使用。关闭时明确设为 `false`，再重建工作台 backend 和 collector。默认配置关闭此入口。未来由工作台统一登录控制客户及信息科权限，检测站只识别客户 ID。
+`--local` 把`apps/website/.env` 中的 `GEO_LOCAL_ACCESS` 设为 `true`，后续启动沿用此值。此时能访问本机工作台的人都能看本园数据和提交可能产生费用的检测。只在受控个人电脑上使用。关闭时明确设为 `false`，再重建工作台 backend 和 collector。默认配置关闭此入口。未来由工作台统一登录控制客户及信息科权限，检测站只识别客户 ID。
 
 启动脚本依次核对配置、构建镜像、启动独立站、检查 API 与三个网页进程、启动官网工作台并运行只读验收。新环境需要下载 Chromium。已有同架构、同版本且来源可信的缓存时可改用以下命令。
 
@@ -20,7 +20,7 @@ bash scripts/start-geo.sh --local
 CHROMIUM_BASE=geo-qa-chromium-base:1.66.0 bash scripts/start-geo.sh --local
 ```
 
-3. 在 [GEO 维护站](http://127.0.0.1:3001/) 用唯一管理员账号 `DingYi` 登录。初始随机密码保存在本机 `geo-qa/.env` 的 `GEO_ADMIN_PASSWORD`。请本人用受保护的编辑器读取，不在聊天、命令行、日志或截图中显示。浏览器使用服务端会话，重新登录或服务重启会使旧会话失效。
+3. 在 [GEO 维护站](http://127.0.0.1:3001/) 用唯一管理员账号 `DingYi` 登录。初始随机密码保存在本机 `apps/geo-server/.env` 的 `GEO_ADMIN_PASSWORD`。请本人用受保护的编辑器读取，不在聊天、命令行、日志或截图中显示。浏览器使用服务端会话，重新登录或服务重启会使旧会话失效。
 4. 在“平台管理”填写 DeepSeek 密钥与模型。保存成功仅代表已配置，实际可用性以调用结果为准。工作台支持 DeepSeek、豆包、千问、腾讯元宝、Kimi、百度文心。网页平台各用独立浏览器资料。Kimi 和百度文心需接入 [Windows 采集端](geo-windows.md)，未接入的平台在工作台显示暂不可用。旧个人测试台使用的身份与本系统隔离。
 5. 打开 [GEO管理](http://127.0.0.1:8080/admin/geo) 和[数据总览](http://127.0.0.1:8080/admin/dashboard)。若 `WEB_PORT=8082`，对应入口为 [GEO管理](http://127.0.0.1:8082/admin/geo) 和[数据总览](http://127.0.0.1:8082/admin/dashboard)。维护站端口由 `GEO_ADMIN_PORT` 单独控制。
 
@@ -63,7 +63,7 @@ CHROMIUM_BASE=geo-qa-chromium-base:1.66.0 bash scripts/start-geo.sh --local
 
 ## 同步与故障恢复
 
-工作台后端使用服务凭证向独立站调用 `/v2/*`。客户编号和服务凭证由后台绑定。浏览器不能切换客户、配置平台账号或指定上游地址。旧 `/api/geo/qa/*` 接口已撤下。详见[请求路径](architecture.md)、[工作台接口](openapi.yaml)与[检测接口](../geo-qa/openapi.v2.json)。
+工作台后端使用服务凭证向独立站调用 `/v2/*`。客户编号和服务凭证由后台绑定。浏览器不能切换客户、配置平台账号或指定上游地址。旧 `/api/geo/qa/*` 接口已撤下。详见[请求路径](architecture.md)、[工作台接口](openapi.yaml)与[检测接口](../apps/geo-server/openapi.v2.json)。
 
 1. 工作台先生成本地批次，保存请求 UUID、品牌快照、原题和平台顺序。独立站按客户与请求 UUID 去重，网页平台短暂离线时仍可受理并等待恢复。
 2. collector 约每 3 秒派发和查询任务。明确未连接或被拒时沿用原编号重试。接收响应丢失时仅查询原编号。连续失联 10 分钟后释放本地排队名额，已受理或受理状态不明的任务在创建后 7 天内每分钟补查一次。
@@ -78,26 +78,26 @@ CHROMIUM_BASE=geo-qa-chromium-base:1.66.0 bash scripts/start-geo.sh --local
 检查正在运行的两套本机服务可执行以下命令。
 
 ```bash
-docker compose -f compose.yaml -f compose.geo.yaml ps -a
-docker compose -f compose.yaml -f compose.geo.yaml exec -T backend node --input-type=module - http://gateway --connected < scripts/verify-geo.mjs
-(cd geo-qa && docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml ps -a)
+docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.geo.yaml ps -a
+docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.geo.yaml exec -T backend node --input-type=module - http://gateway --connected < scripts/verify-geo.mjs
+(cd apps/geo-server && docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml ps -a)
 ```
 
 两个 `migrate` 均应退出 0。工作台六个常驻服务与独立站五个常驻服务均应健康。工作台脚本检查页面、同源访问限制、旧接口、总览、原话、筛选、历史与设置。`--connected` 另查平台可用性，不发起检测。独立站离线时可去掉该参数。另用浏览器核对警告、设置保存与刷新、暂停恢复、两端的有效次数。
 
 ```bash
-(cd backend && npm ci && npm run build && node --test test/*.test.mjs)
-(cd admin && npm ci && npm run build)
-(cd geo-qa && npm ci && npm run typecheck && node --import tsx --test test/{api,site,runs,official,vault}.test.ts)
+(cd apps/website/backend && npm ci && npm run build && node --test test/*.test.mjs)
+(cd apps/website/admin && npm ci && npm run build)
+npm ci && npm run typecheck && (cd apps/geo-server && node --import tsx --test test/{api,site,runs,official,vault}.test.ts)
 ```
 
-仅在已迁移至 005、库名以 `geo_test_` 开头的虚构隔离数据库运行 `node backend/test/replay.mjs`。使用该库的 `geo_collector` 连接参数。回放检查并发保存冲突、重复提交、登录暂停、重启、切换实例、确认重试、过期、5/6 有效结果和 60 项批次。
+仅在已迁移至 005、库名以 `geo_test_` 开头的虚构隔离数据库运行 `node apps/website/backend/test/replay.mjs`。使用该库的 `geo_collector` 连接参数。回放检查并发保存冲突、重复提交、登录暂停、重启、切换实例、确认重试、过期、5/6 有效结果和 60 项批次。
 
 页面不提供定时提交。旧排期脚本保留作受控运维入口，运行会真实发送请求。授权使用时移除旧个人 `owner` 字段，由容器配置确定客户。输入 JSON 只需 `plan`、`questions`、`platforms`。同客户、排期名和北京时间日期使用同一提交编号，失败先查历史。不要在执行中升级服务。
 
 停用检测前先等任务结束和结果确认，随后用下列命令停止对应服务，保留各自的卷和配置。仅停用独立站时保留 collector，工作台仍可保存草稿。停用本机免登录访问还需明确将 `GEO_LOCAL_ACCESS` 设回 `false` 并重建对应服务。
 
 ```bash
-docker compose -f compose.yaml -f compose.geo.yaml stop collector
-(cd geo-qa && docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml stop)
+docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.geo.yaml stop collector
+(cd apps/geo-server && docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml stop)
 ```

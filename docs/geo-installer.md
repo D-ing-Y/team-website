@@ -55,7 +55,7 @@ Docker 需要交互 sudo 时仅对最后一步使用 `sudo env GEO_PROJECT="$GEO
 node scripts/pack-windows.mjs ../release/windows
 ```
 
-将 `windows/`、仓库的 `scripts/pack-windows-exe.mjs`、`scripts/check-windows-exe.mjs` 和 `geo-qa/windows/installer/Setup.cs` 放在 Windows 构建目录。准备团队生成的 `site.json`。使用官方签名的 Node.js 24 x64 发行目录，含 npm、LICENSE 以及 Windows 自带的 .NET Framework 4.x 编译器。在有锁文件所需完整 npm 缓存的环境可设置 `$env:GEO_NPM_OFFLINE = '1'`。运行以下命令。
+将 `windows/`、仓库的 `scripts/windows-files.mjs`、`scripts/pack-windows-exe.mjs`、`scripts/check-windows-exe.mjs` 和 `apps/geo-worker/installer/Setup.cs` 放在 Windows 构建目录。准备团队生成的 `site.json`。使用官方签名的 Node.js 24 x64 发行目录，含 npm、LICENSE 以及 Windows 自带的 .NET Framework 4.x 编译器。在有锁文件所需完整 npm 缓存的环境可设置 `$env:GEO_NPM_OFFLINE = '1'`。运行以下命令。
 
 ```powershell
 $node = 'F:\GEO\node-runtime\node.exe'

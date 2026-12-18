@@ -18,7 +18,7 @@ flowchart LR
 
 ## 选择交付方式
 
-[仓库边界索引](geo-repository.md)标出三个部署单元和共享模块。园所服务器只接收 customer 发布物及团队单独配置的本园环境。运维团队可生成[内含四个镜像的 GEO 离线包](../geo-qa/deploy/MIGRATE.md)与 [Windows 安装程序](geo-installer.md)。Windows 安装后默认在单个采集窗口运行。手动部署和开发调试可继续使用下方独立目录和分进程启动方式。
+[仓库边界索引](geo-repository.md)标出三个部署单元和共享模块。园所服务器只接收 customer 发布物及团队单独配置的本园环境。运维团队可生成[内含四个镜像的 GEO 离线包](../apps/geo-server/deploy/MIGRATE.md)与 [Windows 安装程序](geo-installer.md)。Windows 安装后默认在单个采集窗口运行。手动部署和开发调试可继续使用下方独立目录和分进程启动方式。
 
 ## 在构建机分别打包
 
@@ -30,9 +30,10 @@ node scripts/pack-services.mjs customer ../release/customer pilot-01
 node scripts/pack-services.mjs geo ../release/geo pilot-01
 unset DOCKER_DEFAULT_PLATFORM
 node scripts/pack-windows.mjs ../release/windows
+node scripts/check-release.mjs ../release/customer ../release/geo ../release/windows
 ```
 
-打包脚本自动创建父目录，拒绝覆盖已有发布目录。两个 Docker 命令均可追加 `--manifest-only` 单独生成清单。只读合并 Compose 模板并保留变量，发布清单无 build、源码挂载或同机外部网络依赖。两个应用包分别通过 `docker load -i images.tar` 加载，另外需要匹配架构的 PostgreSQL 17 bookworm 镜像。Linux 选用示例入口时需 nginx:1.30-alpine。离线环境预先导入依赖镜像。不要混用三端的配置。
+最后一条命令核对三份未配置的发布目录、镜像名称、挂载方式与采集端依赖，需在复制任何本机配置之前执行。打包脚本自动创建父目录，拒绝覆盖已有发布目录。两个 Docker 命令均可追加 `--manifest-only` 单独生成清单。只读合并 Compose 模板并保留变量，发布清单无 build、源码挂载或同机外部网络依赖。两个应用包分别通过 `docker load -i images.tar` 加载，另外需要匹配架构的 PostgreSQL 17 bookworm 镜像。Linux 选用示例入口时需 nginx:1.30-alpine。离线环境预先导入依赖镜像。不要混用三端的配置。
 
 ## 客户包 customer
 

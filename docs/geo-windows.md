@@ -14,18 +14,18 @@
 
 ## 首次安装与更新
 
-**云端部署**使用[三端独立发布](geo-release.md)中的 Windows 发布包，只需安装采集端生产依赖。下表和完整构建步骤仅用于在 Windows 开发或同机运行管理服务。
+**云端部署**使用[三端独立发布](geo-release.md)中的 Windows 发布包，只需安装采集端生产依赖。下表用于手动安装已编译的独立发布包。
 
 使用 Windows x64 上的专用普通账户，在本地固定 NTFS 盘准备私有目录。下面以 `F:\GEO` 为例。更新前先结束在途任务，在命令窗口按 Ctrl+C 停止服务，再退出专用浏览器。更新根目录启动器和 `worker` 中的应用代码，完整保留 `data` 目录。
 
 | 路径 | 内容 |
 | --- | --- |
-| `F:\GEO\GEO-Worker.cmd` | 从仓库的 `geo-qa\windows\GEO-Worker.cmd` 复制到安装根目录 |
+| `F:\GEO\GEO-Worker.cmd` | 从采集发布包复制三个 CMD 到安装根目录 |
 | `F:\GEO\node-runtime` | Node.js 24 便携版，含 `node.exe` 和 `npm.cmd` |
-| `F:\GEO\worker` | 仓库的 `geo-qa` 应用代码、依赖清单和锁文件，不复制本机密钥或现成的依赖 |
+| `F:\GEO\worker` | 发布包中的 `worker`，含编译后的模块、依赖清单和锁文件，不复制本机密钥或现成的依赖 |
 | `F:\Quark\quark.exe` | 官方夸克桌面客户端。其他安装位置可通过进程环境变量 `GEO_QUARK_EXE` 指定 |
 
-首次安装或更新时需构建。在 PowerShell 中执行以下命令。`test:windows` 会先构建应用，再运行离线测试。
+手动安装或更新时，在 PowerShell 中为采集包安装生产依赖。使用 EXE 的机器已经包含这些依赖。
 
 ```powershell
 Set-Location F:\GEO\worker
@@ -33,12 +33,12 @@ $env:Path = "F:\GEO\node-runtime;$env:Path"
 New-Item -ItemType Directory -Force -Path F:\GEO\temp | Out-Null
 $env:TEMP = $env:TMP = 'F:\GEO\temp'
 $env:npm_config_cache = 'F:\GEO\cache'
-npm.cmd ci
-npm.cmd run typecheck
-npm.cmd run test:windows
+npm.cmd ci --omit=dev --ignore-scripts
 ```
 
 豆包、腾讯元宝、Kimi 和百度文心使用官方 Google Chrome。启动器在 `F:\GEO\apps`、`F:\`、用户本地应用目录及系统程序目录等位置查找 `Google\Chrome\Application\chrome.exe`。Playwright 通过本机随机调试端口连接专用 Chrome。夸克通过本机临时扩展通信。两者均不读取个人浏览器资料。
+
+源码开发和同机维护站使用独立的完整仓库副本。在仓库根目录执行 `npm.cmd ci`、`npm.cmd run typecheck` 和 `npm.cmd run test:windows`。服务端源码入口位于 `apps/geo-server`，禁止将维护站文件复制到采集发布包。
 
 ## 启动、登录与接管
 
@@ -76,7 +76,7 @@ KIMI_WORKER_URL=http://127.0.0.1:3104
 WENXIN_WORKER_URL=http://127.0.0.1:3105
 ```
 
-维护站仍需独立 PostgreSQL 17，由 `migrate` 完成 [GEO 迁移与客户绑定](database.md#独立-geo-检测数据库)。为服务进程配置 `PGHOST`、`PGPORT`、`PGDATABASE`、`GEO_READER_PASSWORD`、`GEO_WRITER_PASSWORD`、`GEO_ADMIN_DIGEST`、`VAULT_DIR` 和 `VAULT_SECRET`。在 `F:\GEO\worker` 下用单独的受保护进程环境执行 `npm.cmd start`。配置 `GEO_NATIVE_KEY_FILE` 时服务仅监听 [127.0.0.1:3000](http://127.0.0.1:3000/)。现有 Docker 维护站仍使用原映射和 `WORKER_TOKEN`，不会自动连接 Windows。不要为此对局域网开放数据库、调试或采集端口。
+维护站仍需独立 PostgreSQL 17，由 `migrate` 完成 [GEO 迁移与客户绑定](database.md#独立-geo-检测数据库)。为服务进程配置 `PGHOST`、`PGPORT`、`PGDATABASE`、`GEO_READER_PASSWORD`、`GEO_WRITER_PASSWORD`、`GEO_ADMIN_DIGEST`、`VAULT_DIR` 和 `VAULT_SECRET`。在独立的源码副本根目录执行 `npm.cmd run build -w apps/geo-server`，随后用单独的受保护进程环境执行 `npm.cmd start -w apps/geo-server`。配置 `GEO_NATIVE_KEY_FILE` 时服务仅监听 [127.0.0.1:3000](http://127.0.0.1:3000/)。现有 Docker 维护站仍使用原映射和 `WORKER_TOKEN`，不会自动连接 Windows。不要为此对局域网开放数据库、调试或采集端口。
 
 ## 本机采集接口
 

@@ -1,8 +1,8 @@
 # Docker 开发与联调手册
 
-面向四位开发者和操作仓库的 Agent。涵盖单园官网工作台和独立 GEO 检测站。团队用 Git 共享源码、锁文件、Dockerfile、Compose 和 SQL，每个环境使用自己的密码与数据库卷。所有命令从仓库根目录运行。操作前先确认当前 Docker 主机和项目，尤其是远程 SSH 会话。
+面向四位开发者和操作仓库的 Agent。涵盖单园官网工作台和独立 GEO 检测站。团队用 Git 共享源码、锁文件、Dockerfile、Compose 和 SQL，每个环境使用自己的密码与数据库卷。所有命令从仓库根目录运行。升级旧副本先按[目录迁移说明](geo-repository.md#从旧目录升级本地副本)核对项目名、配置和卷。操作前先确认当前 Docker 主机和项目，尤其是远程 SSH 会话。
 
-跨主机部署使用[三端发布手册](geo-release.md)。[GEO 离线包](../geo-qa/deploy/MIGRATE.md)包含独立数据库和入口镜像，默认只启动本机服务。先以普通账户准备配置，再通过 `bash geo.sh up --edge` 显式启动受限入口。现有实例迁机必须保留原凭证和卷数据。
+跨主机部署使用[三端发布手册](geo-release.md)。[GEO 离线包](../apps/geo-server/deploy/MIGRATE.md)包含独立数据库和入口镜像，默认只启动本机服务。先以普通账户准备配置，再通过 `bash geo.sh up --edge` 显式启动受限入口。现有实例迁机必须保留原凭证和卷数据。
 
 ## 1. 先判断在哪台机器上工作
 
@@ -28,15 +28,15 @@ docker buildx version
 
 ## 2. 先跑通一个真实请求
 
-以下步骤适合全新的个人项目副本。首次下载镜像和依赖需要网络，构建时可用 `docker compose --progress plain build` 查看逐项输出。
+以下步骤适合全新的个人项目副本。首次下载镜像和依赖需要网络，构建时可用 `docker compose --project-directory apps/website --progress plain build` 查看逐项输出。
 
 ```bash
 bash scripts/init-env.sh --demo
-docker compose config --quiet
-docker compose -f compose.yaml -f compose.dev.yaml config --quiet
-docker compose up -d --build
-docker compose ps -a
-docker compose logs --tail 30 migrate
+docker compose --project-directory apps/website --env-file apps/website/.env config --quiet
+docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.dev.yaml config --quiet
+docker compose --project-directory apps/website --env-file apps/website/.env up -d --build
+docker compose --project-directory apps/website --env-file apps/website/.env ps -a
+docker compose --project-directory apps/website --env-file apps/website/.env logs --tail 30 migrate
 ```
 
 - 脚本只在 .env 缺失时生成密码。`--demo` 允许插入虚构的招生简章和旧演示样本，GEO 工作台只读取本园的实际检测。空库开发若希望自行录入内容，首次执行使用 `bash scripts/init-env.sh`。
@@ -48,7 +48,7 @@ docker compose logs --tail 30 migrate
 ```bash
 curl -fsS http://127.0.0.1:8080/api/health
 curl -sS -i 'http://127.0.0.1:8080/api/pages?path=%2Fadmissions'
-docker compose exec -T backend node --input-type=module - http://gateway --published < scripts/verify.mjs
+docker compose --project-directory apps/website --env-file apps/website/.env exec -T backend node --input-type=module - http://gateway --published < scripts/verify.mjs
 ```
 
 健康检查应返回 `{"status":"ok","database":"ok"}`。验收脚本检查网关、错误响应、官网内容和管理端脚本。根据预期状态选择参数，后续服务器命令也适用。
@@ -76,16 +76,16 @@ bash scripts/start-geo.sh --local
 
 ```bash
 website_geo() {
-  docker compose -f compose.yaml -f compose.geo.yaml "$@"
+  docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.geo.yaml "$@"
 }
 detector_geo() {
-  (cd geo-qa && docker compose -p "${GEO_QA_PROJECT:-yqt-lianwen}" -f compose.yaml -f compose.integration.yaml "$@")
+  (cd apps/geo-server && docker compose -p "${GEO_QA_PROJECT:-yqt-lianwen}" -f compose.yaml -f compose.integration.yaml "$@")
 }
 detector_geo config --quiet
 website_geo config --quiet
 detector_geo ps -a
 website_geo ps -a
-detector_geo exec -T api node --input-type=module < geo-qa/deploy/check.mjs
+detector_geo exec -T api node --input-type=module < apps/geo-server/deploy/check.mjs
 website_geo exec -T backend node --input-type=module - http://gateway --connected < scripts/verify-geo.mjs
 ```
 
@@ -105,9 +105,9 @@ website_geo exec -T backend node --input-type=module - http://gateway --connecte
 
 工作台仅发布 `127.0.0.1:${WEB_PORT}:80`。官网使用 / 和 /admissions，管理端与其资源使用 /admin/，后端保留 /api/ 前缀。Docker 通过服务名解析地址。容器内的 localhost 指向该容器自身。管理端浏览器使用相对路径，Next.js 服务端读取 INTERNAL_API_URL，API 使用 PGHOST=database。主机 5432 无需监听，也不需要另装 PostgreSQL。
 
-`backend/Dockerfile` 从仓库根目录构建，使用根 .dockerignore 限制输入。migration 目标包含脚本与 SQL，runtime 目标运行编译后的 API 和生产依赖。官网运行 Next standalone 和静态资源，管理端运行 Vite 构建产物。三个应用的开发目标都包含 TypeScript 和开发依赖。网关配置来自 deploy/nginx.conf。镜像与数据库卷为两个独立生命周期。
+`apps/website/backend/Dockerfile` 从 apps/website 构建，使用该目录的 .dockerignore 限制输入。migration 目标包含脚本与 SQL，runtime 目标运行编译后的 API 和生产依赖。官网运行 Next standalone 和静态资源，管理端运行 Vite 构建产物。三个应用的开发目标都包含 TypeScript 和开发依赖。网关配置来自 deploy/nginx.conf。镜像与数据库卷为两个独立生命周期。
 
-独立站由 `geo-qa/compose.yaml` 和 `geo-qa/compose.integration.yaml` 组成，默认项目名 `yqt-lianwen`。仅发布 `127.0.0.1:${GEO_ADMIN_PORT}:3000`。工作台 collector 通过独立的 Docker 网络连接 `geo-qa-api:3000`，不经宿主机端口。
+独立站由 `apps/geo-server/compose.yaml` 和 `apps/geo-server/compose.integration.yaml` 组成，默认项目名 `yqt-lianwen`。仅发布 `127.0.0.1:${GEO_ADMIN_PORT}:3000`。工作台 collector 通过独立的 Docker 网络连接 `geo-qa-api:3000`，不经宿主机端口。
 
 | 独立站服务 | 运行内容 | 运行边界 |
 | --- | --- | --- |
@@ -124,27 +124,27 @@ website_geo exec -T backend node --input-type=module - http://gateway --connecte
 
 ### 千问夸克扩展
 
-仅用于受控的 Mac、已安装的夸克浏览器和本地 Docker Desktop。默认 `QWEN_TRANSPORT=worker` 保留原有千问浏览器。确认检测已结束，在 `geo-qa/.env` 单独设置 `QWEN_TRANSPORT=quark`，再从仓库根目录执行以下命令。首次部署先按本节上方步骤初始化完整站点。
+仅用于受控的 Mac、已安装的夸克浏览器和本地 Docker Desktop。默认 `QWEN_TRANSPORT=worker` 保留原有千问浏览器。确认检测已结束，在 `apps/geo-server/.env` 单独设置 `QWEN_TRANSPORT=quark`，再从仓库根目录执行以下命令。首次部署先按本节上方步骤初始化完整站点。
 
 ```bash
-cd geo-qa
+cd apps/geo-server
 docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml config --quiet
 docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml up -d --wait --no-deps --build qwen api
-node quark/start.mjs
+node ../geo-worker/quark/start.mjs
 ```
 
 保留启动进程和夸克专用标签。首次由管理员在夸克登录，确认维护站千问显示已连接。程序只连接本机 Docker，默认项目名为 `yqt-lianwen`，自定义项目需同时设置启动器的 `GEO_QA_PROJECT` 并调整上述命令。专用登录目录默认为 `~/Library/Application Support/GEO/Quark`。可通过启动器的 `GEO_QUARK_PROFILE` 指向已有的受保护专用目录，不要使用个人日常浏览器目录。登录数据仅由夸克维护。退出本地启动器后千问心跳过期，客户可继续使用其他平台。
 
 启动器动态加载仅针对千问夸克入口的扩展，使用短期随机凭证和本机回环临时端口，固定 Docker exec 管道转发消息。容器不挂载 Docker socket，不新增宿主机映射。重启启动器会产生新连接。旧批次不自动切换采集通道或重发。验证和接管按[操作说明](geo-dashboard.md#网页平台接管)处理。回退时先结束批次并退出助手，将 `QWEN_TRANSPORT` 改回 `worker`，用相同项目重新构建并仅更新 qwen 和 api，保留原卷。
 
-旧版个人测试台仅单独使用 `geo-qa/compose.yaml`，默认端口 3000。保留其独立项目名和登录卷。不要用旧版命令接管新版维护站项目。
+旧版个人测试台仅单独使用 `apps/geo-server/compose.yaml`，默认端口 3000。保留其独立项目名和登录卷。不要用旧版命令接管新版维护站项目。
 
 ## 4. 环境变量与密钥
 
 | 文件或变量 | 使用者 | 修改规则 |
 | --- | --- | --- |
-| .env.example | 所有成员 | 只提交变量名、空密码和可公开默认值 |
-| .env | 当前工作副本的 Compose | 本机生成并妥善保存，换目录先沿用原项目的密钥 |
+| apps/website/.env.example | 所有成员 | 只提交变量名、空密码和可公开默认值 |
+| apps/website/.env | 当前工作副本的 Compose | 本机生成并妥善保存，换目录先沿用原项目的密钥 |
 | POSTGRES_PASSWORD | database、migrate | 新数据库的 postgres 管理员密码 |
 | APP_DB_PASSWORD | migrate、backend | 首次建立 website_reader 的密码，后端以 PGPASSWORD 接收 |
 | SITE_NAME | frontend、backend、collector | 官网园名，默认示范幼儿园 |
@@ -157,7 +157,7 @@ node quark/start.mjs
 | GEO_API_BASE_URL、GEO_API_KEY | collector | 后台访问的检测服务源地址、独立客户凭证。地址不含路径，默认 http://geo-qa-api:3000 |
 | GEO_PREVIOUS_API_BASE_URL、GEO_PREVIOUS_API_KEY | collector | 旧 V2 实例未结束任务的可选查询配置 |
 | GEO_NETWORK | 两套 Compose | 默认 yqt-geo-private。两个项目必须使用同一名称 |
-| geo-qa/.env | 独立站 | API_TOKEN 用于旧测试站。新版使用 WORKER_TOKEN 与 VAULT_SECRET，保留已有值 |
+| apps/geo-server/.env | 独立站 | API_TOKEN 用于旧测试站。新版使用 WORKER_TOKEN 与 VAULT_SECRET，保留已有值 |
 | GEO_ADMIN_PORT | 独立站 api | 默认 3001，绑定本机回环地址 |
 | GEO_MANAGED | 独立站 api、三个网页进程 | 由 compose.integration.yaml 固定为 true，使用托管账号和实时接管。独立站 API 的构建目标为 `managed-api`，旧版独立测试用 `api`。这两个镜像只包含各自的页面和接口。x11vnc 与 Chromium 同镜像，构建时需可访问 Debian 软件源。无新增主机端口或卷。 |
 | GEO_ADMIN_PASSWORD、GEO_ADMIN_DIGEST | 独立站初始化、api | 仅管理员 DingYi 本机使用密码，初始化脚本生成摘要，容器只接收摘要 |
@@ -181,14 +181,14 @@ node quark/start.mjs
 以下命令适用于基础官网开发。运行 GEO 集成环境时，使用第 2 节的启动脚本重建，避免基础配置替换正在运行的服务。第一个终端保留 Watch 和日志，第二个终端进入同一目录执行检查。
 
 ```bash
-docker compose -f compose.yaml -f compose.dev.yaml up --build --watch
+docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.dev.yaml up --build --watch
 ```
 
 在第二个终端中可以定义以下 Bash 函数，按需运行受影响应用的类型检查。
 
 ```bash
 dcdev() {
-  docker compose -f compose.yaml -f compose.dev.yaml "$@"
+  docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.dev.yaml "$@"
 }
 dcdev ps -a
 dcdev logs --tail 80 backend
@@ -199,11 +199,11 @@ dcdev exec backend npm run typecheck
 
 | 修改位置 | 开发者操作 | 验收方式 |
 | --- | --- | --- |
-| frontend/app/ | 在宿主机编辑，Watch 同步至 /app/app | 刷新官网，观察 Next 开发日志 |
-| admin/src/ | 在宿主机编辑，Watch 同步至 /app/src | 验证 /admin/ 的状态与页面刷新 |
-| backend/src/ | Watch 同步至 /app/src，tsx 重启 API | 检查 /api/health 和相关业务接口 |
+| apps/website/frontend/app/ | 在宿主机编辑，Watch 同步至 /app/app | 刷新官网，观察 Next 开发日志 |
+| apps/website/admin/src/ | 在宿主机编辑，Watch 同步至 /app/src | 验证 /admin/ 的状态与页面刷新 |
+| apps/website/backend/src/ | Watch 同步至 /app/src，tsx 重启 API | 检查 /api/health 和相关业务接口 |
 | 各应用的 package.json、package-lock.json | 在工作副本内更新两份文件，Watch 重建服务 | 检查依赖安装和类型检查 |
-| database/migrations/、database/seeds/、迁移程序 | 停止 Watch 后按下一节重建，检查历史 | 核对迁移退出码和只读权限 |
+| apps/website/database/migrations/、apps/website/database/seeds/、迁移程序 | 停止 Watch 后按下一节重建，检查历史 | 核对迁移退出码和只读权限 |
 | Compose、Dockerfile、tsconfig、网关、环境变量、其他未监听路径 | 停止 Watch 并重新执行带 --build 的启动命令 | 检查配置、镜像和真实请求 |
 
 主机文件是提交依据。直接修改容器内文件的变动可能在重建后消失。开发环境文件同步为主机向容器单向传输。新增本地依赖时优先在模块目录使用 Node 24 的 npm 维护锁文件。只有 Docker 时，也可以在 macOS/Linux 仓库根目录使用一次性容器，例如下方以替换后的包名向 backend 增加依赖。
@@ -221,10 +221,10 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
 新迁移命名方式与历史校验规则见 [数据库说明](database.md)。先在个人副本演练。迁移镜像在构建时复制 SQL，修改脚本后要重新构建。共享环境先备份，检查拟执行的代码，确认旧 API 与新结构的兼容性。可能破坏兼容性时先安排维护窗口。以下更新命令仅用于基础官网。GEO 环境请按第 2 节的独立启动步骤更新。
 
 ```bash
-docker compose up -d --build
-docker compose ps -a
-docker compose logs --tail 80 migrate
-docker compose exec database psql -U postgres -d kindergarten -c 'TABLE public.schema_migrations;'
+docker compose --project-directory apps/website --env-file apps/website/.env up -d --build
+docker compose --project-directory apps/website --env-file apps/website/.env ps -a
+docker compose --project-directory apps/website --env-file apps/website/.env logs --tail 80 migrate
+docker compose --project-directory apps/website --env-file apps/website/.env exec database psql -U postgres -d kindergarten -c 'TABLE public.schema_migrations;'
 ```
 
 备份示例。使用当前项目的 Compose 命令，服务器上给 docker 添加 sudo。导出逻辑备份到当前用户的受保护目录，校验可读后另行保存到可靠的备份位置。
@@ -233,8 +233,8 @@ docker compose exec database psql -U postgres -d kindergarten -c 'TABLE public.s
 umask 077
 mkdir -p "$HOME/team-db-backups"
 backup="$HOME/team-db-backups/website-$(date +%Y%m%d-%H%M%S).dump"
-docker compose exec -T database pg_dump -U postgres -d kindergarten -Fc > "$backup"
-docker compose exec -T database pg_restore --list < "$backup"
+docker compose --project-directory apps/website --env-file apps/website/.env exec -T database pg_dump -U postgres -d kindergarten -Fc > "$backup"
+docker compose --project-directory apps/website --env-file apps/website/.env exec -T database pg_restore --list < "$backup"
 ```
 
 检测站需单独备份。在同一个终端定义第 2 节的 `detector_geo` 函数后执行。
@@ -252,11 +252,11 @@ detector_geo exec -T storage pg_restore --list < "$detector_backup"
 以下是官网数据库的恢复演练，在新的隔离 Compose 项目中执行。替换示例项目名并保持每次演练独立。新建数据库时只启动 database，等待 pg_isready 成功再恢复。以下命令使用上一步的 backup 变量。恢复目标需为空，禁止覆盖共享库。
 
 ```bash
-docker compose -p restore-check up -d --wait database
-docker compose -p restore-check exec -T database pg_restore -U postgres -d kindergarten --exit-on-error --no-owner --no-privileges < "$backup"
-docker compose -p restore-check run --rm --build -e SEED_DEMO=false migrate
-docker compose -p restore-check exec database psql -U postgres -d kindergarten -c 'SELECT path, title FROM web.servable_page;'
-docker compose -p restore-check down
+docker compose --project-directory apps/website --env-file apps/website/.env -p restore-check up -d --wait database
+docker compose --project-directory apps/website --env-file apps/website/.env -p restore-check exec -T database pg_restore -U postgres -d kindergarten --exit-on-error --no-owner --no-privileges < "$backup"
+docker compose --project-directory apps/website --env-file apps/website/.env -p restore-check run --rm --build -e SEED_DEMO=false migrate
+docker compose --project-directory apps/website --env-file apps/website/.env -p restore-check exec database psql -U postgres -d kindergarten -c 'SELECT path, title FROM web.servable_page;'
+docker compose --project-directory apps/website --env-file apps/website/.env -p restore-check down
 ```
 
 恢复后由迁移服务创建或复用本环境的只读角色并授予视图权限。down 保留具名卷，再做恢复演练时更换项目名。仅当拥有明确授权且确认备份可用时才能删除指定卷。避免对共享环境运行 down -v、volume prune 和 system prune。
@@ -282,21 +282,21 @@ cd ~/team-website
 git status -sb
 git switch main
 git pull --ff-only
-test -f compose.yaml
+test -f apps/website/compose.yaml
 test -f .gitignore
-git check-ignore .env
+git check-ignore apps/website/.env
 ```
 
 确认上述文件存在且 Git 忽略 .env 后，再执行一次复制。若已有 .env，则保留并由部署人核对是否对应原有数据库卷。
 
 ```bash
-if [ ! -e .env ]; then
-  install -m 600 ~/team-website-preview/.env .env
+if [ ! -e apps/website/.env ]; then
+  install -m 600 ~/team-website-preview/.env apps/website/.env
 fi
-sudo docker compose -p team-website config --quiet
-sudo docker compose -p team-website up -d --build
-sudo docker compose -p team-website ps -a
-sudo docker compose -p team-website exec -T backend node --input-type=module - http://gateway --published < scripts/verify.mjs
+sudo docker compose --project-directory apps/website --env-file apps/website/.env -p team-website config --quiet
+sudo docker compose --project-directory apps/website --env-file apps/website/.env -p team-website up -d --build
+sudo docker compose --project-directory apps/website --env-file apps/website/.env -p team-website ps -a
+sudo docker compose --project-directory apps/website --env-file apps/website/.env -p team-website exec -T backend node --input-type=module - http://gateway --published < scripts/verify.mjs
 ```
 
 **以后每次发布。** 在已交接的目录中核对分支与提交，用 `git pull --ff-only` 获取合并结果，检查变更及迁移，执行上面四条 sudo 命令。只使用单一部署负责人更新共享环境。新的独立服务器没有预览目录时，按首次启动流程创建自己的配置和数据卷。

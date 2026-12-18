@@ -12,7 +12,7 @@ if (process.argv.length !== 4 || !src || !out.endsWith('.tar.gz'))
   throw Error('用法 node scripts/pack-geo-offline.mjs <GEO 镜像发布目录> <新文件.tar.gz>');
 const output = resolve(out);
 const root = fileURLToPath(new URL('../', import.meta.url));
-const deploy = join(root, 'geo-qa/deploy');
+const deploy = join(root, 'apps/geo-server/deploy');
 const infra = ['lianwen/geo-storage:postgres17-pilot', 'lianwen/geo-edge:nginx-1.30-pilot'];
 const regular = file => {
   if (!lstatSync(file).isFile()) throw Error('拒绝打包非普通文件 ' + file);

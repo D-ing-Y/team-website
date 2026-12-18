@@ -27,7 +27,7 @@ services:
   website: *pg
   storage: *pg
   migrate:
-    build: {context: ./geo-qa, target: migration}
+    build: {context: ., dockerfile: apps/geo-server/Dockerfile, target: migration}
     environment:
       <<: *store
       PGUSER: postgres
@@ -36,7 +36,7 @@ services:
       GEO_CUSTOMER_NAME: 云帆科技馆
       GEO_SERVICE_DIGEST: ${CHECK_DIGEST:?}
   site-migrate:
-    build: {context: ., dockerfile: backend/Dockerfile, target: migration}
+    build: {context: ./apps/website, dockerfile: backend/Dockerfile, target: migration}
     environment:
       <<: *site
       PGUSER: postgres
@@ -45,8 +45,8 @@ services:
       GEO_DB_PASSWORD: ${CHECK_COLLECTOR:?}
       SEED_DEMO: "true"
   collector:
-    build: {context: ., dockerfile: backend/Dockerfile, target: build}
-    volumes: ["./backend/test:/app/test:ro","./geo-qa/examples:/geo-qa/examples:ro"]
+    build: {context: ./apps/website, dockerfile: backend/Dockerfile, target: build}
+    volumes: ["./apps/website/backend/test:/app/test:ro","./packages/contracts/examples:/packages/contracts/examples:ro"]
     environment:
       <<: *site
       PGUSER: geo_collector
@@ -58,7 +58,7 @@ services:
       test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
       interval: 2s
   backend:
-    build: {context: ., dockerfile: backend/Dockerfile, target: runtime}
+    build: {context: ./apps/website, dockerfile: backend/Dockerfile, target: runtime}
     environment:
       <<: *site
       PGUSER: website_reader
@@ -68,7 +68,8 @@ services:
       interval: 2s
   detector:
     build:
-      context: ./geo-qa
+      context: .
+      dockerfile: apps/geo-server/Dockerfile
       target: checks
       args:
         CHROMIUM_BASE: ${CHROMIUM_BASE:-browser-install}
@@ -86,8 +87,8 @@ services:
       retries: 12
   gateway:
     # Run the actual gateway (:80) and built workbench (:5173) on the same test Nginx.
-    build: ./admin
-    volumes: ["./deploy/nginx.conf:/etc/nginx/conf.d/gateway.conf:ro"]
+    build: ./apps/website/admin
+    volumes: ["./apps/website/deploy/nginx.conf:/etc/nginx/conf.d/gateway.conf:ro"]
     networks:
       default:
         aliases: [admin]

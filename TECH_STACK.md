@@ -4,15 +4,15 @@
 
 | 模块 | 采用方案 | 实现边界 |
 | --- | --- | --- |
-| 官网 | Next.js 16 App Router、React 19、TypeScript | 服务端输出 HTML，展示公开招生简章。见 `frontend/app/`。 |
+| 官网 | Next.js 16 App Router、React 19、TypeScript | 服务端输出 HTML，展示公开招生简章。见 `apps/website/frontend/app/`。 |
 | 工作台 | React 19、Vite 8、Ant Design 6 | 发布检查、数据总览和 GEO管理使用 `/admin/` 前缀，通过同源接口请求数据。 |
 | 工作台后端 | NestJS 12、TypeScript、node-postgres 8 | 读取服务与写入进程 collector 分开运行。读取使用只读角色，collector 负责设置、任务和同步。 |
 | 独立 GEO 站 | NestJS 12、TypeScript、静态 HTML/CSS/JavaScript、Zod、Playwright、Xvfb、x11vnc、noVNC、ws | 维护管理员会话、平台密钥、网页登录、检测执行和客户计次。DeepSeek 使用 API，豆包和元宝使用各自的浏览器进程。千问可选 Mac 夸克 Manifest V3 扩展，通过本机 Node.js 和 Docker Compose 的标准输入输出连接独立采集容器。 |
 | [Windows 原生采集端](docs/geo-windows.md) | Node.js 24、夸克 Manifest V3 扩展、Playwright 通过 CDP 连接本机 Chrome | 千问使用夸克专用页。豆包、腾讯元宝、Kimi、百度文心各用独立 Chrome 资料目录。服务只监听回环地址，管理员在原窗口处理验证。 |
-| 数据库 | 两套 PostgreSQL 17、UTF-8、SQL 迁移 | 工作台使用 `database/migrations/`，独立站使用 `geo-qa/database/migrations/`。每套由各自的 migrate 服务升级。 |
-| 运行与依赖 | Node.js 24 LTS、npm、TypeScript | 各应用分别用 `npm ci` 安装依赖，精确版本由各自的 `package-lock.json` 锁定。 |
+| 数据库 | 两套 PostgreSQL 17、UTF-8、SQL 迁移 | 工作台使用 `apps/website/database/migrations/`，独立站使用 `apps/geo-server/database/migrations/`。每套由各自的 migrate 服务升级。 |
+| 运行与依赖 | Node.js 24 LTS、npm、TypeScript | 官网子应用独立安装。GEO 两端在根目录使用 npm workspaces、`npm ci` 和统一锁文件，按各自的依赖清单构建。 |
 | 入口与部署 | Nginx 1.30、Docker Engine、Compose v2 | Nginx 转发官网、工作台和业务 API。维护站单独绑定本机地址，后台通过私有网络访问检测服务。 |
-| 接口与协作 | HTTP JSON、OpenAPI 3.0.3、GitHub PR | `docs/openapi.yaml` 约定工作台接口，`geo-qa/openapi.v2.json` 约定检测服务接口。 |
+| 接口与协作 | HTTP JSON、OpenAPI 3.0.3、GitHub PR | `docs/openapi.yaml` 约定工作台接口，`apps/geo-server/openapi.v2.json` 约定检测服务接口。 |
 
 ## 选型变更
 

@@ -1,0 +1,99 @@
+name: geo-qa
+
+x-service: &service
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 45s
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-health: &health
+  interval: 20s
+  timeout: 5s
+  retries: 3
+  start_period: 30s
+
+x-shared-env: &shared-env
+  WORKER_TOKEN: ${WORKER_TOKEN:?WORKER_TOKEN is required}
+  QUESTION_TIMEOUT_MS: ${QUESTION_TIMEOUT_MS:-180000}
+
+x-worker-env: &worker-env
+  <<: *shared-env
+  PROFILE_DIR: /home/node/profile
+  DISPLAY: ":99"
+
+x-worker: &worker
+  <<: *service
+  build:
+    context: ../..
+    dockerfile: apps/geo-server/Dockerfile
+    target: worker
+  shm_size: 1gb
+  tmpfs:
+    - /tmp:mode=1777,size=512m
+  healthcheck:
+    <<: *health
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+
+services:
+  api:
+    <<: *service
+    build:
+      context: ../..
+      dockerfile: apps/geo-server/Dockerfile
+      target: api
+    environment:
+      <<: *shared-env
+      API_TOKEN: ${API_TOKEN:?API_TOKEN is required}
+      SITE_ORIGIN: http://127.0.0.1:3000
+      VAULT_DIR: /home/node/vault
+      VAULT_SECRET: ${VAULT_SECRET:?VAULT_SECRET is required}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      DOUBAO_WORKER_URL: http://doubao:3100
+      QWEN_WORKER_URL: http://qwen:3100
+      YUANBAO_WORKER_URL: http://yuanbao:3100
+    networks: [doubao, qwen, yuanbao]
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: [vault:/home/node/vault]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+
+  doubao:
+    <<: *worker
+    hostname: geo-qa-doubao
+    environment:
+      <<: *worker-env
+      WEB_PLATFORM: doubao
+    networks: [doubao]
+    volumes: [doubao-profile:/home/node/profile]
+
+  qwen:
+    <<: *worker
+    hostname: geo-qa-qwen
+    environment:
+      <<: *worker-env
+      WEB_PLATFORM: qwen
+    networks: [qwen]
+    volumes: [qwen-profile:/home/node/profile]
+
+  yuanbao:
+    <<: *worker
+    hostname: geo-qa-yuanbao
+    environment:
+      <<: *worker-env
+      WEB_PLATFORM: yuanbao
+    networks: [yuanbao]
+    volumes: [yuanbao-profile:/home/node/profile]
+
+networks:
+  doubao: {}
+  qwen: {}
+  yuanbao: {}
+
+volumes:
+  vault: {}
+  doubao-profile: {}
+  qwen-profile: {}
+  yuanbao-profile: {}

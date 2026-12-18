@@ -1,5 +1,6 @@
 // Windows x64 release builder. Run with the signed Node.js 24 distribution.
 // Only the listed files from pack-windows.mjs can cross into the installer.
+import { files } from './windows-files.mjs';
 import { execFileSync } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
@@ -26,7 +27,7 @@ const out = resolve(output);
 if (existsSync(out)) throw Error('Output already exists. Choose a new name.');
 checked(dirname(out), true);
 const packageDir = checked(dir, true);
-const source = checked(setup || join(import.meta.dirname, '../geo-qa/windows/installer/Setup.cs'));
+const source = checked(setup || join(import.meta.dirname, '../apps/geo-worker/installer/Setup.cs'));
 const node = checked(process.execPath);
 const npm = checked(join(dirname(node), 'node_modules/npm/bin/npm-cli.js'));
 const license = checked(join(dirname(node), 'LICENSE'));
@@ -36,19 +37,6 @@ execFileSync(powershell, ['-NoProfile', '-NonInteractive', '-Command',
   "$sig = Get-AuthenticodeSignature -LiteralPath $env:GEO_VERIFY_NODE; " +
   "if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(^|,\\s*)CN=OpenJS Foundation(,|$)') { throw 'Invalid Node.js signature.' }"],
   { env: { ...process.env, GEO_VERIFY_NODE: node }, stdio: 'inherit', timeout: 60_000 });
-
-const modules = [
-  'config', 'http', 'types', 'quark/bridge', 'quark/server',
-  'native/classic', 'native/kimi', 'native/page-utils', 'native/server', 'native/session', 'native/wenxin',
-  'web/conversation', 'web/doubao-turn', 'web/index', 'web/qwen-answer', 'web/qwen-mode',
-  'web/selectors', 'web/sources', 'web/verification', 'web/yuanbao-answer', 'web/yuanbao-search',
-];
-const files = [
-  'GEO-Worker.cmd', 'GEO-Link.cmd', 'GEO-Start.cmd', 'worker/package.json', 'worker/package-lock.json',
-  'worker/windows/start.mjs', 'worker/windows/chrome.mjs', 'worker/windows/link.mjs',
-  'worker/windows/desktop.mjs', 'worker/quark/start.mjs', 'worker/quark/windows.mjs', 'worker/quark/page.js',
-  ...modules.map(name => 'worker/dist/' + name + '.js'),
-];
 
 // Only public settings. Never include the operator's original file or any other fields.
 function publicSite(file) {
@@ -118,7 +106,7 @@ try {
   execFileSync(node, [npm, 'ci', '--omit=dev', '--ignore-scripts', '--no-bin-links', '--no-audit', '--no-fund',
     ...(process.env.GEO_NPM_OFFLINE === '1' ? ['--offline'] : [])], {cwd:worker, stdio:'inherit'});
   execFileSync(node, ['--input-type=module', '-e',
-    "import './windows/chrome.mjs'; import './windows/link.mjs'; import './dist/quark/server.js'"],
+    "import './browser/chrome.mjs'; import './connection/link.mjs'; import './dist/packages/shared/quark/server.js'"],
     {cwd:worker, stdio:'inherit'});
 
   const compiler = ['/nologo', '/codepage:65001', '/platform:x64', '/optimize+'];

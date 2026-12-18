@@ -49,4 +49,4 @@ collector 通过私有 Docker 网络发出请求，使用后台配置的 Bearer 
 - [工作台与维护站操作](geo-dashboard.md)
 - [Docker 部署与回退](DOCKER.md)
 - [两个数据库的迁移和权限](database.md)
-- [工作台 OpenAPI](openapi.yaml) 和[检测服务 OpenAPI](../geo-qa/openapi.v2.json)
+- [工作台 OpenAPI](openapi.yaml) 和[检测服务 OpenAPI](../apps/geo-server/openapi.v2.json)

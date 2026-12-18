@@ -30,7 +30,7 @@ function env(file) {
   }
   return {get,put,ensure,save};
 }
-const site=env('.env'), ops=env('geo-qa/.env');
+const site=env('apps/website/.env'), ops=env('apps/geo-server/.env');
 site.ensure('GEO_DB_PASSWORD');
 const id=site.ensure('GEO_CUSTOMER_ID',()=>ops.get('GEO_CUSTOMER_ID') || randomUUID());
 if (ops.ensure('GEO_CUSTOMER_ID',()=>id)!==id) throw Error('已有客户编号不一致，请核对本机工作副本');
@@ -49,4 +49,4 @@ if (options.includes('--local')) site.put('GEO_LOCAL_ACCESS','true');
 else site.ensure('GEO_LOCAL_ACCESS',()=>'false');
 site.save();
 ops.save();
-console.log('已检查客户绑定及维护站配置。管理员密码保存在本机 geo-qa/.env 的 GEO_ADMIN_PASSWORD。');
+console.log('已检查客户绑定及维护站配置。管理员密码保存在本机 apps/geo-server/.env 的 GEO_ADMIN_PASSWORD。');

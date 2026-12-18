@@ -9,7 +9,7 @@ if (!['customer', 'geo'].includes(side) || !dir || !tag || !/^[a-z0-9][a-z0-9_.-
     (flag && flag !== '--manifest-only') || process.argv.length > 6)
   throw Error('用法 node scripts/pack-services.mjs customer|geo <新目录> <版本> [--manifest-only]');
 const customer = side === 'customer';
-const root = fileURLToPath(new URL(customer ? '../' : '../geo-qa/', import.meta.url));
+const root = fileURLToPath(new URL(customer ? '../apps/website/' : '../apps/geo-server/', import.meta.url));
 const output = resolve(dir);
 const docker = (args, capture = false) => execFileSync('docker', args, {
   cwd: root, stdio: capture ? ['ignore','pipe','inherit'] : 'inherit', encoding:'utf8',
@@ -51,7 +51,7 @@ if (customer) {
   });
 }
 const serialized = JSON.stringify(config,null,2) + '\n';
-if (customer && /geo-qa|geo_private|GEO_DEVICE|WORKER_TOKEN|GEO_ADMIN|VAULT_SECRET|playwright/i.test(serialized))
+if (customer && /geo-qa|geo-server|geo-worker|geo_private|GEO_DEVICE|WORKER_TOKEN|GEO_ADMIN|VAULT_SECRET|playwright/i.test(serialized))
   throw Error('客户清单含有内部服务配置');
 mkdirSync(dirname(output), { recursive: true });
 mkdirSync(output);
@@ -66,7 +66,7 @@ if (!flag) {
   for (const [image,build] of builds) {
     const args = ['build', '--tag', image];
     if (build.target) args.push('--target',build.target);
-    if (build.dockerfile) args.push('--file',build.dockerfile);
+    if (build.dockerfile) args.push('--file',resolve(root,build.context,build.dockerfile));
     docker([...args,build.context]);
   }
   docker(['image','save','--output',join(output,'images.tar'), ...builds.keys()]);
