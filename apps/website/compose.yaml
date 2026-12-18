@@ -56,6 +56,9 @@ services:
       EDITOR_DB_PASSWORD: ${EDITOR_DB_PASSWORD:-}
       SITE_NAME: ${SITE_NAME:-示范幼儿园}
       SEED_DEMO: ${SEED_DEMO:-false}
+      GEO_CUSTOMER_ID: ${GEO_CUSTOMER_ID:-}
+      GEO_RELAY_KEY: ${GEO_CUSTOMER_ID:+${GEO_RELAY_KEY:?请执行 bash scripts/init-env.sh --enable-geo}}
+      GEO_COMPETITORS: ${GEO_COMPETITORS:-}
     volumes:
       - site_images:/app/media
       - site_accounts:/app/accounts
@@ -65,6 +68,33 @@ services:
     healthcheck:
       <<: *http-check
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1))"]
+
+  # 云端凭证只给同步进程。编号为空时副本数为 0，非空时为 01（一个副本）。
+  collector:
+    scale: 0${GEO_CUSTOMER_ID:+1}
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: cloud-collector
+    command: ["node", "dist/geo/collect.js"]
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *pg-client
+      PGUSER: geo_collector
+      PGPASSWORD: ${GEO_CUSTOMER_ID:+${GEO_DB_PASSWORD:?请执行 bash scripts/init-env.sh --enable-geo}}
+      SITE_NAME: ${SITE_NAME:-示范幼儿园}
+      GEO_COMPETITORS: ${GEO_COMPETITORS:-}
+      GEO_RELAY_KEY: ${GEO_RELAY_KEY:-}
+      GEO_CUSTOMER_ID: ${GEO_API_KEY:+${GEO_CUSTOMER_ID:?请同时填写 GEO_CUSTOMER_ID 和 GEO_API_KEY}}
+      GEO_API_KEY: ${GEO_CUSTOMER_ID:+${GEO_API_KEY:?请同时填写 GEO_CUSTOMER_ID 和 GEO_API_KEY}}
+      # 旧版 .env 含本地配对地址，仅在显式叠加 compose.geo.yaml 时使用。
+      GEO_API_BASE_URL: https://43.143.212.11:18443
+    healthcheck:
+      <<: *http-check
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
 
   frontend:
     build:

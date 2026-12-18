@@ -24,7 +24,7 @@ docs/          运维手册与客户接口
 1. 在原工作目录执行 `docker compose ls -a`，核对两个项目名、现有数据卷并备份。已部署的独立发布包沿用原目录和配置。
 2. 旧版根目录 `.env` 对应 `apps/website/.env`，旧 `geo-qa/.env` 对应 `apps/geo-server/.env`。只在受控机器上将原配置复制到尚不存在的新位置，权限设为 600。初始化脚本发现旧文件时会提示迁移。禁止覆盖新配置、重新生成已有数据库密码或密钥。
 3. 在 `apps/website/.env` 中设置原 `COMPOSE_PROJECT_NAME`。以前未设置时也要填写实际旧项目名，否则 Compose 可能使用名为 website 的新项目。原检测站项目名通过 `GEO_QA_PROJECT` 传给启动脚本，默认 `yqt-lianwen`。核对原 `GEO_NETWORK` 和端口。
-4. 确认官网数据库、图片、账号三个卷仍指向旧项目。仅启用后台可用 `bash scripts/init-env.sh --enable-admin`。对接云端 GEO 用 `bash scripts/init-env.sh --enable-geo` 补齐本地密钥，按客户包说明补齐服务信息。本机配对用 `bash scripts/init-geo.sh`。已有账号不需要重新激活。
+4. 确认官网数据库、图片、账号三个卷仍指向旧项目。仅启用后台可用 `bash scripts/init-env.sh --enable-admin`。[连接云端 GEO](DOCKER.md#连接云端-geo)只需在工作台配置中填入个人客户编号和密钥。仅当旧副本缺少编辑、采集或转发密钥时运行 `bash scripts/init-env.sh --enable-geo`。本机配对在独立副本运行 `bash scripts/init-geo.sh`。已有账号不需要重新激活。
 5. 按 [Docker 手册](DOCKER.md)检查配置再启动。Windows 旧版迁移使用安装器的「沿用」选项，保留原 data 目录、浏览器资料与设备身份。不要在两台电脑上共用同一套设备凭证。
 
 ## 独立的园方写作功能

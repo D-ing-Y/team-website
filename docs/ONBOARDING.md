@@ -30,7 +30,7 @@ flowchart TB
   Server -. 同一连接派题 .-> Link
 ```
 
-**三条边界**
+**服务边界**
 
 - `collector` 随园方工作台部署，复用后端镜像，负责写入和同步。需要操作浏览器的是 `apps/geo-worker/`。园方浏览器只请求同源 API，两套数据库各自迁移，分别使用独立账号和卷。
 - 园方主管理员可使用 GEO 工作台。受邀编辑按权限管理官网。团队运维站有单独的管理员会话。园方用客户服务凭证访问检测接口，每台 Windows 用自己的设备凭证建立连接。
@@ -89,8 +89,9 @@ flowchart TB
 | 目标 | 从哪里开始 | 验收时注意 |
 | --- | --- | --- |
 | 只改官网或内容后台 | [README 的单站启动步骤](../README.md#单独启动官网和内容管理后台)，三个应用分别有自己的锁文件 | 新副本用 `--demo` 初始化可体验完整官网，对应验收参数为 `--homepage-demo`。这不会生成 GEO 样本 |
+| 在本地工作台使用云端 GEO | 在 `apps/website/.env` 填入个人 `GEO_CUSTOMER_ID` 和 `GEO_API_KEY`，沿用[工作台启动方式](DOCKER.md#连接云端-geo) | 用本地主管理员查看平台状态。真实采集只用虚构问题，按个人开发客户计次 |
 | 改 GEO 服务、采集端或共享包 | 在仓库根目录用 Node.js 24 执行 `npm ci`，两个 GEO 应用共用根锁文件 | 按[改动范围](development.md#按改动范围验收)选用浏览器回归、Windows 模拟测试或实机检查 |
-| 验证园方与检测站的交互 | [本机联调](DOCKER.md#本机-geo-联调)说明两套 Compose 的关系。自动化回归用 [scripts/check-geo.sh](../scripts/check-geo.sh) | 脚本使用隔离库、虚构平台与模拟设备。已有部署先看[升级步骤](geo-repository.md#从旧目录升级本地副本)，保留原卷和凭证 |
+| 在本机同时运行工作台与检测站 | [本机联调](DOCKER.md#本机-geo-联调)说明两套 Compose 的关系。自动化回归用 [scripts/check-geo.sh](../scripts/check-geo.sh) | 脚本使用隔离库、虚构平台与模拟设备。已有部署先看[升级步骤](geo-repository.md#从旧目录升级本地副本)，保留原卷和凭证 |
 
 园方只接收客户包。Linux 服务和 Windows 采集端由 GEO 团队分别发布。源码开发、测试与[打包交付](geo-release.md)使用不同步骤。开发只用虚构数据，遵守[仓库约定](../AGENTS.md)，密钥、登录资料和真实数据留在受控环境。
 
