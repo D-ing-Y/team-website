@@ -39,6 +39,8 @@ node scripts/check-release.mjs ../release/customer ../release/geo ../release/win
 
 ## 客户包 customer
 
+需要写作时仅在客户包保留 `compose.writer.yaml`，配置 `WRITER_CONFIG` 指向另行交接的私有文件，在原有 Compose 命令中追加 `-f compose.writer.yaml`。详见[内容优化的部署与复验](geo-writer.md)。检测站和采集端无此文件。
+
 包含官网、工作台静态站、网关、后台 API、迁移和数据库配置。collector 复用后台镜像，负责提交问题、查询进度、落库及确认。它没有浏览器平台的登录能力。
 
 1. 在受控目录按 `.env.example` 建立权限 600 的 `.env`。数据库使用独立随机密码。设置园名、端口、客户 ID、客户服务凭证及 `GEO_API_BASE_URL`。地址只填 HTTPS 源，例如 `https://geo.example.org:18443`，不要附加路径。

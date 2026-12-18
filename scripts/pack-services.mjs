@@ -84,6 +84,7 @@ if (customer) {
   copyFileSync(join(root,'deploy/compose.trust.yaml'),join(output,'compose.trust.yaml'));
   // Optional main-site preview overlay. Keep its relative layout, never include certificates.
   copyFileSync(join(root,'compose.https.yaml'),join(output,'compose.https.yaml'));
+  copyFileSync(join(root,'compose.writer.yaml'),join(output,'compose.writer.yaml'));
   mkdirSync(join(output,'deploy'));
   for (const file of ['ip.conf.template','yqt-preview-renew.service','yqt-preview-renew.timer'])
     copyFileSync(join(root,'deploy',file),join(output,'deploy',file));
@@ -93,7 +94,7 @@ if (customer) {
 }
 writeFileSync(join(output,'compose.yaml'),serialized, {flag:'wx'});
 const keys = [...new Set([...serialized.matchAll(/\$\{([A-Z_0-9]+)/g)].map(m=>m[1]))].sort();
-if (customer) keys.push('PREVIEW_IP','PREVIEW_HTTPS_PORT');
+if (customer) keys.push('PREVIEW_IP','PREVIEW_HTTPS_PORT','WRITER_CONFIG');
 else keys.push('GEO_EDGE_UID','GEO_EDGE_GID');
 writeFileSync(join(output,'.env.example'),keys.map(k=>k+'='+(k==='GEO_ADMIN_PORT'?'13001':'')).join('\n')+'\n',{flag:'wx'});
 if (!flag) {

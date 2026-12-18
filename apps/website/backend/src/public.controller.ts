@@ -15,6 +15,7 @@ import { decodeDocument, decodeHome, initialHome, uuid } from './content.js';
 import { initialPage, keys, schema, withSampleDetails } from './guide.js';
 import type { Admissions, GuideBook } from '../../shared/site.js';
 import { image } from './images.js';
+import { pageIndex, publicStories } from './geo/stories.js';
 
 interface PublishedPage {
   path: string;
@@ -101,6 +102,25 @@ export class PublicController implements OnModuleDestroy {
     } catch {
       throw new ServiceUnavailableException('暂时无法读取园所资料。');
     }
+  }
+
+  @Get('activities')
+  @Header('Cache-Control','no-store')
+  async stories(@Query('page') page?: string, @Query('category') category?: string) {
+    return publicStories(this.db, pageIndex(page), category).catch(error => {
+      if (error instanceof BadRequestException) throw error;
+      throw new ServiceUnavailableException('暂时无法读取园所动态。');
+    });
+  }
+
+  @Get('activities/:id')
+  @Header('Cache-Control','no-store')
+  async story(@Param('id') id: string) {
+    const result = await publicStories(this.db,0,undefined,id).catch(error => {
+      if (error instanceof NotFoundException) throw error;
+      throw new ServiceUnavailableException('暂时无法读取文章。');
+    });
+    return result.articles[0];
   }
 
   @Get('images/:id')

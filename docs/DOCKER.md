@@ -61,6 +61,10 @@ docker compose --project-directory apps/website --env-file apps/website/.env exe
 
 主机已装 Node 24 时也可运行 `node scripts/verify.mjs http://127.0.0.1:8080 --published`。验收参数只检查状态，不会写入或下架内容。
 
+### 可选的活动推文写作
+
+在园方 Compose 命令原有参数后追加 `-f compose.writer.yaml`，再接 `config --quiet` 或 `up` 等子命令。只向 `backend` 挂载只读配置，无需开启检测站或采集端。首次建立独立测试副本、共享站更新和撤回请见[内容优化](geo-writer.md)。
+
 ### 本机 GEO 联调
 
 已有环境先备份，等待在途任务入库。保留项目名、客户编号、数据库、账号及图片卷、密钥卷、浏览器卷和两份配置。GEO 工作台与官网后台共用主管理员账号和会话，菜单和页面独立。受邀编辑仍可按原权限管理官网，无法查看或提交 GEO 检测。首次部署按[账号交接说明](admin.md)激活主管理员，已有账号沿用原登录名和密码。
@@ -153,6 +157,7 @@ node ../geo-worker/quark/start.mjs
 | POSTGRES_PASSWORD | database、migrate | 新数据库的 postgres 管理员密码 |
 | APP_DB_PASSWORD | migrate、backend | 首次建立 website_reader 的密码，后端以 PGPASSWORD 接收 |
 | EDITOR_DB_PASSWORD | migrate、backend | 首次建立 website_editor 的密码，需与其他密码分开 |
+| WRITER_CONFIG | Compose | 可选。指向仓库外写作配置的绝对路径。容器中仅 backend 读取 `/run/secrets/activity_writer` |
 | PREVIEW_IP | 预览网关 | 只在授权后叠加 compose.https.yaml 时填写，须与证书中的公网 IPv4 一致 |
 | PREVIEW_HTTPS_PORT | 预览网关 | 明文跳转的加密目标端口，默认 443。预览也可用已验证能承载 TLS 的 80 |
 | SITE_NAME | frontend、backend、collector | 首页首次发布前的园名，默认示范幼儿园 |

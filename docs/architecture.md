@@ -7,6 +7,7 @@
   ├─ 首页、栏目、简章与预览                    → frontend
   ├─ /admin/ 及其子路径                       → admin
   ├─ 公开读取、后台编辑、GEO 历史和分析         → backend → database / kindergarten
+  ├─ 内容优化生成（可选）                      → backend → DeepSeek 写作接口
   └─ GEO 设置写入、平台状态、提交检测           → backend → collector
 
 collector → 园方库保存设置、批次和同步结果
@@ -26,6 +27,12 @@ GEO api
 2. 只读 API 用参数化查询读取 `web.servable_page`。输出标题、路径、发布时间和无素材引用的纯文字段落，正文以普通文本展示。
 3. 官网读取 `/api/pages?path=%2Fadmissions`，每次请求均重新读取。管理端登录页保留公开检查。未发布返回 404，数据库不可用返回 503。
 4. `/healthz` 检查官网进程，`/api/health` 验证后端能读取公开视图。业务内容是否正确由 `scripts/verify.mjs` 和浏览器验收。
+
+## 内容优化与园所动态
+
+同源 `/api/geo/writer` 使用官网会话并要求主管理员。写作规则与密钥仅由园方后端读取。生成前后检查会话和图片授权，等待模型期间释放数据库连接。保存和发布复用 `web.page` 的 `article` 类型、`content.revision` 和 `content.revision_source`，保存时核对草稿版本与线上版本。无新表或迁移。
+
+`/api/activities` 和文章详情通过只读角色读取已发布视图，过滤失效图片。官网按需显示动态入口。[操作、配置和验收](geo-writer.md)。
 
 ## GEO 业务请求
 
