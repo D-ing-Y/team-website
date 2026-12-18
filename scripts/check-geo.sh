@@ -21,6 +21,11 @@ for pass in 1 2; do
   check_compose run --rm --no-deps migrate
   check_compose run --rm --no-deps site-migrate
 done
+# An outdated bootstrap file must not replace an existing customer's name or key.
+# Subsequent workbench tests authenticate with the original credential.
+CHECK_DIGEST="$(digest CHECK_RELAY)" check_compose run --rm --no-deps -e GEO_CUSTOMER_NAME=禁止覆盖 migrate
+check_compose exec -T storage psql -U postgres -d geo_test_check -Atc \
+  "SELECT count(*) FROM customers WHERE name='云帆科技馆' AND kind='production'" | grep -qx 1
 CHECK_CUSTOMER="$(node -p 'crypto.randomUUID()')" CHECK_DIGEST="$(digest CHECK_SECOND)" check_compose run --rm --no-deps migrate
 check_compose run --rm --no-deps collector node --test test/geo.test.mjs
 check_compose run --rm --no-deps collector node test/replay.mjs

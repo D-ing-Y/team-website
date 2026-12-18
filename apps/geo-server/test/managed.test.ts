@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import { detectionRequest } from '../backend/site-contract.js';
 import { managedOpenapi } from '../backend/managed-contract.js';
+import { customerSource } from '../backend/managed.js';
 import { isValid } from '../backend/ledger.js';
 import { platforms, runSchema, type Result } from '../../../packages/contracts/types.js';
 
@@ -13,12 +14,25 @@ test('管理版契约与静态文件一致，拒绝切换客户和跨权限调�
   await SwaggerParser.validate('openapi.v2.json');
   assert.deepEqual(doc.security,[{service:[]}]);
   assert.deepEqual(doc.paths['/ops/config'].get.security,[{adminSession:[]}]);
+  for (const [path,methods] of Object.entries(doc.paths)) {
+    if (path.startsWith('/ops/customers')) for (const op of Object.values(methods as Record<string,any>))
+      assert.deepEqual(op.security,[{adminSession:[]}]);
+  }
   assert.deepEqual(doc,managedOpenapi);
   const dto={requestId:randomUUID(),questions:['重复','重复'],platforms:['qwen','yuanbao']};
   assert.deepEqual(detectionRequest.parse(dto),dto);
   for(const invalid of [{customerId:randomUUID()},{platforms:['qwen','qwen']},{questions:[' ']},
     {questions:['a'.repeat(4001)]},{questions:['\0']},{questions:Array(11).fill('题')}]){
     assert.equal(detectionRequest.safeParse({...dto,...invalid}).success,false);
+  }
+});
+test('客户出口仅接受直连地址或明确授权的单跳代理覆盖的 IPv4',()=>{
+  const client='192.0.2.12', gateway='172.20.0.1';
+  assert.equal(customerSource('::ffff:'+client,gateway),client);
+  assert.equal(customerSource(client,gateway,gateway),client);
+  assert.equal(customerSource('::ffff:'+gateway,client,gateway),client);
+  for (const invalid of [undefined,'',client+', '+gateway,[client], '::1','0.0.0.0/0']) {
+    assert.equal(customerSource(gateway,invalid,gateway),undefined);
   }
 });
 test('有效用量只接受完整、可入库的非空联网回答',()=>{

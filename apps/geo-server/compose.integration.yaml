@@ -57,6 +57,7 @@ services:
       <<: *database
       GEO_MANAGED: "true"
       GEO_ADMIN_DIGEST: ${GEO_ADMIN_DIGEST:?请初始化管理员密码}
+      GEO_TRUSTED_PROXY_IP: ${GEO_TRUSTED_PROXY_IP:-}
       SITE_ORIGIN: http://127.0.0.1:${GEO_ADMIN_PORT:-3001}
       VAULT_DIR: /home/node/vault
       VAULT_SECRET: ${VAULT_SECRET:?VAULT_SECRET is required}

@@ -41,7 +41,9 @@ GEO 工作台与官网后台共用主管理员账号和会话，菜单和页面�
 | POST `/api/geo/runs` | collector 先保存本地批次并返回本地编号，后台再向 `POST /v2/runs` 提交请求编号、问题和平台 |
 | GET `/api/geo/runs`、`/api/geo/runs/{id}` | backend 按本园归属读取历史和详情，独立站离线仍可查 |
 
-collector 在本机联调时走私有 Docker 网络，独立部署时经 HTTPS 访问检测站。检测站核对 Bearer 服务凭证摘要和预期客户 ID，按客户与请求编号去重。工作台分别保存本地批次号和上游请求编号。collector 用上游编号轮询 `GET /v2/runs/{id}`，将进度、逐题结果和分析写入园方库。完整批次事务提交后调用 `POST /v2/runs/{id}/ack`。回执丢失时只重试确认，保留已提交结果。
+collector 在本机联调时走私有 Docker 网络，独立部署时经 HTTPS 访问检测站。检测站核对 Bearer 服务凭证摘要、客户状态、可选来源限制和预期客户 ID，按客户与请求编号去重。工作台分别保存本地批次号和上游请求编号。collector 用上游编号轮询 `GET /v2/runs/{id}`，将进度、逐题结果和分析写入园方库。完整批次事务提交后调用 `POST /v2/runs/{id}/ack`。回执丢失时只重试确认，保留已提交结果。
+
+维护站通过 `/ops/customers` 管理客户，`/ops/customers/{id}/credentials` 和 `/ops/customers/{id}/revoke` 分别处理签发与撤销。只有同源管理员会话可以操作。客户类型在创建时确定，`/ops/usage` 可按 `kind`、客户、平台和日期筛选。网关仍需单独配置允许的公网来源。详见[客户接入](geo-dashboard.md#客户接入)。
 
 ## 平台执行与恢复
 

@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIPv4 } from 'node:net';
 import { resolve } from 'node:path';
 import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode,
   HttpException, Inject, Module, NotFoundException, Param, Post, Put, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
@@ -9,6 +10,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { required } from '../../../packages/shared/config.js';
 import { enrollDevice, deviceSettings } from './collectors.js';
+import { customerCreate, customerUpdate, credentialAction, customerKind } from './customers.js';
 import type { Device } from './device.js';
 import { Ledger, sha, type Task } from './ledger.js';
 import { desktopTransport, windowsQuark } from './worker-client.js';
@@ -17,7 +19,20 @@ import { Takeovers, connectDisplay } from './takeover.js';
 import { browserPlatformSchema, isWeb, platforms, type BrowserPlatform, type WebPlatform, type Platform } from '../../../packages/contracts/types.js';
 import { detectionRequest, internalRun, runId } from './site-contract.js';
 
-type Request = IncomingMessage & { customer: string };
+type Request = IncomingMessage & { customer: Awaited<ReturnType<Ledger['customer']>> };
+
+// The edge overwrites X-Real-IP. A direct caller cannot select its own source.
+export function customerSource(peer: string | undefined, realIp: string | string[] | undefined, proxy?: string) {
+  const address = peer?.replace(/^::ffff:/i, '');
+  if (proxy && address === proxy) return typeof realIp === 'string' && isIPv4(realIp) ? realIp : undefined;
+  return address && isIPv4(address) ? address : undefined;
+}
+
+function parseCustomer<T>(schema: z.ZodType<T>, input: unknown): T {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) throw new BadRequestException('请检查客户信息、来源 IPv4 及配置版本');
+  return parsed.data;
+}
 function browser(name:string) {
   const parsed = browserPlatformSchema.safeParse(name);
   if (!parsed.success) throw new BadRequestException();
@@ -126,7 +141,7 @@ class Managed {
     })))};
   }
 
-  async submit(customer: string, task: Task) {
+  async submit(customer: string, task: Task, version: number) {
     const {requestId,questions,platforms:selected} = task;
     const receipt = {run_id:requestId,status:'running',total:questions.length*selected.length};
     if (await this.ledger.exists(customer,task)) return receipt;
@@ -140,7 +155,7 @@ class Managed {
       // A temporary web login gate belongs to the recovery window, not admission control.
       const ready = await Promise.all(selected.filter(p=>!isWeb(p)||desktopTransport(p)).map(p=>this.ready(p)));
       if (!ready.every(Boolean)) throw new ConflictException('所选平台暂不可用');
-      await this.ledger.create(customer,task);
+      await this.ledger.create(customer,task,version);
       this.site.queue(this.profile).submit(questions,selected,r=>this.ledger.record(customer,requestId,r),
         (p,i,reason)=>this.ledger.pause(customer,requestId,p,i,reason),{customer,requestId});
       return receipt;
@@ -155,21 +170,25 @@ class Managed {
 class ServiceApi {
   constructor(@Inject(Managed) private readonly managed: Managed) {}
   @Get('platforms')
-  availability() { return this.managed.availability(); }
+  availability(@Req() req: Request) {
+    // A successful empty availability result also replaces the workbench's previous readiness cache.
+    if (req.customer.paused) return {platforms:platforms.map(platform=>({platform,available:false}))};
+    return this.managed.availability();
+  }
 
   @Post('runs') @HttpCode(202)
   submit(@Req() req: Request, @Body() input: unknown) {
     const task = detectionRequest.safeParse(input);
     if (!task.success) throw new BadRequestException('请检查请求编号、问题和平台');
-    return this.managed.submit(req.customer,task.data);
+    return this.managed.submit(req.customer.id,task.data,req.customer.version);
   }
   @Get('runs/:id')
   read(@Req() req: Request,@Param('id') id: string) {
-    return this.managed.ledger.read(req.customer,uuid(id));
+    return this.managed.ledger.read(req.customer.id,uuid(id));
   }
   @Post('runs/:id/ack') @HttpCode(200)
   acknowledge(@Req() req: Request,@Param('id') id: string) {
-    return this.managed.ledger.acknowledge(req.customer,uuid(id));
+    return this.managed.ledger.acknowledge(req.customer.id,uuid(id));
   }
 }
 
@@ -244,14 +263,34 @@ class Operations {
     if (typeof page!=='string' || !/^[1-9]\d{0,5}$/.test(page)) throw new BadRequestException();
     return this.m.ledger.tasks(Number(page));
   }
+  @Get('customers')
+  async customers() {
+    return {customers: await this.m.ledger.customers.list()};
+  }
+  @Post('customers')
+  createCustomer(@Body() input:unknown) {
+    return this.m.ledger.customers.create(parseCustomer(customerCreate,input));
+  }
+  @Put('customers/:id')
+  updateCustomer(@Param('id') id:string, @Body() input:unknown) {
+    return this.m.ledger.customers.update(uuid(id),parseCustomer(customerUpdate,input));
+  }
+  @Post('customers/:id/credentials')
+  issueCredential(@Param('id') id:string, @Body() input:unknown) {
+    return this.m.ledger.customers.issue(uuid(id),parseCustomer(credentialAction,input).version);
+  }
+  @Post('customers/:id/revoke') @HttpCode(200)
+  revokeCredential(@Param('id') id:string, @Body() input:unknown) {
+    return this.m.ledger.customers.revoke(uuid(id),parseCustomer(credentialAction,input).version);
+  }
   @Get('usage')
   usage(@Query() raw:unknown) {
     const query = z.strictObject({start:z.iso.date().optional(),end:z.iso.date().optional(),
-      customerId:runId.optional(),platform:z.enum(platforms).optional()}).safeParse(raw);
+      customerId:runId.optional(),platform:z.enum(platforms).optional(),kind:customerKind.optional()}).safeParse(raw);
     if (!query.success) throw new BadRequestException('请检查统计条件');
-    const {start=today(),end=today(),customerId,platform} = query.data;
+    const {start=today(),end=today(),customerId,platform,kind} = query.data;
     if (start>end || start<'0001-01-01') throw new BadRequestException('请检查日期范围');
-    return this.m.ledger.usage(start,end,customerId,platform);
+    return this.m.ledger.usage(start,end,customerId,platform,kind);
   }
   @Get('config')
   config() { return this.m.site.summary(this.m.profile); }
@@ -335,6 +374,8 @@ class Health {
 }
 
 export async function managedApi(options: SiteOptions, timeout: number, device?: Device) {
+  const proxy = process.env.GEO_TRUSTED_PROXY_IP;
+  if (proxy && !isIPv4(proxy)) throw new Error('GEO_TRUSTED_PROXY_IP 只接受单个网关 IPv4');
   const site = new Site({recoveryMs,...options,devices:device},timeout);
   const ledger = new Ledger(options.secret);
   if(device)await device.init(ledger.collectors);
@@ -365,9 +406,11 @@ export async function managedApi(options: SiteOptions, timeout: number, device?:
     const req = ctx.switchToHttp().getRequest<Request>();
     const {headers,method} = req;
     if (ctx.getClass()===ServiceApi) {
-      req.customer = await ledger.customer(headers.authorization);
+      const source = customerSource(req.socket.remoteAddress,headers['x-real-ip'],proxy);
+      req.customer = await ledger.customer(headers.authorization,source);
+      if (req.customer.paused && ctx.getHandler() === ServiceApi.prototype.submit) throw new ForbiddenException();
       const expected = headers['x-expected-customer-id'];
-      if (expected!==undefined && expected!==req.customer) throw new ForbiddenException();
+      if (expected!==undefined && expected!==req.customer.id) throw new ForbiddenException();
       return true;
     }
     if (headers.host!==host || (headers.origin && headers.origin!==options.origin)

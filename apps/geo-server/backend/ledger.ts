@@ -1,5 +1,6 @@
 import { Collectors } from './collectors.js';
-import { ConflictException, GoneException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Customers, type CustomerKind } from './customers.js';
+import { ConflictException, ForbiddenException, GoneException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { createHash, createHmac } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import { required } from '../../../packages/shared/config.js';
@@ -16,6 +17,7 @@ export class Ledger {
   readonly reader: Pool;
   private readonly writer: Pool;
   readonly collectors: Collectors;
+  readonly customers: Customers;
   private cleanup?: NodeJS.Timeout;
 
   constructor(private readonly secret: string) {
@@ -27,6 +29,7 @@ export class Ledger {
     this.reader = pool('detection_reader', required('GEO_READER_PASSWORD'));
     this.writer = pool('detection_writer', required('GEO_WRITER_PASSWORD'));
     this.collectors = new Collectors(this.reader,this.writer);
+    this.customers = new Customers(this.reader,this.transaction.bind(this));
   }
 
   private async transaction<T>(op: (db: PoolClient) => Promise<T>) {
@@ -66,13 +69,15 @@ export class Ledger {
         AND r.ended_at <= now()-interval '7 days'`);
   }
 
-  async customer(header?: string): Promise<string> {
+  async customer(header?: string, sourceIp?: string): Promise<{id:string;version:number;paused:boolean}> {
     if (!header || !/^Bearer [a-f0-9]{64}$/.test(header)) throw new UnauthorizedException();
-    const {rows} = await this.reader.query(`SELECT customer_id FROM service_credentials s
+    const {rows} = await this.reader.query(`SELECT c.id,c.version,c.paused,c.allowed_ips FROM service_credentials s
       JOIN customers c ON c.id=s.customer_id WHERE c.enabled AND s.digest=$1 AND s.revoked_at IS NULL`,
     [sha(header.slice(7))]);
     if (!rows.length) throw new UnauthorizedException();
-    return rows[0].customer_id;
+    const {id,version,paused,allowed_ips} = rows[0];
+    if (allowed_ips.length && (!sourceIp || !allowed_ips.includes(sourceIp))) throw new ForbiddenException();
+    return {id,version,paused};
   }
 
   private fingerprint({questions, platforms}: Task) {
@@ -87,9 +92,14 @@ export class Ledger {
     return true;
   }
 
-  async create(customer: string, task: Task) {
+  async create(customer: string, task: Task, version: number) {
     const {requestId,questions,platforms} = task;
     return this.transaction(async db => {
+      // Platform checks can take time. Serialize admission with access changes,
+      // including IP edits and key rotation, without holding a lock during checks.
+      const access = await db.query(`SELECT 1 FROM customers
+        WHERE id=$1 AND version=$2 AND enabled AND NOT paused FOR SHARE`, [customer,version]);
+      if (!access.rowCount) throw new ForbiddenException();
       const run = await db.query(`INSERT INTO detection_runs(customer_id,request_id,fingerprint,platforms,total)
         VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING request_id`,
       [customer,requestId,this.fingerprint(task),platforms,questions.length * platforms.length]);
@@ -179,17 +189,18 @@ export class Ledger {
     return {items:rows,...count.rows[0]};
   }
 
-  async usage(start: string, end: string, customer?: string, platform?: Platform) {
-    const customers = await this.reader.query('SELECT id,name FROM customers ORDER BY created_at');
+  async usage(start: string, end: string, customer?: string, platform?: Platform, kind?: CustomerKind) {
+    const customers = await this.reader.query('SELECT id,name,kind FROM customers ORDER BY created_at');
     const {rows} = await this.reader.query(`SELECT (i.finished_at AT TIME ZONE 'Asia/Shanghai')::date::text AS day,
-      i.customer_id AS "customerId",c.name AS "customerName",i.platform,
+      i.customer_id AS "customerId",c.name AS "customerName",i.platform,c.kind,
       COALESCE(sum(u.units),0)::int AS valid,count(*) FILTER(WHERE NOT i.valid)::int AS failed,count(*)::int AS total
       FROM detection_items i JOIN customers c ON c.id=i.customer_id
       LEFT JOIN usage_records u USING(customer_id,request_id,question_index,platform)
       WHERE i.finished_at >= ($1::date::timestamp AT TIME ZONE 'Asia/Shanghai')
         AND i.finished_at < (($2::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai')
         AND ($3::uuid IS NULL OR i.customer_id=$3) AND ($4::text IS NULL OR i.platform=$4)
-      GROUP BY 1,2,3,4 ORDER BY day DESC,3,4`, [start,end,customer || null,platform || null]);
+        AND ($5::text IS NULL OR c.kind=$5)
+      GROUP BY 1,2,3,4,5 ORDER BY day DESC,3,4`, [start,end,customer || null,platform || null,kind || null]);
     return {customers:customers.rows,items:rows};
   }
 }

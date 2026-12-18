@@ -1,12 +1,17 @@
 import { $, call, icon, message } from './common.js';
 import { initDevices, refreshPlatforms, restoreTest, setCustomerTask, monitorPlatforms } from './platforms.js';
-import { filterQuery, resetFilters, showOverview, showTasks, showUsage } from './reporting.js';
+import { clearUsage, filterQuery, resetFilters, showOverview, showTasks, showUsage } from './reporting.js';
+import { closeCustomerEditor, showCustomers } from './customers.js';
 
 for (const node of document.querySelectorAll('[data-icon]')) node.replaceWith(icon(node.dataset.icon));
 const links = [...document.querySelectorAll('nav a')];
 let view, page = 1, revision = 0, pollTimer, ready = 0;
 
 function expired() {
+  ++revision;
+  closeCustomerEditor();
+  showCustomers([]);
+  clearUsage();
   sessionStorage.removeItem('geo.test.id');
   // Discard test output and all application state.
   history.replaceState(null,'','/');
@@ -20,7 +25,11 @@ async function refresh(automatic = false) {
   $('refresh').disabled = $('apply').disabled = true;
   message('error');
   try {
-    if (view === 'usage') {
+    if (view === 'customers') {
+      const data = await call('customers');
+      if (current !== revision) return;
+      showCustomers(data.customers);
+    } else if (view === 'usage') {
       if (!$('device-stats').hidden) await refreshPlatforms();
       const query = filterQuery();
       const data = await call('usage?' + query);
@@ -44,6 +53,7 @@ async function refresh(automatic = false) {
     if (current === revision) {
       message('error',error.message);
       $('updated').textContent = '未更新';
+      if (view === 'customers') showCustomers([]);
       if (view === 'usage') {
         $('totals').replaceChildren();
         $('breakdown').replaceChildren();
@@ -52,7 +62,7 @@ async function refresh(automatic = false) {
   } finally {
     if (current === revision) {
       $('refresh').disabled = $('apply').disabled = false;
-      if (view !== 'usage') {
+      if (view !== 'usage' && view !== 'customers') {
         pollTimer = setTimeout(() => {
           if (!document.hidden && !$('modal').open && !$('device-editor').open) void refresh(true);
         }, view === 'tasks' || !$('fleet').hidden ? 5000 : 15000);
@@ -62,6 +72,7 @@ async function refresh(automatic = false) {
 }
 
 $('device-editor').addEventListener('close', () => { if (!$('console').hidden) void refresh(); });
+$('customer-editor').addEventListener('close', () => { if (view === 'customers') void refresh(); });
 
 function updateTitle() {
   const count = $('alerts').childElementCount;
@@ -77,6 +88,7 @@ function navigate() {
     else link.removeAttribute('aria-current');
   }
   view = active.hash.slice(1);
+  if (view !== 'customers' && $('customer-editor').open) closeCustomerEditor();
   $('title').textContent = active.textContent;
   updateTitle();
   $('updated').textContent = '正在更新…';
@@ -92,7 +104,7 @@ $('filters').onsubmit = event => { event.preventDefault(); void refresh(); };
 $('reset').onclick = () => { resetFilters(); void refresh(); };
 window.addEventListener('hashchange', navigate);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !$('console').hidden && !$('modal').open) void refresh();
+  if (!document.hidden && !$('console').hidden && !$('modal').open && !$('customer-editor').open) void refresh();
 });
 $('modal').addEventListener('close', () => { if (view !== 'usage') void refresh(); });
 window.addEventListener('pagehide', () => { if ($('modal').open) $('modal').close(); });

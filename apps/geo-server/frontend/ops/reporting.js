@@ -6,10 +6,39 @@ const number = value => Number(value).toLocaleString('zh-CN');
 const sum = (items, field) => items.reduce((n, row) => n + Number(row[field]), 0);
 const date = value => new Date(value).toLocaleString('zh-CN', { ...beijing, hour12:false });
 const today = () => new Date().toLocaleDateString('sv-SE', beijing);
+export const customerKinds = {production:'正式客户',development:'内部开发'};
+let accounts = [];
+
+function customerOptions() {
+  const selected = $('customer').value;
+  const kind = $('usage-kind').value;
+  const visible = accounts.filter(row => !kind || row.kind === kind);
+  const options = visible.map(row => new Option(row.name + ' · ' + row.id, row.id));
+  $('customer').replaceChildren(new Option('全部客户',''), ...options);
+  if (visible.some(row => row.id === selected)) $('customer').value = selected;
+}
+$('usage-kind').onchange = customerOptions;
 
 export function resetFilters() {
-  $('customer').value = $('platform').value = '';
+  $('usage-kind').value = $('customer').value = $('platform').value = '';
+  customerOptions();
   $('start').value = $('end').value = today();
+}
+
+export function openCustomerUsage(customer, customers) {
+  resetFilters();
+  accounts = customers;
+  $('usage-kind').value = customer.kind;
+  customerOptions();
+  $('customer').value = customer.id;
+  location.hash = 'usage';
+}
+
+export function clearUsage() {
+  accounts = [];
+  $('customer').replaceChildren();
+  $('totals').replaceChildren();
+  $('breakdown').replaceChildren();
 }
 for (const id of ids) $('platform').add(new Option(names[id],id));
 resetFilters();
@@ -21,6 +50,7 @@ export function filterQuery() {
   }
   query.set('start', $('start').value);
   query.set('end', $('end').value);
+  if ($('usage-kind').value) query.set('kind', $('usage-kind').value);
   if ($('customer').value) query.set('customerId', $('customer').value);
   if ($('platform').value) query.set('platform', $('platform').value);
   return query.toString();
@@ -124,10 +154,8 @@ export function showOverview(ready, tasks, usage, active) {
 }
 
 export function showUsage({customers,items}) {
-  const selected = $('customer').value;
-  const options = customers.map(row => new Option(row.name + ' · ' + row.id, row.id));
-  $('customer').replaceChildren(new Option('全部客户',''), ...options);
-  if (customers.some(row => row.id === selected)) $('customer').value = selected;
+  accounts = customers;
+  customerOptions();
 
   const valid = sum(items, 'valid');
   const failed = sum(items, 'failed');
@@ -139,8 +167,8 @@ export function showUsage({customers,items}) {
     indicator('有效率', total ? (valid * 100 / total).toFixed(1) + '%' : '—', 'check'),
   );
   $('breakdown').replaceChildren(table(
-    ['日期','客户 / ID','平台','已完成','有效次数','未计次'],
-    items.map(item => [item.day, customer(item), platform(item.platform),
+    ['日期','客户 / ID','类型','平台','已完成','有效次数','未计次'],
+    items.map(item => [item.day, customer(item), customerKinds[item.kind], platform(item.platform),
       number(item.total), number(item.valid), number(item.failed)]),
     '所选范围内暂无客户用量',
   ));

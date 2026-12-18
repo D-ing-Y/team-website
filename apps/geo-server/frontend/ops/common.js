@@ -1,5 +1,8 @@
 const paths = {
   profile:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21a8 6 0 0 1 16 0',
+  customers:'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M3 21a7 6 0 0 1 14 0 M17 4a4 4 0 0 1 0 8 M18 15a6 6 0 0 1 4 6',
+  add:'M5 12h14M12 5v14',
+  download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   platform:'M3 5h9v6H3zM16 5h5v6h-5zM3 15h5v5H3zM12 15h9v5h-9z',
   tasks:'M5 3h14q1 0 1 1v16q0 1-1 1H5q-1 0-1-1V4q0-1 1-1 M8 8h.1 M12 8h4 M8 12h.1 M12 12h4 M8 16h.1 M12 16h4',
