@@ -1,0 +1,115 @@
+import {request} from 'node:http';
+import {randomUUID} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
+assert.ok(process.env.PGDATABASE.startsWith('geo_test_'));
+let opsCookie = '', siteCookie = '';
+const headers={authorization:'Bearer '+process.env.GEO_API_KEY};
+const call = async(path,method='GET',body,expected=200,extra={})=>{
+  const site=path.startsWith('/api');
+  const host=site?'school.example.test:8082':'127.0.0.1:3001';
+  return new Promise((resolve,reject)=>{
+    const req=request('http://'+(site?'gateway':'detector:3000')+path,{method,headers:{
+      host,origin:'http://'+host,'content-type':'application/json',cookie:site?siteCookie:opsCookie,
+      ...(site?{'x-site-editor':'1'}:{}),...extra}},async res=>{
+      let data='';
+      for await (const chunk of res) data+=chunk;
+      if(res.statusCode!==expected) return reject(new Error(path+' expected '+expected+' got '+res.statusCode));
+      if(res.headers['set-cookie']){
+        const cookie=res.headers['set-cookie'][0].split(';')[0];
+        if(site) siteCookie=cookie;
+        else opsCookie=cookie;
+      }
+      try{resolve(JSON.parse(data))}catch{resolve({})}
+    });
+    req.on('error',reject);
+    req.end(body?JSON.stringify(body):undefined);
+  });
+};
+await call('/ops/config','GET',null,401,headers);
+await call('/site/config','GET',null,404);
+await call('/v1/runs','POST',{},404,headers);
+await call('/v2/platforms','GET',null,403,{...headers,'X-Expected-Customer-Id':randomUUID()});
+await call('/ops/login','POST',{username:'DingYi',password:process.env.GEO_ADMIN_PASSWORD},403,{origin:'http://example.invalid'});
+await call('/ops/login','POST',{username:'DingYi',password:process.env.GEO_ADMIN_PASSWORD});
+assert.ok((await call('/ops/session')).authenticated);
+await call('/v2/platforms','GET',null,401);
+await call('/ops/config');
+const items={questions:['虚构问题甲','虚构问题乙'],platforms:['doubao','qwen','yuanbao']};
+const sum=async()=>(await call('/ops/usage')).items.reduce((n,v)=>n+v.valid,0);
+const start=await sum();
+const trial=await call('/ops/runs','POST',items,202);
+await delay(150);
+assert.equal((await call('/ops/runs/'+trial.run_id)).finished,6);
+assert.equal(await sum(),start);
+console.log('管理员、服务凭证边界与内部试问隔离通过');
+// The internal collector must not accept browser traffic even on the Docker network.
+assert.equal((await fetch('http://collector:3000/api/geo/platforms')).status,403);
+const checkDenied=async status=>{
+  for(const path of ['session','overview','answers','settings','platforms','runs','runs/'+randomUUID()])
+    await call('/api/geo/'+path,'GET',null,status);
+  await call('/api/geo/settings','PUT',items,status);
+  await call('/api/geo/runs','POST',{...items,requestId:randomUUID()},status);
+};
+await checkDenied(401);
+await call('/api/geo/overview','GET',null,401,headers);
+await call('/api/geo/platforms','GET',null,401,{cookie:opsCookie});
+await call('/api/admin/session','POST',{username:'admin',password:process.env.SITE_ADMIN_PASSWORD});
+const ownerCookie=siteCookie;
+const editor='test-editor';
+const {token}=await call('/api/admin/accounts','POST',{username:editor,action:'invite'});
+siteCookie='';
+await call('/api/admin/activate','POST',{username:editor,token,password:randomUUID()});
+assert.equal((await call('/api/admin/workspace')).canManageAccounts,false);
+await checkDenied(403);
+siteCookie=ownerCookie;
+assert.equal((await call('/api/geo/session')).username,'admin');
+await call('/api/geo/settings','PUT',items,403,{origin:'https://example.invalid'});
+await call('/api/geo/settings?customer_id=untrusted','GET',null,400);
+await call('/api/geo/settings','PUT',items,400,{'content-type':'text/plain'});
+await call('/api/geo/runs','POST',items,403,{'x-site-editor':''});
+console.log('工作台匿名、普通编辑、跨站写入、检测站会话与内部写入服务隔离通过');
+const s=await call('/api/geo/settings');
+const next=await call('/api/geo/settings','PUT',{...items,version:s.version});
+assert.equal(next.version,s.version+1);
+await call('/api/geo/settings','PUT',{...items,version:s.version},409);
+await call('/api/geo/qa/config','GET',null,404);
+const statuses=(await call('/api/geo/platforms')).platforms;
+assert.deepEqual(statuses.filter(p=>p.available).map(p=>p.platform),['doubao','qwen','yuanbao','kimi','wenxin']);
+const total=async()=>(await call('/api/geo/overview')).platforms.reduce((n,p)=>n+p.total,0);
+const before=await total();
+const payload={...items,requestId:randomUUID()};
+const {id}=await call('/api/geo/runs','POST',payload,202);
+assert.equal((await call('/api/geo/runs','POST',payload,202)).id,id);
+let data;
+for(let i=0;i<22;i++){
+ data=await call('/api/geo/runs/'+id);
+ assert.equal(data.issue,null);
+ assert.deepEqual(data.paused,[]);
+ assert.ok(data.results.every(item=>item.error===null));
+ if(data.status==='completed') break;
+ assert.equal(data.status,'running');
+ await delay(550);
+}
+assert.equal(data.status,'completed');
+assert.equal(data.finished,6);
+assert.equal(data.results.length,6);
+assert.equal(data.results.filter(item=>item.answer_status==='empty' && !item.answer).length,1);
+assert.equal((await total())-before,5);
+assert.equal((await sum())-start,5);
+const tasks=await call('/ops/tasks');
+const entry=tasks.items.find(t=>t.id===payload.requestId);
+assert.equal(entry.valid,5);
+assert.equal(entry.acknowledged,true);
+assert.equal((await call('/v2/runs','POST',payload,202,headers)).run_id,payload.requestId);
+await call('/v2/runs/'+payload.requestId,'GET',null,410,headers);
+await call('/v2/runs/'+payload.requestId+'/ack','POST',{},200,headers);
+assert.equal((await sum())-start,5);
+console.log('网关 → 客户提交 → 独立站 → 6 条原文回传 → 5 条有效统计与计次 → 清理与重复 ACK 通过');
+await call('/api/admin/session','DELETE',null,204);
+siteCookie=ownerCookie;
+await call('/api/geo/overview','GET',null,401);
+// Logging out from either UI must remain possible even during frequent session changes.
+for(let i=0;i<12;i++) await call('/api/admin/session','DELETE',null,204);
+await call('/ops/logout','POST',{});
+await call('/ops/config','GET',null,401);

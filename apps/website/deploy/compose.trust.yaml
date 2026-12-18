@@ -1,0 +1,7 @@
+# Optional for a private test certificate. No private key in this mount.
+services:
+  collector:
+    environment:
+      NODE_EXTRA_CA_CERTS: /run/lianwen/geo-public.crt
+    volumes:
+      - ./geo-public.crt:/run/lianwen/geo-public.crt:ro

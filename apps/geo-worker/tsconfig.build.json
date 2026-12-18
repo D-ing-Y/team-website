@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "platforms",
+    "../../packages/shared/quark/server.ts"
+  ]
+}

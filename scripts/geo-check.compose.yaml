@@ -1,0 +1,105 @@
+# Only used by check-geo.sh. No published ports or persistent test data.
+x-pg: &pg
+  image: postgres:17-bookworm
+  environment:
+    POSTGRES_DB: geo_test_check
+    POSTGRES_PASSWORD: ${CHECK_DB_PASSWORD:?}
+  tmpfs: [/var/lib/postgresql/data]
+  healthcheck:
+    test: ["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","geo_test_check"]
+    interval: 2s
+    timeout: 3s
+    retries: 15
+x-site: &site
+  PGHOST: website
+  PGPORT: "5432"
+  PGDATABASE: geo_test_check
+  SITE_NAME: 云帆科技馆
+  GEO_CUSTOMER_ID: ${CHECK_CUSTOMER:?}
+x-store: &store
+  PGHOST: storage
+  PGDATABASE: geo_test_check
+  GEO_READER_PASSWORD: ${CHECK_READER:?}
+  GEO_WRITER_PASSWORD: ${CHECK_WRITER:?}
+services:
+  website: *pg
+  storage: *pg
+  migrate:
+    build: {context: ., dockerfile: apps/geo-server/Dockerfile, target: migration}
+    environment:
+      <<: *store
+      PGUSER: postgres
+      PGPASSWORD: ${CHECK_DB_PASSWORD}
+      GEO_CUSTOMER_ID: ${CHECK_CUSTOMER}
+      GEO_CUSTOMER_NAME: 云帆科技馆
+      GEO_SERVICE_DIGEST: ${CHECK_DIGEST:?}
+  site-migrate:
+    build: {context: ./apps/website, dockerfile: backend/Dockerfile, target: migration}
+    environment:
+      <<: *site
+      PGUSER: postgres
+      PGPASSWORD: ${CHECK_DB_PASSWORD}
+      APP_DB_PASSWORD: ${CHECK_APP:?}
+      EDITOR_DB_PASSWORD: ${CHECK_EDITOR:?}
+      GEO_DB_PASSWORD: ${CHECK_COLLECTOR:?}
+      SEED_DEMO: "true"
+  collector:
+    build: {context: ./apps/website, dockerfile: backend/Dockerfile, target: build}
+    volumes: ["./apps/website/backend/test:/app/test:ro","./packages/contracts/examples:/packages/contracts/examples:ro"]
+    environment:
+      <<: *site
+      GEO_RELAY_KEY: ${CHECK_RELAY:?}
+      PGUSER: geo_collector
+      PGPASSWORD: ${CHECK_COLLECTOR}
+      GEO_API_KEY: ${CHECK_KEY:?}
+      GEO_API_BASE_URL: http://detector:3000
+    command: ["node","dist/geo/collect.js"]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 2s
+  backend:
+    build: {context: ./apps/website, dockerfile: backend/Dockerfile, target: runtime}
+    environment:
+      <<: *site
+      EDITOR_DB_PASSWORD: ${CHECK_EDITOR:?}
+      GEO_RELAY_KEY: ${CHECK_RELAY:?}
+      PGUSER: website_reader
+      PGPASSWORD: ${CHECK_APP}
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 2s
+  detector:
+    build:
+      context: .
+      dockerfile: apps/geo-server/Dockerfile
+      target: checks
+      args:
+        CHROMIUM_BASE: ${CHROMIUM_BASE:-browser-install}
+    environment:
+      <<: *store
+      GEO_ADMIN_PASSWORD: ${CHECK_ADMIN:?}
+      GEO_ADMIN_DIGEST: ${CHECK_ADMIN_DIGEST:?}
+      GEO_API_KEY: ${CHECK_KEY}
+      SECOND_KEY: ${CHECK_SECOND:?}
+    command: ["node","--import","tsx","test/managed-fixture.ts"]
+    shm_size: 1gb
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 2s
+      retries: 12
+  gateway:
+    # Run the actual gateway (:80) and built workbench (:5173) on the same test Nginx.
+    build: {context: ./apps/website, dockerfile: admin/Dockerfile, target: runtime}
+    volumes:
+      - ./apps/website/deploy/nginx.conf:/etc/nginx/conf.d/gateway.conf:ro
+      - ./apps/website/deploy/routes.inc:/etc/nginx/site-routes.inc:ro
+    networks:
+      default:
+        aliases: [admin]
+    healthcheck:
+      test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1/admin/geo"]
+      interval: 2s
+      retries: 12
+networks:
+  default:
+    internal: true

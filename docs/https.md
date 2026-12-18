@@ -14,9 +14,10 @@
 主机示例使用 Linux、Docker Compose、systemd。证书和私钥保存在主机受控路径，仓库不保存。已有 `yqt-ip` 证书时跳过首次签发。
 
 1. 仅经授权并同意 [Let’s Encrypt 订户协议](https://letsencrypt.org/repository/) 后签发证书。按 [Certbot IP 证书说明](https://letsencrypt.org/2026/03/11/shorter-certs-certbot)使用支持 IP 的版本和 webroot 模式。首次验证时须有单独的 HTTP 服务把 80 的 `/.well-known/acme-challenge/` 对应到 `/var/lib/yqt-preview/www/.well-known/acme-challenge/`。证书名称为 `yqt-ip`。复用续期服务文件中的 Certbot 镜像和四个卷映射，首次签发子命令为 `certonly --preferred-profile shortlived --cert-name yqt-ip --webroot -w /var/www/acme --ip-address 公网IP`。验证成功后让出 80、443。
-2. 在已备份的目标项目根目录执行以下命令。示例项目名必须按实际替换，沿用同一项目名才能使用原卷。
+2. 从源码运行时，在已备份的目标项目根目录执行以下命令。使用[客户发布包](geo-release.md)时留在包目录，跳过 cd，沿用已启用的信任配置，启动时将 --build 改为 --no-build。示例项目名必须按实际替换，沿用同一项目名才能使用原卷。
 
 ```bash
+cd apps/website
 project=site-preview
 preview() { sudo docker compose -p "$project" -f compose.yaml -f compose.https.yaml "$@"; }
 preview config --quiet

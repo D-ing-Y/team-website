@@ -1,0 +1,18 @@
+# Linux only. Operator binds the TLS port in edge.conf and restricts source IPs.
+services:
+  edge:
+    image: ${GEO_EDGE_IMAGE:-nginx:1.30-alpine}
+    user: "${GEO_EDGE_UID:?set operator UID}:${GEO_EDGE_GID:?set operator GID}"
+    entrypoint: [nginx, -c, /etc/nginx/edge.conf, -g, "daemon off;"]
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:mode=1777,size=16m"]
+    volumes:
+      - ./edge.conf:/etc/nginx/edge.conf:ro
+      - ./tls:/etc/geo-tls:ro
+    depends_on:
+      api:
+        condition: service_healthy

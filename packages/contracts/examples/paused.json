@@ -1,0 +1,78 @@
+{
+  "run_id": "4bb82e59-aa5f-4658-939d-599c0e14ea8f",
+  "status": "running",
+  "total": 4,
+  "finished": 3,
+  "paused_platforms": [
+    "yuanbao"
+  ],
+  "results": [
+    {
+      "question_index": 0,
+      "question": "虚构的云帆科技馆周末几点开门？",
+      "platform": "doubao",
+      "channel": "consumer_web",
+      "answer_status": "completed",
+      "search_status": "verified",
+      "answer": "周末上午九点开门。",
+      "search_evidence": "source_panel",
+      "sources": [
+        {
+          "title": "云帆科技馆开放时间（虚构示例）",
+          "url": "https://example.org/museum/hours",
+          "site": "示例站点"
+        }
+      ],
+      "error": null
+    },
+    {
+      "question_index": 0,
+      "question": "虚构的云帆科技馆周末几点开门？",
+      "platform": "yuanbao",
+      "channel": "consumer_web",
+      "answer_status": "needs_login",
+      "search_status": "unverified",
+      "answer": "",
+      "search_evidence": null,
+      "sources": [],
+      "error": "needs_login"
+    },
+    {
+      "question_index": 0,
+      "question": "虚构的云帆科技馆周末几点开门？",
+      "platform": "qwen",
+      "channel": "consumer_web",
+      "answer_status": "completed",
+      "search_status": "unverified",
+      "answer": "建议出发前确认当日开放时间。",
+      "search_evidence": null,
+      "sources": [],
+      "error": null
+    },
+    {
+      "question_index": 0,
+      "question": "虚构的云帆科技馆周末几点开门？",
+      "platform": "deepseek",
+      "channel": "official_api",
+      "answer_status": "completed",
+      "search_status": "verified",
+      "answer": "上午九点开门。",
+      "search_evidence": "tool_result",
+      "sources": [
+        {
+          "title": "云帆科技馆开放时间（虚构示例）",
+          "url": "https://example.org/museum/hours",
+          "site": "示例站点"
+        }
+      ],
+      "error": null,
+      "citations": [
+        {
+          "type": "web_search_result_location",
+          "title": "云帆科技馆开放时间（虚构示例）",
+          "url": "https://example.org/museum/hours"
+        }
+      ]
+    }
+  ]
+}

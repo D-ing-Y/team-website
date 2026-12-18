@@ -1,0 +1,18 @@
+{
+  "name": "lianwen-geo",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/geo-server",
+    "apps/geo-worker"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces && tsc --noEmit",
+    "build": "npm run build --workspaces",
+    "test:windows": "npm run test:windows -w apps/geo-worker",
+    "test:geo": "npm test -w apps/geo-server && npm test -w apps/geo-worker && node --import tsx --test tests/geo/*.test.ts"
+  }
+}

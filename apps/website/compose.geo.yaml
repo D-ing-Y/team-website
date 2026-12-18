@@ -1,0 +1,41 @@
+# 仅在联问联调时叠加。网站只读 API 不获得采集写入权限。
+services:
+  backend:
+    environment:
+      GEO_RELAY_KEY: ${GEO_RELAY_KEY:?请执行 bash scripts/init-env.sh --enable-geo}
+      GEO_CUSTOMER_ID: ${GEO_CUSTOMER_ID:?请配置园所编号}
+      GEO_COMPETITORS: ${GEO_COMPETITORS:-}
+  collector:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    command: ["node", "dist/geo/collect.js"]
+    restart: unless-stopped
+    networks: [default, geo_private]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: database
+      PGPORT: "5432"
+      PGDATABASE: kindergarten
+      PGUSER: geo_collector
+      PGPASSWORD: ${GEO_DB_PASSWORD:?请运行 bash scripts/init-geo.sh}
+      SITE_NAME: ${SITE_NAME:-示范幼儿园}
+      GEO_COMPETITORS: ${GEO_COMPETITORS:-}
+      GEO_RELAY_KEY: ${GEO_RELAY_KEY:?请执行 bash scripts/init-env.sh --enable-geo}
+      GEO_CUSTOMER_ID: ${GEO_CUSTOMER_ID:?请配置园所编号}
+      GEO_API_BASE_URL: ${GEO_API_BASE_URL:-http://geo-qa-api:3000}
+      GEO_PREVIOUS_API_BASE_URL: ${GEO_PREVIOUS_API_BASE_URL:-}
+      GEO_API_KEY: ${GEO_API_KEY:?请初始化客户凭证}
+      GEO_PREVIOUS_API_KEY: ${GEO_PREVIOUS_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+networks:
+  geo_private:
+    external: true
+    name: ${GEO_NETWORK:-yqt-geo-private}
