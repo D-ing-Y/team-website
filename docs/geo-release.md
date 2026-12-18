@@ -1,0 +1,87 @@
+# 官网工作台、GEO 服务和 Windows 采集端独立发布
+
+一个仓库维护三个独立发布包。源代码留在开发机或构建环境。只有客户包交付园方，避免在客户服务器签出仓库。每个包都使用新的输出目录。凭证、证书私钥、数据库和浏览器目录不进入发布物。
+
+```mermaid
+flowchart LR
+  A["客户浏览器"] --> B["官网与工作台"]
+  B --> C["工作台后台 collector"]
+  C --> D[("园方 PostgreSQL")]
+  C -->|"HTTPS /v2 · 客户凭证"| E["GEO TLS 入口"]
+  E --> F["GEO 任务与用量"]
+  F --> G[("GEO PostgreSQL")]
+  H["Windows 连接程序"] -->|"主动建立 WSS /device/v1 · 设备凭证"| E
+  E -. 同一连接派题 .-> H
+  H -->|"本机回环"| I["专用 Chrome 和夸克"]
+  F --> J["DeepSeek API"]
+```
+
+## 选择交付方式
+
+[仓库边界索引](geo-repository.md)标出三个部署单元和共享模块。园所服务器只接收 customer 发布物及团队单独配置的本园环境。运维团队可生成[内含四个镜像的 GEO 离线包](../geo-qa/deploy/MIGRATE.md)与 [Windows 安装程序](geo-installer.md)。Windows 安装后默认在单个采集窗口运行。手动部署和开发调试可继续使用下方独立目录和分进程启动方式。
+
+## 在构建机分别打包
+
+在仓库根目录使用 Node 24、Docker、Compose 2.32 或更新版本。按部署主机选择架构。示例中两台 Linux 都为 x86_64，ARM 服务器改用 `linux/arm64`。在 Mac 上构建另一种架构需要可用的 Docker 跨架构构建环境。
+
+```bash
+export DOCKER_DEFAULT_PLATFORM=linux/amd64
+node scripts/pack-services.mjs customer ../release/customer pilot-01
+node scripts/pack-services.mjs geo ../release/geo pilot-01
+unset DOCKER_DEFAULT_PLATFORM
+node scripts/pack-windows.mjs ../release/windows
+```
+
+打包脚本自动创建父目录，拒绝覆盖已有发布目录。两个 Docker 命令均可追加 `--manifest-only` 单独生成清单。只读合并 Compose 模板并保留变量，发布清单无 build、源码挂载或同机外部网络依赖。两个应用包分别通过 `docker load -i images.tar` 加载，另外需要匹配架构的 PostgreSQL 17 bookworm 镜像。Linux 选用示例入口时需 nginx:1.30-alpine。离线环境预先导入依赖镜像。不要混用三端的配置。
+
+## 客户包 customer
+
+包含官网、工作台静态站、网关、后台 API、迁移和数据库配置。collector 复用后台镜像，负责提交问题、查询进度、落库及确认。它没有浏览器平台的登录能力。
+
+1. 在受控目录按 `.env.example` 建立权限 600 的 `.env`。数据库使用独立随机密码。设置园名、端口、客户 ID、客户服务凭证及 `GEO_API_BASE_URL`。地址只填 HTTPS 源，例如 `https://geo.example.org:18443`，不要附加路径。
+2. 使用私有试点证书时，通过可信途径取得并校验云端公开证书，保存为 `geo-public.crt`。启动时加上 `-f compose.trust.yaml`。该文件仅对 collector 增加证书信任。正式可信证书可省略这层。
+3. 首次使用 `docker compose -p garden -f compose.yaml -f compose.trust.yaml up -d --no-build --wait`。维护时沿用已有项目名和数据卷。检查网关、历史、平台可用性与一条虚构任务。
+
+官网入口仅绑定回环。当前临时免登录开关 `GEO_LOCAL_ACCESS=true` 只允许在受控本机联调，公网环境保持关闭。对客户开放工作台前须接入统一登录和园所权限。更新或迁移旧服务时保留客户 ID，尚未确认的任务仍需原服务地址及原凭证。
+
+## Linux 包 geo
+
+服务为 storage、migrate、api。浏览器在 Windows 上运行。API 通过原生设备通道调度五个网页平台，DeepSeek 仍由 API 调用。管理员在回环地址管理，公网入口仅转发设备升级请求与客户接口。
+
+- 在云端按模板独立生成数据库密码和 32 字节随机十六进制 `VAULT_SECRET`。保存原库与原密钥配对备份。设置与客户包相同的客户 UUID，`GEO_SERVICE_DIGEST` 填客户凭证原文（64 个小写十六进制字符，不含换行）的 SHA-256 十六进制摘要。
+- `GEO_ADMIN_DIGEST` 是独立随机管理员密码的摘要。`GEO_DEVICE_DIGEST` 是单独生成的设备令牌的摘要。管理员密码、客户凭证、本机 worker.key 和设备令牌分开管理。只将各自所需的凭证交付相应一端，绝不把 worker.key 复制到云端。云模式不设置 `GEO_NATIVE_KEY_FILE`。
+- 使用示例入口时 `GEO_ADMIN_PORT=13001`。令 `GEO_EDGE_UID`、`GEO_EDGE_GID` 等于持有 TLS 文件的非特权操作员 UID 和 GID。证书链为 `tls/server.crt`，私钥为 `tls/server.key`，仅操作员可读取私钥。确保证书匹配公网域名或 IP 并按期更新。复制 `edge.conf.example` 为 `edge.conf`，把两处示例地址分别换成 Windows 出口和客户工作台出口。仅在授权后于云防火墙和系统防火墙允许这些来源的 TCP 18443。改变入口端口时同步更新客户端地址。
+- 通过 `docker compose -p geo-cloud -f compose.yaml -f compose.edge.yaml up -d --no-build --wait` 启动。示例入口用 Linux host 网络连接本机 13001。若由现有 HTTPS 网关终止 TLS，可仅启用基础清单，并为设备路径启用 WebSocket 升级及足够的空闲超时。不要代理整个管理站。
+- 在主机上检查 `curl -fsS http://127.0.0.1:13001/health`。外部请求 `/ops/session` 应返回 404。客户来源无凭证访问 `/v2/platforms` 应返回 401。
+
+## Windows 包 windows
+
+保持专用普通账户、Node 24、独立浏览器资料及已有的受保护本地磁盘目录。将发布包放在安装根目录，保留 `data`、浏览器和 `node-runtime`，只在 `worker` 运行 `npm.cmd ci --omit=dev --ignore-scripts`。发布包已编译，无需运行源码构建。
+
+1. 运行 `GEO-Worker.cmd`，登录或复用需要的原生窗口。设置 `GEO_WINDOWS_PLATFORMS` 可限制启动范围。
+2. 在受保护的 `data/device.json` 保存设备地址、64 位小写十六进制随机设备令牌及允许采集的平台。私有证书试点另放经核验的 `data/geo-public.crt`。只使用公开证书。
+3. 启动 `GEO-Link.cmd`，保持两个进程在线。先以一个平台验证状态和一次回传，再扩大平台集合。只重启 Link 可重新加载设备配置。不得为调试向局域网或公网发布浏览器、数据库或 3101–3105 端口。
+
+```json
+{"url":"wss://geo.example.org:18443/device/v1","token":"替换为独立随机设备令牌","platforms":["yuanbao"]}
+```
+
+### 从 Windows 桌面运行单平台试点
+
+在专用账户的 PowerShell 运行以下命令。示例只启用元宝，要求设备配置也已允许该平台。本机采集服务首次运行会创建 `worker.key`。首次安装时请等它启动完成，再执行最后一行。保持两个命令窗口及原浏览器标签打开，关闭 Mac 运维终端不会中断业务连接。
+
+```powershell
+$env:GEO_WINDOWS_PLATFORMS = 'yuanbao'
+Start-Process -FilePath 'F:\GEO\GEO-Worker.cmd'
+& 'F:\GEO\GEO-Link.cmd'
+```
+
+确认工作台能看到元宝可用。退出连接程序后，平台应变为不可用，已入库的历史和总览仍可读取。重新打开连接程序，核对平台恢复且没有增加任务。若两个来源地址不同，防火墙和网关须分别允许正确的出口地址。校园网出口变更或证书到期时，先核对来源和证书，再更新对应配置，保持证书校验开启。
+
+## 通信与恢复
+
+云端仅允许一台通过授权的 Windows 采集机在线。握手使用设备 Bearer 令牌，拒绝浏览器 Origin。Windows 主动发出 pull 声明可处理的平台，在该连接持续领取任务并回传结果。仅允许 ready、ask、takeover 三种操作。消息用 UUID 和平台匹配，题目通过原 continuation.key 标识。连接程序不能代理任意 URL、远程命令、浏览器调试或夸克扩展交换接口。
+
+短时掉线按退避重连。无法确定是否已发送时只允许续读。云端进程重启会把未完成任务标记为中断，不能将已发送题目自动转交另一台电脑。浏览器验证仍由管理员在原机完成。本期没有多机调度。
+
+升级前确认在途任务结束，备份数据库及密钥。更换镜像时保留项目名、原有卷和凭证，迁移只经 migrate。回退时使用兼容数据库的前一版本。停用试点时停止本项目和 Link，保留卷，撤销试点防火墙规则与设备令牌。

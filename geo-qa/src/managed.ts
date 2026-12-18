@@ -8,6 +8,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { required } from './config.js';
+import type { Device } from './device.js';
 import { Ledger, sha, type Task } from './ledger.js';
 import { desktopTransport, windowsQuark } from './worker-client.js';
 import { Site, web, type SiteOptions } from './site.js';
@@ -26,7 +27,7 @@ function remote(name:string) {
   return web(name);
 }
 function desktopDetails(platform:BrowserPlatform, status:object) {
-  return platform==='qwen' && windowsQuark(process.env.QWEN_WORKER_URL) ? {...status,device:'windows'} : status;
+  return platform==='qwen' && (process.env.GEO_DEVICE_DIGEST || windowsQuark(process.env.QWEN_WORKER_URL)) ? {...status,device:'windows'} : status;
 }
 const sessionName = 'geo_ops_session';
 const recoveryMs = 10 * 60_000;
@@ -292,12 +293,13 @@ class Health {
   }
 }
 
-export async function managedApi(options: SiteOptions, timeout: number) {
+export async function managedApi(options: SiteOptions, timeout: number, device?: Device) {
   const site = new Site({recoveryMs,...options},timeout);
   const ledger = new Ledger(options.secret);
   const managed = new Managed(site,ledger);
   const host = new URL(options.origin).host;
   @Module({controllers:[Health,Operations,ServiceApi],providers:[
+    ...(device ? [{provide:'WindowsDevice',useValue:device}] : []),
     {provide:Managed,useValue:managed},{provide:Takeovers,useValue:managed.live},{provide:Ledger,useValue:ledger},{provide:Site,useValue:site},
   ]})
   class Detector {}
@@ -311,7 +313,8 @@ export async function managedApi(options: SiteOptions, timeout: number) {
     res.setHeader('Referrer-Policy','no-referrer');
     next();
   });
-  managed.live.bind(app.getHttpServer());
+  if (device) device.bind(app.getHttpServer());
+  else managed.live.bind(app.getHttpServer());
   app.useStaticAssets(resolve('dist/ops'));
   app.useStaticAssets(resolve('public/images'), {prefix:'/images/'});
   app.useStaticAssets(resolve('public/ops'));

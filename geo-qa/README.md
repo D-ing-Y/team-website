@@ -8,6 +8,12 @@
 - 在仓库根目录运行 `bash scripts/check-geo.sh`，用两个隔离测试库和虚构平台检查迁移、权限、检测、计次、确认、故障恢复和管理页面。
 - 本文末尾的「旧版资料」供独立测试旧采集接口的开发者使用。集成部署使用 `managed-api` 镜像目标，不打包旧测试页面、`/site/*` 和 `/v1/*` 路由。旧测试站使用单独的项目和数据卷。
 
+## 云端部署
+
+迁机使用[离线部署包及恢复流程](deploy/MIGRATE.md)。新采集机使用[预配置 EXE 或通用安装器](../docs/geo-installer.md)。服务器管理员只接收设备摘要。
+
+[独立交付](../docs/geo-release.md)使用 managed-api、PostgreSQL 和可选 TLS 入口。Windows 从桌面主动连接 `/device/v1`，本机采集凭证留在 Windows。
+
 ## Windows 本机接入
 
 - [同机维护站](../docs/geo-windows.md#同机维护站连接)使用 `GEO_MANAGED=true`、`GEO_NATIVE_KEY_FILE` 和相应的 `*_WORKER_URL`。采集端仅监听回环端口 3101–3105。Mac 与 Docker 部署沿用原连接方式，不能直接连接 Windows 桌面。

@@ -8,6 +8,12 @@
 
 [Windows 原生采集端](docs/geo-windows.md)在专用桌面运行 `F:\GEO\GEO-Worker.cmd`，默认打开千问专用夸克和豆包、腾讯元宝、Kimi、百度文心各自的 Chrome。仅同机程序能调用采集端。下方 Docker 部署保留原有连接方式，不会自动连接 Windows 或启用 Kimi、百度文心。
 
+## 独立交付
+
+先按[仓库边界索引](docs/geo-repository.md)定位三端代码。GEO 团队使用 [Linux 镜像离线包和迁机工具](geo-qa/deploy/MIGRATE.md)及 [Windows 安装程序](docs/geo-installer.md)。园方仅访问工作台。
+
+按[三端独立部署](docs/geo-release.md)从同一仓库分别打包。客户仅接收官网和工作台应用镜像、部署清单与本园配置。Linux GEO 端和 Windows 采集端单独升级。Windows 主动发起加密连接。
+
 ## 本机启动官网工作台和 GEO 检测站
 
 使用 Node.js 24、Git、Docker Engine 或 Docker Desktop、Compose 2.32 及以上版本、Bash 和 OpenSSL。Windows 可在 WSL2 中运行。命令均从仓库根目录执行。已有环境先核对 Docker 项目名和端口，按[升级步骤](docs/geo-dashboard.md)备份并确认没有在途任务。

@@ -2,6 +2,8 @@
 
 面向四位开发者和操作仓库的 Agent。涵盖单园官网工作台和独立 GEO 检测站。团队用 Git 共享源码、锁文件、Dockerfile、Compose 和 SQL，每个环境使用自己的密码与数据库卷。所有命令从仓库根目录运行。操作前先确认当前 Docker 主机和项目，尤其是远程 SSH 会话。
 
+跨主机部署使用[三端发布手册](geo-release.md)。[GEO 离线包](../geo-qa/deploy/MIGRATE.md)包含独立数据库和入口镜像，默认只启动本机服务。先以普通账户准备配置，再通过 `bash geo.sh up --edge` 显式启动受限入口。现有实例迁机必须保留原凭证和卷数据。
+
 ## 1. 先判断在哪台机器上工作
 
 | 场景 | 执行位置 | 运行方式 |
@@ -118,7 +120,7 @@ website_geo exec -T backend node --input-type=module - http://gateway --connecte
 
 [Windows 原生采集端](geo-windows.md)独立于 Compose。在 Windows 专用桌面双击 `F:\GEO\GEO-Worker.cmd` 默认启动千问夸克和豆包、腾讯元宝、Kimi、百度文心四个专用 Chrome。可在启动器进程中用 `GEO_WINDOWS_PLATFORMS` 选择子集。服务只监听 `127.0.0.1:3101–3105`。登录与图形验证由管理员在各平台原窗口处理。
 
-同机 Windows 维护站可通过 `GEO_NATIVE_KEY_FILE` 和各平台回环地址接入，详见[连接设置](geo-windows.md#同机维护站连接)。Compose 保留原有的三路网页采集和 DeepSeek API，不注入这些 Windows 变量、挂载桌面资料或映射采集端口。容器内的 `127.0.0.1` 指向容器自身。Kimi、百度文心在默认 Docker 环境中显示暂不可用。云端任务分发尚未接入，请保持端口和凭证仅限本机。
+同机 Windows 维护站可通过 `GEO_NATIVE_KEY_FILE` 和各平台回环地址接入，详见[连接设置](geo-windows.md#同机维护站连接)。Compose 保留原有的三路网页采集和 DeepSeek API，不注入这些 Windows 变量、挂载桌面资料或映射采集端口。容器内的 `127.0.0.1` 指向容器自身。Kimi、百度文心在默认 Docker 环境中显示暂不可用。独立发布包采用[Windows 主动出站的三端部署](geo-release.md)，不依赖共享 Docker 网络。不要向公网映射 3101–3105。
 
 ### 千问夸克扩展
 

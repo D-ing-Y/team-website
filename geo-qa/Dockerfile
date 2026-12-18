@@ -87,7 +87,7 @@ COPY public/*.html public/*.svg public/*.css public/*.js ./public/
 
 FROM server AS managed-api
 ENV GEO_MANAGED=true
-COPY --from=build /app/dist/managed.js /app/dist/ledger.js /app/dist/takeover.js ./dist/
+COPY --from=build /app/dist/managed.js /app/dist/device.js /app/dist/ledger.js /app/dist/takeover.js ./dist/
 COPY --from=build /app/dist/ops ./dist/ops
 COPY public/ops ./public/ops
 

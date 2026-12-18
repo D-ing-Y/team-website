@@ -23,3 +23,15 @@ coverage/
 backups/
 *.dump
 *.sql.gz
+
+# GEO 独立发行物和运行时身份
+/release/
+/releases/
+Lianwen-GEO-Setup*.exe
+geo-linux-*.tar.gz
+device.json
+device-id.txt
+worker.key
+site.json
+geo-public.crt
+**/private/admin-password

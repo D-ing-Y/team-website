@@ -1,5 +1,6 @@
 import test from 'node:test';
 import './chrome.test.mjs';
+import './link.test.mjs';
 import assert from 'node:assert/strict';
 import { join, win32 } from 'node:path';
 import { randomUUID } from 'node:crypto';
