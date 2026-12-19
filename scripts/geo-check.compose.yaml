@@ -43,7 +43,7 @@ services:
       APP_DB_PASSWORD: ${CHECK_APP:?}
       EDITOR_DB_PASSWORD: ${CHECK_EDITOR:?}
       GEO_DB_PASSWORD: ${CHECK_COLLECTOR:?}
-      SEED_DEMO: "true"
+      SEED_DEMO: "false"
       GEO_SEED_DEMO: "true"
   collector:
     build: {context: ./apps/website, dockerfile: backend/Dockerfile, target: build}

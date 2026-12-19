@@ -1,5 +1,6 @@
 export const platforms = ['deepseek', 'doubao', 'qwen', 'yuanbao', 'kimi', 'wenxin'] as const;
 export type Platform = typeof platforms[number];
+export type BrandProfile = { name: string; aliases: string[] };
 export type Mention = {
   brand: string;
   position?: number | null;

@@ -28,7 +28,7 @@ function Summary({ data, counts }: { data: Report; counts: number[] }) {
     </div>
     <div className="mention-stats">
       <div>
-        <div>提及率 <Tip text="提及本园的回答数 ÷ 有效回答数，每条回答至多计一次。" /></div>
+        <div>提及率 <Tip text="提及本园名称或别名的回答数 ÷ 有效回答数，每条回答至多计一次。" /></div>
         <strong>{pct(summary.rate)}</strong>
         <div>{summary.total} 条回答中提及 <em>{summary.mentions}</em> 次</div>
       </div>

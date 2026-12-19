@@ -73,3 +73,33 @@ test('本园标题只关联紧随的资料行，遇到其他主体即停止，�
   assert.deepEqual([data.matched, data.comparable, data.score], [1, 1, 100]);
   assert.deepEqual(data.items.map(i => [i.label, i.claims[0].status]), [['园所地址', 'matched'], ['托育服务', 'missing']]);
 });
+
+test('本园改名后按别名核实公开资料，排除名称含同一短词的竞品', () => {
+  const profiles = [
+    { name:'星雨实验园', aliases:[brand,'星雨'] },
+    { name:'星雨分园', aliases:[] },
+  ];
+  const data = factReport([sample('星雨分园电话0000-55555555。星雨联系电话0000-12345678。')],
+    profiles[0].name, pages, profiles);
+  assert.deepEqual([data.matched, data.comparable, data.score], [1,1,100]);
+  assert.equal(data.items[0].claims[0].excerpt, '0000-12345678');
+});
+
+test('公开演示的招生、园所介绍和联系方式不得为信息核对提供依据', () => {
+  const admissions = page('/admissions', [entry('intake', {name:'托班'})], {demo:true});
+  const demo = [
+    admissions,
+    page('/about', [entry('identity', {name:brand, founded:'2006年'})], {demo:true}),
+    page('/visit', [contact], {demo:true}),
+  ];
+  const responses = [sample('星雨示范园开设托班。星雨示范园创办于2006年。星雨示范园电话0000-12345678。')];
+  const report = factReport(responses, brand, demo);
+  assert.equal(report.comparable, 0);
+  assert.equal(report.score, null);
+  assert.equal(report.items.length, 3);
+  assert.ok(report.items.every(item => !item.official.length && item.claims[0].status === 'missing'));
+  const mixed = factReport(responses, brand, [admissions, pages[0]]);
+  assert.equal(mixed.matched, 1);
+  assert.equal(mixed.comparable, 1);
+  assert.equal(mixed.items.find(i=>i.label==='托育服务').claims[0].status, 'missing');
+});

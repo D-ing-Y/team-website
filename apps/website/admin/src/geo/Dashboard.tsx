@@ -61,7 +61,7 @@ function Panels({ data, query }: { data: Overview; query: string }) {
     </div>
     <div className="geo-grid">
       <div className="panel kpi">
-        <Title tip="提及本园的回答数 ÷ 有效回答数" icon={<BarChartOutlined />}>提及率</Title>
+        <Title tip="提及本园名称或别名的回答数 ÷ 有效回答数。同一条回答只计一次。" icon={<BarChartOutlined />}>提及率</Title>
         <strong>{pct(own.rate)}</strong>
         <div>提及 <em>{own.mentions}</em> / {own.total} 条回答</div>
       </div>

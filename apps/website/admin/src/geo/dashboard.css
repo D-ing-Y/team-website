@@ -6,7 +6,7 @@
 .geo-toolbar { flex-wrap: wrap; margin-bottom: 14px; }
 .geo-toolbar .ant-select { width: 132px; }
 .geo-meta { color: var(--muted); font-size: 13px; flex-wrap: wrap; margin-bottom: 18px; }
-.geo-meta strong { color: #283753; font-size: 16px; }
+.geo-meta strong { overflow-wrap: anywhere; color: #283753; font-size: 16px; }
 .geo-meta span:last-child { margin-left: auto; }
 .insights {
   gap: 16px; background: linear-gradient(110deg,#ebf1ff,#fff); border: 1px solid #d5e1ff;
@@ -41,7 +41,7 @@
   width: max-content; max-width: 175px; font-size: 12px; line-height: 1.8; padding: 9px 13px; overflow-wrap: anywhere;
 }
 .legend { flex-wrap: wrap; justify-content: center; }
-.legend button { cursor: pointer; background: none; border: 0; color: #566682; font-size: 12px; }
+.legend button { overflow-wrap: anywhere; cursor: pointer; background: none; border: 0; color: #566682; font-size: 12px; }
 .legend button[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
 .legend b, .mood-list b { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
 .geo .scroll { overflow: auto; max-height: 270px; }

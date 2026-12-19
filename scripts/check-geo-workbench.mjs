@@ -200,6 +200,18 @@ try {
   await brandAction('添加品牌').click();
   await brandAction('编辑待修订天文馆').click();
   await brandDialog.getByRole('textbox', { name:'修改品牌名称' }).fill(extraBrands[0]);
+  const editAliases = brandDialog.getByRole('textbox', { name:'品牌别名', exact:true });
+  await editAliases.fill('观星馆\n星澜天文台');
+  await brandAction('确认修改').click();
+  await brandAction('编辑本园').click();
+  const editOwn = brandDialog.getByRole('textbox', { name:'修改本园名称', exact:true });
+  await editOwn.fill('云帆科学中心');
+  for (const invalid of ['观星馆', '云帆科学中心', 'ＡBC\nabc', Array.from({length:11},(_,i)=>'别名'+i).join('\n')]) {
+    await editAliases.fill(invalid);
+    await brandDialog.getByRole('alert').waitFor();
+    assert.ok(await brandAction('确认修改').isDisabled());
+  }
+  await editAliases.fill('云帆科技馆\n云帆馆');
   await brandAction('确认修改').click();
   await brandInput.fill(extraBrands.slice(1).join('\n'));
   await brandAction('添加品牌').click();
@@ -214,6 +226,8 @@ try {
   await brandAction('保存名单').focus();
   const added = await savedBrands();
   assert.equal(added.version, 1);
+  assert.deepEqual(added.profiles[0], {name:'云帆科学中心', aliases:['云帆科技馆','云帆馆']});
+  assert.deepEqual(added.profiles[6], {name:extraBrands[0], aliases:['观星馆','星澜天文台']});
   assert.equal(added.competitors.length, 10);
   assert.deepEqual(added.competitors.slice(-5), extraBrands);
   const extraRow = page.locator('.brand-scroll tbody tr').filter({ hasText:extraBrands[0] });
@@ -250,6 +264,13 @@ try {
   await manageBrands();
   await brandInput.waitFor();
   assert.ok(await brandDialog.evaluate(el => el.scrollWidth <= el.clientWidth), '品牌管理面板窄屏溢出');
+  await brandAction('编辑本园').click();
+  assert.equal(await editOwn.inputValue(), '云帆科学中心');
+  assert.equal(await editAliases.inputValue(), '云帆科技馆\n云帆馆');
+  assert.ok(await fits(), '手机编辑本园别名时溢出');
+  await editOwn.fill('云帆科技馆');
+  await editAliases.fill('');
+  await brandAction('确认修改').click();
   for (const name of extraBrands) await brandAction('移除'+name).click();
   const restored = await savedBrands();
   assert.deepEqual(restored.competitors, added.competitors.slice(0, 5));

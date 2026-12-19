@@ -520,7 +520,7 @@ paths:
         - $ref: '#/components/parameters/Platforms'
       responses:
         '200':
-          description: 本园在首行，竞品按当前监控顺序排列。按当前名单识别历史回答。各平台 total 为零时不显示百分比。version 为名单版本，与时间和平台筛选无关。
+          description: 本园在首行，竞品按当前监控顺序排列。按当前名称与别名重新识别同客户历史回答，同一回答中每个品牌只统计一次，嵌套的名称优先匹配完整的长名称。各平台 total 为零时不显示百分比。version 为名单版本，与时间和平台筛选无关。
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BrandComparison' }
@@ -531,23 +531,26 @@ paths:
     put:
       security: [{ session: [] }]
       operationId: saveGeoBrands
-      summary: 保存本客户的监控名单。固定本园无需提交，可额外添加十个品牌。保存不会提交新检测。
+      summary: 保存本客户的监控名单。本园和最多十个竞品均可编辑名称及各自的别名。保存不会提交新检测或修改官网资料。
       parameters: [{ $ref: '#/components/parameters/Editor' }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/BrandSettings' }
+            schema:
+              oneOf:
+                - { $ref: '#/components/schemas/BrandUpdate' }
+                - { $ref: '#/components/schemas/LegacyBrandSettings' }
       responses:
         '200':
           description: 保存后的监控名单及递增的独立版本号
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BrandSettings' }
-        '400': { description: 名称、本园重复、品牌数量、版本或请求字段无效 }
+        '400': { description: 名称或别名重复、品牌或别名数量超限、版本或请求字段无效 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/GeoForbidden' }
-        '409': { description: 名单已更新，请重新读取后编辑 }
+        '409': { description: 名单已更新，或旧版请求无法保留本园自定义名称和别名，请使用新版重新读取后编辑 }
         '503': { description: 暂时无法保存品牌名单 }
   /api/geo/mentions:
     get:
@@ -619,7 +622,7 @@ paths:
           schema: { $ref: '#/components/schemas/EvidencePage' }
       responses:
         '200':
-          description: 按请求顺序返回，找不到或超出当前园所、品牌及时间范围的编号会跳过。
+          description: 按请求顺序返回，找不到或超出当前客户及时间范围的编号会跳过。
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/GeoAnswer' } }
@@ -1167,7 +1170,33 @@ components:
           required: [platform]
           properties:
             platform: { $ref: '#/components/schemas/Platform' }
-    BrandSettings:
+    BrandProfile:
+      type: object
+      additionalProperties: false
+      required: [name, aliases]
+      description: 全部名称及别名共用去重规则，按 Unicode NFKC 归一化、忽略 Markdown 强调符号和大小写，禁止控制字符、竖线及纯符号。
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        aliases:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 100 }
+    BrandProfiles:
+      type: array
+      description: 第一项为本园，其余为竞品。最多保存十个竞品。
+      minItems: 1
+      maxItems: 11
+      items: { $ref: '#/components/schemas/BrandProfile' }
+    BrandUpdate:
+      type: object
+      additionalProperties: false
+      required: [version, profiles]
+      properties:
+        version: { type: integer, minimum: 0, maximum: 2147483646 }
+        profiles: { $ref: '#/components/schemas/BrandProfiles' }
+    LegacyBrandSettings:
+      description: 兼容旧版只编辑竞品名称的请求。已有别名或自定义本园名称时拒绝写入。
       type: object
       additionalProperties: false
       required: [version, competitors]
@@ -1179,10 +1208,26 @@ components:
           maxItems: 10
           uniqueItems: true
           items: { type: string, minLength: 1, maxLength: 100 }
+    BrandSettings:
+      type: object
+      required: [version, profiles, competitors]
+      properties:
+        version: { type: integer, minimum: 1 }
+        profiles: { $ref: '#/components/schemas/BrandProfiles' }
+        competitors:
+          type: array
+          maxItems: 10
+          items: { type: string }
     BrandComparison:
       type: object
-      required: [brand, version, start, end, total, ranking, trend]
+      required: [brand, profiles, version, start, end, total, ranking, trend]
       properties:
+        profiles:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: 顺序与 ranking 一致，旧部署的初始名单可超过十个竞品。
+          items: { $ref: '#/components/schemas/BrandProfile' }
         version: { type: integer, minimum: 0 }
         brand: { type: string }
         start: { type: string, format: date }

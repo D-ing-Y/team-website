@@ -1,8 +1,10 @@
-import { brandKey, type Platform, type Mention } from './metrics.js';
+import { brandMatcher } from './brand-match.js';
+import { brandKey, type BrandProfile, type Platform, type Mention } from './metrics.js';
 
 export interface Batch {
   id: string;
   names: string[];
+  profiles?: BrandProfile[] | null;
   questions: string[];
   platforms: Platform[];
   upstream_id: string;
@@ -12,23 +14,26 @@ export interface Batch {
 }
 
 // Conservative local annotations. List order on its own does not prove a recommendation.
-export function annotate(answer: string, names: string[]): Mention[] {
-  const lines = answer.normalize('NFKC').replace(/[*_`]/g, '').toLowerCase().split(/[。！？；\n]/);
-  const labels = names.map(brandKey);
+export function annotate(answer: string, names: string[],
+    match = brandMatcher(names.map(name => ({ name, aliases: [] })))): Mention[] {
+  const subjects = (line: string) => new Set(match(line).map(hit => hit.brand));
+  const lines = brandKey(answer).split(/[。!?;\n]/).map(line => {
+    const brands = subjects(line);
+    const parts = brands.size > 1 ? line.split(/,|但是|不过/).map(text => ({ text, subjects: subjects(text) })) : [];
+    return { line, brands, parts };
+  });
   const recommendation = /推荐|首选|优先考虑|优先选择/;
   const rankedList = /(?:推荐(?:榜单|排名|清单|名单)|推荐如下|推荐以下|以下.{0,12}推荐)/.test(answer);
-  return names.flatMap((brand, index): Mention[] => {
-    const label = labels[index];
-    if (!label) return [];
-    const contexts = lines.filter(line => line.includes(label));
+  return names.flatMap((brand): Mention[] => {
+    const contexts = lines.filter(line => line.brands.has(brand));
     if (!contexts.length) return [];
     let position: number | undefined;
     let positive = false, negative = false, neutral = false;
-    for (const line of contexts) {
-      const segments = line.split(/[,，]|但是|不过/);
-      const multiple = labels.some(other => other !== label && line.includes(other));
-      const clause = multiple ? segments.find(part => part.includes(label)) ?? line : line;
-      if (labels.some(other => other !== label && clause.includes(other))) continue;
+    for (const { line, brands, parts } of contexts) {
+      const multiple = brands.size > 1;
+      const part = parts.find(item => item.subjects.has(brand));
+      if (multiple && part?.subjects.size !== 1) continue;
+      const clause = part?.text ?? line;
       const bad = /不(?:太|再|建议|值得)?推荐|不建议|不适合|较差|糟糕|投诉|不足|欠佳|有限|不满意|不理想/.test(clause);
       negative ||= bad;
       if (bad) continue;
@@ -73,6 +78,7 @@ export function snapshot(raw: Record<string, unknown>, batch: Batch) {
       (status === 'completed' && paused.length) || !Array.isArray(results)) throw new Error('invalid run');
   const keys = new Set<string>();
   let done = 0;
+  const match = brandMatcher(batch.profiles ?? batch.names.map(name => ({ name, aliases: [] })));
   const items = results.map(r => {
     const key = r.question_index + '/' + r.platform;
     if (keys.has(key) || !Number.isInteger(r.question_index) || typeof r.question !== 'string' ||
@@ -93,7 +99,7 @@ export function snapshot(raw: Record<string, unknown>, batch: Batch) {
       search_evidence: r.search_evidence, error: state === 'failed' ? '未能获取回答' : null,
       sources: links(r.sources), citations: links(r.citations ?? []),
     };
-    return { payload, mentions: annotate(r.answer, batch.names) };
+    return { payload, mentions: annotate(r.answer, batch.names, match) };
   });
   if (done !== finished) throw new Error('invalid progress');
   return { status, finished, paused, items };

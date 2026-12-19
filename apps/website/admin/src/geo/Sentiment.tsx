@@ -155,7 +155,7 @@ function Cloud({ words }: Pick<SentimentReport, 'words'>) {
   const list = words[side];
   return <section className="panel sentiment-cloud">
     <div className="sentiment-heading">
-      <Title title="情感词云" tip="仅提取与本园名称出现在同一分句的评价词。字号越大，含有该词的回答越多。重复词在每条回答中只计一次。" />
+      <Title title="情感词云" tip="仅提取与本园名称或别名出现在同一分句的评价词。字号越大，含有该词的回答越多。重复词在每条回答中只计一次。" />
       <div className="sentiment-switch">
         {lines.map(l => <button type="button" key={l.key} aria-pressed={side === l.key} data-mood={l.key}
           onClick={() => choose(l.key)}>{l.label}词云</button>)}
