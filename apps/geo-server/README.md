@@ -2,7 +2,7 @@
 
 [Windows 原生采集端](../../docs/geo-windows.md)默认启动千问专用夸克和豆包、腾讯元宝、Kimi、百度文心的独立 Chrome。在专用 Windows 桌面双击 `GEO-Worker.cmd`，或通过 `GEO_WINDOWS_PLATFORMS` 只启动部分平台。程序不会启动数据库或维护站。
 
-本分支使用独立的[维护站](http://127.0.0.1:3001/)。管理员 DingYi 在这里配置平台、处理登录、跟踪任务、查询用量和试问。管理员会话只用于 `/ops/*`，工作台通过客户服务凭证调用 [V2 接口](openapi.v2.json)。客户浏览器只访问官网工作台。
+本分支使用独立的[维护站](http://127.0.0.1:3001/)。管理员使用 `admin` 登录，在这里配置平台、处理登录、跟踪任务、查询用量和试问。管理员会话只用于 `/ops/*`，工作台通过客户服务凭证调用 [V2 接口](openapi.v2.json)。客户浏览器只访问官网工作台。
 
 - 新环境先读[本机启动与升级](../../docs/geo-dashboard.md)和[独立部署说明](deploy/README.md)。首次初始化生成的管理员密码保存在本机 `apps/geo-server/.env` 的 `GEO_ADMIN_PASSWORD`。
 - 在仓库根目录运行 `bash scripts/check-geo.sh`，用两个隔离测试库和虚构平台检查迁移、权限、检测、计次、确认、故障恢复和管理页面。

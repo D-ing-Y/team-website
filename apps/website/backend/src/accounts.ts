@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { isIP } from 'node:net';
 import type { Account } from '../../shared/site.js';
 
-type Credential = { login?: string } & (
+type Credential = { login?: string; appliedVerifier?: string } & (
   | { state: 'pending'; digest: string; expires: number }
   | { state: 'active'; salt: string; digest: string }
   | { state: 'temporary'; salt: string; digest: string; expires: number; network: string }
@@ -50,6 +50,18 @@ function replace(name: string, value: Credential) {
   } catch { throw busy(); }
 }
 
+// An explicit deployment setting initializes or rotates the owner once. A later
+// password change or recovery must survive a restart with the same setting.
+export function configureAdministrator(value = process.env.ADMIN_LOGIN_VERIFIER) {
+  if (!value) return;
+  const match = /^scrypt-v1:([a-f0-9]{32}):([a-f0-9]{128})$/.exec(value);
+  if (!match) throw Error('ADMIN_LOGIN_VERIFIER 格式无效');
+  const current = read('admin');
+  const appliedVerifier = sha(value);
+  if (current?.state === 'disabled' || current?.appliedVerifier === appliedVerifier) return;
+  replace('admin', { state: 'active', login: 'admin', salt: match[1]!, digest: match[2]!, appliedVerifier });
+}
+
 // admin 是原有主管理员的内部标识。修改登录名不会把编辑者提升为主管理员。
 export function loginName(id: string) {
   return id === 'admin' ? read(id)?.login ?? id : id;
@@ -81,7 +93,8 @@ export function invite(name: string, reset: boolean) {
   if (existing && !reset) throw new ConflictException('账号已存在，请使用重置邀请。');
   if (!existing && reset) throw new ConflictException('未找到该账号。');
   const token = randomBytes(32).toString('base64url');
-  replace(name, { state: 'pending', login: existing?.login, digest: sha(token), expires: Date.now() + 48 * 3600_000 });
+  replace(name, { state: 'pending', login: existing?.login, appliedVerifier: existing?.appliedVerifier,
+    digest: sha(token), expires: Date.now() + 48 * 3600_000 });
   return { token };
 }
 
@@ -137,7 +150,8 @@ export async function provisionOwner(login: string, password: string, peer: stri
   const digest = (await derive(password, salt)).toString('hex');
   check();
   const expires = Date.now() + 24 * 3600_000;
-  replace('admin', { state: 'temporary', login: login.trim(), salt, digest, expires, network: sha(salt + ':' + peer) });
+  replace('admin', { state: 'temporary', login: login.trim(), salt, digest, expires,
+    network: sha(salt + ':' + peer), appliedVerifier: read('admin')?.appliedVerifier });
   return new Date(expires).toISOString();
 }
 
@@ -154,6 +168,6 @@ export async function setPassword(name: string, password: unknown, proof: { toke
   const salt = randomBytes(16).toString('hex');
   const digest = (await derive(password, salt)).toString('hex');
   check();
-  replace(name, { state: 'active', login, salt, digest });
+  replace(name, { state: 'active', login, salt, digest, appliedVerifier: read(name)?.appliedVerifier });
   return sha(digest);
 }

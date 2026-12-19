@@ -15,7 +15,12 @@ export function Answers({ query, total }: { query: string; total: number }) {
   return <>
     <Pagination current={page} total={total} pageSize={10} showSizeChanger={false} onChange={setPage} size="small" />
     {!result ? <Skeleton active /> : 'error' in result ? <Empty description="原话读取失败，请关闭后重试" /> :
-      result.data.map((item, i) => <div key={i} className="geo-answer">
+      <AnswerList answers={result.data} />}
+  </>;
+}
+
+export function AnswerList({ answers }: { answers: Answer[] }) {
+  return answers.map((item, i) => <div key={i} className="geo-answer">
       <small>{item.day} · {labels[item.platform]}</small>
       <h3>{item.question}</h3>
       <div className="answer-label">{item.mentioned
@@ -27,8 +32,7 @@ export function Answers({ query, total }: { query: string; total: number }) {
       {item.citations.length > 0 && <strong>正文引用</strong>}
       {item.citations.map(url => /^https?:\/\//i.test(url) &&
         <a href={url} key={url} target="_blank" rel="noopener noreferrer">{url}</a>)}
-    </div>)}
-  </>;
+    </div>);
 }
 
 export function NoResults({ reset }: { reset?: () => void }) {

@@ -3,13 +3,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 project="geo-check-$(openssl rand -hex 6)"
-for name in CHECK_DB_PASSWORD CHECK_READER CHECK_WRITER CHECK_COLLECTOR CHECK_APP CHECK_KEY CHECK_ADMIN CHECK_SECOND CHECK_EDITOR CHECK_RELAY SITE_ADMIN_PASSWORD; do
+for name in CHECK_DB_PASSWORD CHECK_READER CHECK_WRITER CHECK_COLLECTOR CHECK_APP CHECK_KEY CHECK_ADMIN CHECK_SECOND CHECK_EDITOR CHECK_RELAY; do
   export "$name=$(openssl rand -hex 32)"
 done
 digest() { node -p "require('node:crypto').createHash('sha256').update(process.env[process.argv[1]]).digest('hex')" "$1"; }
 export CHECK_CUSTOMER="$(node -p 'crypto.randomUUID()')"
 export CHECK_DIGEST="$(digest CHECK_KEY)"
-export CHECK_ADMIN_DIGEST="$(digest CHECK_ADMIN)"
+export SITE_ADMIN_PASSWORD="$CHECK_ADMIN"
+CHECK_ADMIN_VERIFIER="$(node --input-type=module -e "import { makeVerifier } from './scripts/test-admin.mjs'; process.stdout.write(makeVerifier(process.env.CHECK_ADMIN))")"
+export CHECK_ADMIN_VERIFIER
+# Deliberately different, so fallback to the old digest cannot satisfy login.
+export CHECK_ADMIN_DIGEST="$(digest CHECK_SECOND)"
 check_compose() {
   docker compose --env-file /dev/null --project-directory "$PWD" -f scripts/geo-check.compose.yaml -p "$project" "$@"
 }
@@ -27,20 +31,30 @@ CHECK_DIGEST="$(digest CHECK_RELAY)" check_compose run --rm --no-deps -e GEO_CUS
 check_compose exec -T storage psql -U postgres -d geo_test_check -Atc \
   "SELECT count(*) FROM customers WHERE name='云帆科技馆' AND kind='production'" | grep -qx 1
 CHECK_CUSTOMER="$(node -p 'crypto.randomUUID()')" CHECK_DIGEST="$(digest CHECK_SECOND)" check_compose run --rm --no-deps migrate
-check_compose run --rm --no-deps collector node --test test/geo.test.mjs test/mentions.test.mjs
+check_compose run --rm --no-deps collector node --test test/geo.test.mjs test/mentions.test.mjs \
+  test/sentiment.test.mjs test/facts.test.mjs test/citations.test.mjs
 check_compose run --rm --no-deps collector node test/replay.mjs
-check_compose up -d --no-build --wait detector backend collector gateway
-# Initialize only the disposable site's primary account. Do not print the invite, password or cookie.
-check_compose exec -T -e SITE_ADMIN_PASSWORD backend node --input-type=module <<'INIT'
-import assert from 'node:assert/strict';
-import {invite, setPassword} from './dist/accounts.js';
-assert.equal(process.env.PGDATABASE, 'geo_test_check');
-await setPassword('admin', process.env.SITE_ADMIN_PASSWORD, invite('admin', false));
-INIT
+check_compose up -d --no-build --wait detector backend collector frontend gateway
 check_compose exec -T -e SITE_ADMIN_PASSWORD detector node --input-type=module < scripts/check-geo-workbench.mjs
 check_compose exec -T -e SITE_ADMIN_PASSWORD detector node --input-type=module < scripts/check-geo-flow.mjs
 check_compose exec -T -e SITE_ADMIN_PASSWORD backend node --input-type=module - http://gateway --connected < scripts/verify-geo.mjs
+check_compose exec -T -e SITE_ADMIN_PASSWORD backend node --input-type=module <<'ROTATE'
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { configureAdministrator, invite, setPassword, verify } from './dist/accounts.js';
+assert.equal(process.env.PGDATABASE, 'geo_test_check');
+const next = randomBytes(24).toString('hex');
+const peer = '127.0.0.1';
+assert.throws(() => configureAdministrator('invalid'));
+await setPassword('admin', next, invite('admin', true));
+configureAdministrator();
+assert.ok(await verify('admin', next, peer));
+assert.ok(!await verify('admin', process.env.SITE_ADMIN_PASSWORD, peer));
+console.log('工作台重置后重启不会还原旧管理员口令');
+ROTATE
 check_compose stop collector detector
+unset CHECK_ADMIN_VERIFIER
+export CHECK_ADMIN_DIGEST="$(digest CHECK_ADMIN)"
 check_compose run --rm --no-deps detector bash -ec 'Xvfb "$DISPLAY" -screen 0 1440x1000x24 -nolisten tcp -noreset & npm run typecheck && node --import tsx --test test/managed.test.ts && node --import tsx test/managed-replay.ts'
 check_compose run --rm --no-deps detector bash -ec 'Xvfb "$DISPLAY" -screen 0 1440x1000x24 -nolisten tcp -noreset & Xvfb :98 -screen 0 900x680x24 -nolisten tcp -noreset & TEST_LIVE_DESKTOP=1 node --import tsx --test test/live-desktop.test.ts test/recovery.test.ts && node --import tsx test/managed-live.ts'
 # Exercise the Windows protocol separately, with two simulated devices and no public ports.

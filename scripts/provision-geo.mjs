@@ -42,7 +42,7 @@ if (ops.get('GEO_SERVICE_DIGEST') && !site.get('GEO_API_KEY')) throw Error('请�
 const key=site.ensure('GEO_API_KEY');
 if (!/^[a-f0-9]{64}$/.test(key)) throw Error('本地 v2 客户服务凭证格式不正确');
 if (ops.ensure('GEO_SERVICE_DIGEST',()=>sha(key))!==sha(key)) throw Error('客户服务凭证与摘要不一致');
-ops.ensure('GEO_CUSTOMER_NAME',()=>site.get('SITE_NAME') || '示范幼儿园');
+ops.ensure('GEO_CUSTOMER_NAME',()=>site.get('SITE_NAME') || '煜青藤幼儿园');
 ops.ensure('GEO_ADMIN_PORT',()=>'3001');
 const network=site.ensure('GEO_NETWORK',()=>'yqt-geo-private');
 if (ops.ensure('GEO_NETWORK',()=>network)!==network) throw Error('请核对 GEO 私网名称');
@@ -51,4 +51,4 @@ const password=ops.ensure('GEO_ADMIN_PASSWORD',()=>randomBytes(24).toString('bas
 ops.put('GEO_ADMIN_DIGEST',sha(password));
 site.save();
 ops.save();
-console.log('已检查客户绑定及维护站配置。管理员密码保存在本机 apps/geo-server/.env 的 GEO_ADMIN_PASSWORD。');
+console.log('已检查客户绑定及维护站配置。检测中心以 admin 登录，优先使用 ADMIN_LOGIN_VERIFIER，未配置时沿用 GEO_ADMIN_PASSWORD。');

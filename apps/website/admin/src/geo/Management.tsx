@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Button, Checkbox, Input, Modal, Skeleton } from 'antd';
 import {
   CheckCircleOutlined, CopyOutlined, DeleteOutlined, PlayCircleOutlined, PlusOutlined,
@@ -100,6 +100,13 @@ function Editor({ initial, history, reload }: {
   const canStart = questions.length && selected.length && !blocked && !history.running && !history.checking;
   const cannotSave = !!busy || conflict || questions.some(tooLong);
 
+  useEffect(() => {
+    if (!changed) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [changed]);
+
   function edit() {
     notify('');
     request.current = '';
@@ -123,7 +130,9 @@ function Editor({ initial, history, reload }: {
       request.current = '';
     } catch (error) {
       const status = error instanceof RequestError ? error.status : 0;
-      if (!sending && status === 409) {
+      if (error instanceof RequestError && status === 403) {
+        notify(error.message + ' 当前输入已保留。');
+      } else if (!sending && status === 409) {
         setConflict(true);
       } else if (status === 400) {
         notify('请检查问题长度和所选平台。');

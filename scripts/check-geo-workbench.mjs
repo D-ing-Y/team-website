@@ -32,13 +32,33 @@ try {
     return { status:res.status, username, canManageAccounts };
   }, path);
   const origin = 'http://localhost:8082';
-  await page.goto(origin + '/admin/dashboard');
+  const openWorkspace = async (from, to) => {
+    await button(new RegExp('切换工作台，当前为' + from));
+    const menu = page.getByRole('menu');
+    await menu.getByRole('menuitem', { name: new RegExp(to) }).click();
+    await page.getByRole('button', { name:'切换工作台，当前为' + to }).waitFor();
+  };
+  const response = await page.goto(origin + '/admin/dashboard');
+  assert.equal(response.headers()['referrer-policy'], 'same-origin');
+  await openWorkspace('GEO 工作台', '官网工作台');
+  await page.getByRole('heading', { name: '登录官网工作台' }).waitFor();
   await page.locator('input[name=username]').fill('admin');
   await page.locator('input[name=password]').fill(process.env.SITE_ADMIN_PASSWORD);
   await page.locator('button[type=submit]').click();
+  await text('首页编辑');
+  await text('预览包含各页草稿，每页分别发布。');
+  await button('账号管理');
+  await text('工作台权限');
+  assert.equal(await page.getByText('创建邀请').count(), 0);
+  await page.keyboard.press('Escape');
+  await openWorkspace('官网工作台', 'GEO 工作台');
   await text('当前范围内暂无检测数据');
   assert.equal((await site('/api/geo/session')).username, 'admin');
   assert.equal((await site('/api/admin/workspace')).canManageAccounts, true);
+  for (const name of ['情感分析', '引用分析']) {
+    await page.getByRole('link', { name: new RegExp(name) }).click();
+    await text('当前范围内暂无检测数据');
+  }
   await page.getByRole('link', { name:/前往 GEO管理/ }).click();
   await button(/批量粘贴/);
   await page.getByLabel('批量问题').fill(questions.join('\n'));
@@ -48,7 +68,17 @@ try {
   assert.ok(await page.getByRole('checkbox', { name: /DeepSeek/ }).isDisabled());
   assert.equal(await page.locator('.platform-choice img').evaluateAll(images =>
     images.filter(image => image.complete && image.naturalWidth).length), 6);
+  // A blocked write must keep both the session and the questions on screen.
+  await page.route('**/api/geo/settings', route => route.fulfill({
+    status:403, json:{ message:'请从本站管理页操作。' },
+  }), {times:1});
   await button(/保存设置/);
+  await text(/请从本站管理页操作/);
+  assert.equal(await page.locator('input[name=username]').count(), 0);
+  assert.equal(await page.getByLabel('问题 1', { exact:true }).inputValue(), questions[0]);
+  const savedRequest = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/api/geo/settings'));
+  await button(/保存设置/);
+  assert.equal(await (await savedRequest).headerValue('origin'), origin);
   await text(/已保存于/);
   await page.reload();
   await text(/还没有检测记录/);
@@ -82,6 +112,18 @@ try {
 
   await page.getByRole('link', { name:/数据总览/ }).click();
   await text(/2 个问题.*9 条回答.*5 个平台有数据/);
+  const checkDonut = async () => {
+    const boxes = await page.locator('.donut').evaluate(ring =>
+      [ring, ring.firstElementChild].map(element => {
+        const { width, height } = element.getBoundingClientRect();
+        return { width, height };
+      }));
+    for (const { width, height } of boxes) {
+      assert.ok(width > 0 && Math.abs(width - height) < 1,
+        `视口宽 ${page.viewportSize().width}px，情感环图尺寸异常 ${width} × ${height}`);
+    }
+  };
+  await checkDonut();
   for (const label of ['Kimi', '百度文心', '腾讯元宝']) {
     await page.getByRole('combobox', { name:'平台' }).click();
     await page.locator('.ant-select-item-option').getByText(label).click();
@@ -142,10 +184,49 @@ try {
 
   // Writing and detection share /admin/geo. Navigation must never start a second run.
   await page.setViewportSize({ width:390, height:844 });
-  const nav = page.getByRole('navigation', { name:'官网工作台' });
+  const nav = page.getByRole('navigation', { name:'GEO 工作台' });
   const active = nav.locator('[aria-current="page"]');
   assert.equal(await active.getAttribute('href'), '/admin/brands');
   assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth));
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  await nav.getByRole('link', { name:/情感分析/ }).click();
+  await text('回答情感占比');
+  for (const width of [1660, 1200, 840, 390]) {
+    await page.setViewportSize({ width, height:844 });
+    await checkDonut();
+    assert.ok(await fits(), `情感分析在 ${width}px 溢出`);
+    assert.ok(await page.locator('.sentiment-legend').evaluate(el => el.scrollWidth <= el.clientWidth),
+      `情感图例在 ${width}px 溢出`);
+  }
+  await button('负面词云');
+  await page.locator('.sentiment-words').getByText('不足').waitFor();
+  await page.locator('.sentiment-legend').getByRole('button', { name:/负面劝退/ }).click();
+  await button(/查看该类 AI 回答/);
+  await page.locator('.geo-answer').getByText(/云帆科技馆的展板说明不足/).waitFor();
+  assert.equal(await page.locator('.geo-answer').count(), 1);
+  await page.keyboard.press('Escape');
+  await page.locator('.fact-row').getByText('创办年份').click();
+  await text('缺少资料');
+  await page.keyboard.press('Escape');
+  await nav.getByRole('link', { name:/引用分析/ }).click();
+  await text('信源分析');
+  assert.ok(await fits(), '引用分析窄屏溢出');
+  assert.equal(await page.locator('.citation-tile').count(), 1);
+  await page.locator('.citation-tile').click();
+  await page.locator('.citation-article').getByText('虚构展板说明').waitFor();
+  await page.getByRole('tab', { name:/AI 回答/ }).click();
+  await page.locator('.geo-answer').getByText(/云帆科技馆的展板说明不足/).waitFor();
+  await page.keyboard.press('Escape');
+  await button(/^候选来源/);
+  await page.getByPlaceholder('搜索问题').fill('展板乙');
+  assert.equal(await page.locator('.citation-question').count(), 1);
+  await page.locator('.citation-question').click();
+  await page.locator('.citation-article').getByText('虚构来源').waitFor();
+  await page.getByRole('tab', { name:/AI 回答/ }).click();
+  await page.locator('.geo-answer').nth(3).waitFor();
+  assert.equal(await page.locator('.geo-answer').count(), 4);
+  await page.keyboard.press('Escape');
+  console.log('情感分类、词云、信息差、引用文章、候选来源、问题搜索和原话下钻通过');
   await nav.getByRole('link', { name:/内容优化/ }).click();
   await page.getByRole('heading', { name:'内容优化' }).waitFor();
   assert.equal(await active.getAttribute('href'), '/admin/geo?tab=writer');
@@ -155,6 +236,13 @@ try {
   assert.equal(await page.locator('.estimate').innerText(), '最多计 10 次');
   for (const option of options) assert.ok(await option.isChecked());
   assert.equal(submissions.length, 1);
+  await openWorkspace('GEO 工作台', '官网工作台');
+  await text('首页编辑');
+  assert.ok(await fits(), '官网工作台窄屏溢出');
+  await openWorkspace('官网工作台', 'GEO 工作台');
+  await page.getByRole('heading', { name:'数据总览' }).waitFor();
+  assert.equal(submissions.length, 1);
+  console.log('桌面与手机双向切换、免重复登录、保存失败保留输入和同源重试通过');
   await button(/退\s*出/);
   await page.locator('input[name=username]').waitFor();
   assert.equal((await site('/api/geo/session')).status, 401);
@@ -162,6 +250,15 @@ try {
   await page.reload();
   await page.locator('input[name=username]').waitFor();
   assert.equal(await page.locator('.geo').count(), 0);
+  await page.locator('input[name=username]').fill('admin');
+  await page.locator('input[name=password]').fill(process.env.SITE_ADMIN_PASSWORD);
+  await page.locator('button[type=submit]').click();
+  await page.getByRole('heading', { name:'数据总览' }).waitFor();
+  await openWorkspace('GEO 工作台', '官网工作台');
+  await text('首页编辑');
+  await button(/退\s*出/);
+  await page.locator('input[name=username]').waitFor();
+  assert.equal((await site('/api/geo/session')).status, 401);
   assert.deepEqual(errors, []);
   console.log('官网工作台浏览器验收通过，管理员登录和退出、空状态、保存与刷新、手动提交、千问等待与刷新恢复、历史 9/10、候选来源、提及率、品牌对比、筛选、导出、打印、原话和移动端切换内容优化与 GEO管理均正常');
 } finally {

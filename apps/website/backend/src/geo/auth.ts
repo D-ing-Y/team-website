@@ -3,7 +3,7 @@ import {
 } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import type { EditorRequest } from '../editor.js';
+import { requireAdministrator, type EditorRequest } from '../editor.js';
 
 export const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -18,9 +18,9 @@ export function customerOwner() {
 export class GeoAdminGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
     const req = context.switchToHttp().getRequest<EditorRequest & { query: Record<string, unknown> }>();
-    if (req.session?.username !== 'admin' ||
-        (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
-      throw new ForbiddenException('仅本站主管理员可访问 GEO 工作台。');
+    requireAdministrator(req.session?.username);
+    if (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') {
+      throw new ForbiddenException('请从本站管理页操作。');
     }
     if (!['GET', 'HEAD'].includes(req.method ?? '') &&
         !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {

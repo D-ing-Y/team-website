@@ -30,8 +30,10 @@ await call('/ops/config','GET',null,401,headers);
 await call('/site/config','GET',null,404);
 await call('/v1/runs','POST',{},404,headers);
 await call('/v2/platforms','GET',null,403,{...headers,'X-Expected-Customer-Id':randomUUID()});
-await call('/ops/login','POST',{username:'DingYi',password:process.env.GEO_ADMIN_PASSWORD},403,{origin:'http://example.invalid'});
-await call('/ops/login','POST',{username:'DingYi',password:process.env.GEO_ADMIN_PASSWORD});
+await call('/ops/login','POST',{username:'admin',password:process.env.GEO_ADMIN_PASSWORD},403,{origin:'http://example.invalid'});
+await call('/ops/login','POST',{username:'DingYi',password:process.env.GEO_ADMIN_PASSWORD},401);
+await call('/ops/login','POST',{username:'admin',password:process.env.SECOND_KEY},401);
+await call('/ops/login','POST',{username:'admin',password:process.env.GEO_ADMIN_PASSWORD});
 assert.ok((await call('/ops/session')).authenticated);
 await call('/v2/platforms','GET',null,401);
 await call('/ops/config');
@@ -46,7 +48,7 @@ console.log('管理员、服务凭证边界与内部试问隔离通过');
 // The internal collector must not accept browser traffic even on the Docker network.
 assert.equal((await fetch('http://collector:3000/api/geo/platforms')).status,403);
 const checkDenied=async status=>{
-  for(const path of ['session','overview','mentions','brands','answers','settings','platforms','runs','runs/'+randomUUID()])
+  for(const path of ['session','overview','mentions','brands','sentiment','citations','evidence','answers','settings','platforms','runs','runs/'+randomUUID()])
     await call('/api/geo/'+path,'GET',null,status);
   await call('/api/geo/settings','PUT',items,status);
   await call('/api/geo/runs','POST',{...items,requestId:randomUUID()},status);
@@ -54,16 +56,23 @@ const checkDenied=async status=>{
 await checkDenied(401);
 await call('/api/geo/overview','GET',null,401,headers);
 await call('/api/geo/platforms','GET',null,401,{cookie:opsCookie});
-await call('/api/admin/session','POST',{username:'admin',password:process.env.SITE_ADMIN_PASSWORD});
+await call('/api/admin/session','POST',{username:'AdMiN',password:process.env.SITE_ADMIN_PASSWORD});
 const ownerCookie=siteCookie;
 const editor='test-editor';
-const {token}=await call('/api/admin/accounts','POST',{username:editor,action:'invite'});
+for (const action of ['invite','reset']) await call('/api/admin/accounts','POST',{username:editor,action},403);
 siteCookie='';
-await call('/api/admin/activate','POST',{username:editor,token,password:randomUUID()});
-assert.equal((await call('/api/admin/workspace')).canManageAccounts,false);
-await checkDenied(403);
+const denied=await call('/api/admin/activate','POST',{username:editor,token:randomUUID(),password:randomUUID()},403);
+assert.match(denied.message,/信息科管理员/);
+await call('/api/admin/workspace','GET',null,401);
+await checkDenied(401);
 siteCookie=ownerCookie;
+assert.equal((await call('/api/admin/workspace')).username,'admin');
 assert.equal((await call('/api/geo/session')).username,'admin');
+for (const headers of [{origin:'null'},{origin:'https://invalid.example'},{'sec-fetch-site':'cross-site'}]) {
+  const failure=await call('/api/geo/session','GET',null,403,headers);
+  assert.match(failure.message,/本站管理页/);
+}
+await call('/api/geo/settings','PUT',items,403,{origin:'null'});
 await call('/api/geo/settings','PUT',items,403,{origin:'https://example.invalid'});
 await call('/api/geo/settings?customer_id=untrusted','GET',null,400);
 await call('/api/geo/settings','PUT',items,400,{'content-type':'text/plain'});
@@ -108,6 +117,7 @@ assert.equal((await sum())-start,5);
 console.log('网关 → 客户提交 → 独立站 → 6 条原文回传 → 5 条有效统计与计次 → 清理与重复 ACK 通过');
 await call('/api/admin/session','DELETE',null,204);
 siteCookie=ownerCookie;
+await call('/api/admin/workspace','GET',null,401);
 await call('/api/geo/overview','GET',null,401);
 // Logging out from either UI must remain possible even during frequent session changes.
 for(let i=0;i<12;i++) await call('/api/admin/session','DELETE',null,204);

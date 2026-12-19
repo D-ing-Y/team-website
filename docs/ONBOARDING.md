@@ -33,7 +33,7 @@ flowchart TB
 **服务边界**
 
 - `collector` 随园方工作台部署，复用后端镜像，负责写入和同步。需要操作浏览器的是 `apps/geo-worker/`。园方浏览器只请求同源 API，两套数据库各自迁移，分别使用独立账号和卷。
-- 园方主管理员可使用 GEO 工作台。受邀编辑按权限管理官网。团队运维站有单独的管理员会话。园方用客户服务凭证访问检测接口，每台 Windows 用自己的设备凭证建立连接。
+- [官网工作台与 GEO 工作台](workbench-map.md)共用本园唯一的信息科主管理员账号和会话。两个入口左上角均可切换工作台。旧编辑账号和邀请均已停止使用。团队运维站有单独的管理员会话。园方用客户服务凭证访问检测接口，每台 Windows 用自己的设备凭证建立连接。
 - 在[客户接入](geo-dashboard.md#客户接入)为每位开发者、每家园所分别建立客户。仅首次签发和换发时提供工作台专用配置。共用校园网出口的开发者仍各自使用独立客户 ID，用量可按客户和类型查看。
 - 上图对应独立部署。开发机还支持 Docker 托管浏览器、noVNC 接管和 Mac 夸克扩展。本机启动两个站点后，仍需单独核验设备连接和平台可用性。
 
@@ -51,7 +51,7 @@ flowchart TB
 | 任务 | 从这里开始 | 改完重点检查 |
 | --- | --- | --- |
 | 官网展示、招生与栏目 | [apps/website/frontend/app/](../apps/website/frontend/app/) 下的 `page.tsx`、`home.ts`、`bulletin.tsx` | 首页摘要与详情版本一致，隐藏、未发布、加载失败能区分 |
-| 内容后台、预览与发布 | [apps/website/admin/src/](../apps/website/admin/src/) 下的 `entry.ts`、`main.tsx`、`preview.tsx`，配合 [docs/admin.md](admin.md) | 发布前草稿不可公开读取，图片授权与编辑权限有效 |
+| 内容后台、预览与发布 | [apps/website/admin/src/](../apps/website/admin/src/) 下的 `entry.ts`、`WorkspaceSwitch.tsx`、`main.tsx`、`preview.tsx`，配合 [docs/admin.md](admin.md) | 双向切换与统一退出有效，草稿不可公开读取，图片授权有效 |
 | 园方 GEO 页面 | [apps/website/admin/src/geo/](../apps/website/admin/src/geo/) 下的 `Management.tsx`、`History.tsx`、`Dashboard.tsx`、`Mentions.tsx`、`Brands.tsx` | 设置冲突、任务进度、历史明细、有效样本和空状态 |
 | [内容优化](geo-writer.md)与园所动态 | `apps/website/` 下的 `admin/src/geo/Writer.tsx`、`backend/src/geo/writer.controller.ts` 和 `frontend/app/activities/` | 双稿生成、选稿存档、人工发布、图片授权和下架 |
 | 园方 API 与同步 | [apps/website/backend/src/](../apps/website/backend/src/) 下的 `public.controller.ts`、`admin.controller.ts`、`geo/controller.ts`、`geo/collect.ts`、`geo/provider.ts`、`geo/sync.ts` | 身份和园所隔离、提交去重、先落库后确认 |
@@ -63,7 +63,7 @@ flowchart TB
 
 ### 官网从草稿到上线
 
-编辑在 `/admin/` 保存草稿，经同源消息送到 `/preview` 预览。发布时服务端校验版本、权限和素材，更新当前发布版本。
+信息科主管理员在 `/admin/` 保存草稿，经同源消息送到 `/preview` 预览。发布时服务端校验版本、权限和素材，更新当前发布版本。
 
 官网服务端并行获取 `/api/home` 和 `/api/guide`，招生简章还读 `/api/pages?path=%2Fadmissions`。排查“后台已改、首页没变”时，先核对对应栏目是否发布、是否隐藏，再看公开响应、图片授权和页面取值。公开查询使用只读角色，编辑使用独立的授权连接。
 
@@ -76,7 +76,7 @@ flowchart TB
 1. 主管理员在 `/admin/geo` 发起检测。园方后端校验会话、角色、园所和写请求来源，把 `POST /api/geo/runs` 转给 `collector`。返回的本地批次号表示已受理。
 2. `collector` 用提交时的 `requestId` 作为上游请求编号调用 `POST /v2/runs`。GEO 服务按客户和请求编号去重，直调 DeepSeek 或选取可用的 Windows 设备。发送状态不明时只在原设备按原编号续读，禁止自动换机重发。
 3. `collector` 轮询 `GET /v2/runs/{id}`，把结果写回园方库。完整批次事务提交后才调用 `POST /v2/runs/{id}/ack`。确认回执丢失时只重试确认。见 [sync.ts](../apps/website/backend/src/geo/sync.ts)。
-4. 工作台从园方库读取历史、总览、[提及率](geo-dashboard.md#提及率)和[品牌对比](geo-dashboard.md#品牌对比)。筛选、查看原话和导出不会发起检测，GEO 服务离线时仍可查已同步结果。若详情有回答而分析为空，检查园所、日期、平台筛选和 `geo.samples`。只有完成、正文非空且联网已验证的有效回答进入分析。
+4. 工作台从园方库读取历史、总览、[提及率](geo-dashboard.md#提及率)、[品牌对比](geo-dashboard.md#品牌对比)、[情感分析](geo-dashboard.md#情感分析)和[引用分析](geo-dashboard.md#引用分析)。筛选、查看原话和导出不会发起检测，GEO 服务离线时仍可查已同步结果。若详情有回答而分析为空，检查园所、日期、平台筛选和 `geo.samples`。只有完成、正文非空且联网已验证的有效回答进入分析。
 
 ## 修改前确定接口和影响范围
 

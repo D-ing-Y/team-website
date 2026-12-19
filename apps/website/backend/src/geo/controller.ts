@@ -3,6 +3,11 @@ import {
   Body, ConflictException, HttpCode, Post, Put, Query, Req, ServiceUnavailableException, UseGuards,
 } from '@nestjs/common';
 import { mentionFilters, mentionReport, platformSelection, type MentionSample } from './mentions.js';
+import { citationReport } from './citations.js';
+import { sentimentReport } from './sentiment.js';
+import { factReport } from './facts.js';
+import { evidenceIds, evidenceKey, questionKey, presentAnswer, reportScope } from './insights.js';
+import type { InsightSample, SentimentSample } from '../../../shared/insights.js';
 import { customerResults } from './outcomes.js';
 import { EditorGuard, type EditorRequest } from '../editor.js';
 import { loginName } from '../accounts.js';
@@ -65,6 +70,8 @@ const history = `SELECT id,
 @Controller('api/geo')
 @UseGuards(EditorGuard, GeoAdminGuard)
 export class GeoController implements OnModuleDestroy {
+  // The public website reader can see published pages only. Keep it separate from geo_reader.
+  private readonly website = new Pool({ max: 2, connectionTimeoutMillis: 3000, statement_timeout: 4000 });
   private readonly db = new Pool({
     user: 'geo_reader',
     password: createHmac('sha256', process.env.PGPASSWORD ?? '').update('geo-reader/v1').digest('hex'),
@@ -72,10 +79,11 @@ export class GeoController implements OnModuleDestroy {
 
   constructor() {
     this.db.on('error', () => Logger.warn('总览数据库连接已断开'));
+    this.website.on('error', () => Logger.warn('公开资料连接已断开'));
   }
 
   async onModuleDestroy() {
-    await this.db.end();
+    await Promise.all([this.db.end(), this.website.end()]);
   }
 
   @Get('session')
@@ -170,6 +178,68 @@ export class GeoController implements OnModuleDestroy {
     }
   }
 
+  @Get('sentiment')
+  async sentiment(@Query() query: Record<string, unknown>) {
+    const { selected, questionId } = reportScope(query, true);
+    const { params, dates, names } = scope(query, selected);
+    const brand = names[0]!;
+    try {
+      const { rows } = await this.db.query<Pick<SentimentSample, 'id'|'day'|'platform'|'question'|'questionId'|'answer'> & { mentions: Mention[] }>(
+        `SELECT ${evidenceKey} AS id, day::text, platform, question, ${questionKey} AS "questionId",
+          CASE WHEN $6::text IS NULL OR ${questionKey} = $6 THEN answer ELSE '' END AS answer, mentions
+         ${filter} ORDER BY day DESC, run_id, question_index, platform`, [...params, questionId ?? null]);
+      const questions = new Map<string, string>();
+      const samples: SentimentSample[] = [];
+      for (const { mentions, ...row } of rows) {
+        questions.set(row.questionId, row.question);
+        if (questionId && row.questionId !== questionId) continue;
+        const hit = mentions.find(m => m.brand === brand);
+        samples.push({ ...row, mentioned: !!hit, sentiment: hit?.sentiment ?? 'unknown' });
+      }
+      const report = sentimentReport(samples, brand, dates);
+      const pages = report.mentions ? (await this.website.query<Parameters<typeof factReport>[2][number]>(
+        'SELECT path, title, body FROM web.servable_page WHERE path=ANY($1::text[])',
+        [['/about', '/visit', '/programs', '/admissions', '/day']])).rows : [];
+      const options = [...questions].map(([id, question]) => ({ id, question }));
+      return { brand, start: dates[0], end: dates.at(-1), options, ...report, facts: factReport(samples, brand, pages) };
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取情感分析');
+    }
+  }
+
+  @Get('citations')
+  async citations(@Query() query: Record<string, unknown>) {
+    const { selected } = reportScope(query, false);
+    const { params, dates, names } = scope(query, selected);
+    try {
+      // geo.samples supplies the eligibility checks. Only history_item retains citation titles.
+      const { rows } = await this.db.query<Pick<InsightSample, 'id'|'questionId'|'question'|'citations'|'sources'>>(
+        `SELECT s.id, s.question, s."questionId", s.sources, COALESCE(h.payload->'citations', '[]'::jsonb) AS citations
+         FROM (SELECT ${evidenceKey} AS id, ${questionKey} AS "questionId", question, sources,
+                      owner, run_id, question_index, platform, day ${filter}) s
+         JOIN geo.history_item h USING (owner, run_id, question_index, platform)
+         ORDER BY s.day DESC, s.id`, params);
+      return { brand: names[0], start: dates[0], end: dates.at(-1), ...citationReport(rows) };
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取引用分析');
+    }
+  }
+
+  @Get('evidence')
+  async evidence(@Query() query: Record<string, unknown>) {
+    const ids = evidenceIds(query);
+    const { params, names } = scope({ days: '90' });
+    try {
+      const { rows } = await this.db.query(
+        `SELECT day::text, platform, question, answer, citations, sources, mentions ${filter}
+         AND run_id = ANY($6::uuid[]) AND ${evidenceKey} = ANY($7::text[])
+         ORDER BY array_position($7::text[], ${evidenceKey})`, [...params, ids.map(id => id.split(':')[0]), ids]);
+      return rows.map(row => presentAnswer(row, names[0]!));
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取分析原话');
+    }
+  }
+
   @Get('answers')
   async answers(@Query() query: Record<string, unknown>) {
     const { selected, questionId } = mentionFilters(query);
@@ -181,13 +251,10 @@ export class GeoController implements OnModuleDestroy {
     try {
       const { rows } = await this.db.query(
         `SELECT day::text, platform, question, answer, citations, sources, mentions ${filter}
-         AND ($6::text IS NULL OR encode(sha256(convert_to(question, 'UTF8')), 'hex') = $6)
+         AND ($6::text IS NULL OR ${questionKey} = $6)
          ORDER BY day DESC, run_id, question_index, platform, question LIMIT 10 OFFSET $7`,
         [...params, questionId ?? null, (Number(page) - 1) * 10]);
-      return rows.map(({ mentions, ...row }) => {
-        const hit = (mentions as Mention[]).find(m => m.brand === names[0]);
-        return { ...row, mentioned: !!hit, position: hit?.position ?? null, sentiment: hit?.sentiment ?? null };
-      });
+      return rows.map(row => presentAnswer(row, names[0]!));
     } catch {
       throw new ServiceUnavailableException('暂时无法读取原话');
     }

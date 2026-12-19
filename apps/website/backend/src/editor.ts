@@ -36,9 +36,16 @@ function cookie(req: IncomingMessage) {
 export function checkOrigin(req: IncomingMessage) {
   const { origin, host } = req.headers;
   const scheme = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
-  if (!host || req.headers['x-site-editor'] !== '1' || origin !== `${scheme}://${host}`) {
+  const write = req.method !== 'GET' && req.method !== 'HEAD';
+  if ((write && req.headers['x-site-editor'] !== '1') ||
+      ((write || origin !== undefined) && (!host || origin !== `${scheme}://${host}`))) {
     throw new ForbiddenException('请从本站管理页操作。');
   }
+}
+
+// Both workbenches authorize the internal account id, even if its login name changes.
+export function requireAdministrator(id: string | undefined) {
+  if (id !== 'admin') throw new ForbiddenException('仅信息科管理员可使用工作台。');
 }
 
 function setSession(res: ServerResponse, token: string) {
@@ -106,6 +113,7 @@ export class Editor implements OnModuleDestroy {
     const name = loginId(input?.username);
     const fingerprint = await verify(name, input?.password, peer(req));
     if (!fingerprint) throw new UnauthorizedException('账号或密码错误，或账号尚未启用。');
+    requireAdministrator(name);
     await this.transaction(db => this.active(db, name));
     return this.start(req, res, name, fingerprint);
   }
@@ -113,6 +121,7 @@ export class Editor implements OnModuleDestroy {
   async activate(req: IncomingMessage, res: ServerResponse, input: { username: unknown; password: unknown; token: unknown }) {
     checkOrigin(req);
     const name = loginId(input?.username);
+    requireAdministrator(name);
     if (!name || !checkInvite(name, input?.token)) throw new BadRequestException('邀请已过期或已使用，请联系管理员重新生成。');
     await this.transaction(db => this.active(db, name));
     const fingerprint = await setPassword(name, input.password, { token: input.token });
@@ -149,7 +158,7 @@ export class Editor implements OnModuleDestroy {
     const http = context.switchToHttp();
     http.getResponse<ServerResponse>().setHeader('Cache-Control', 'private, no-store');
     const req = http.getRequest<EditorRequest>();
-    if (req.method !== 'GET' && req.method !== 'HEAD') checkOrigin(req);
+    checkOrigin(req);
     this.configured();
     const token = cookie(req);
     const session = this.sessions.get(token);
@@ -157,6 +166,7 @@ export class Editor implements OnModuleDestroy {
       this.sessions.delete(token);
       throw new UnauthorizedException('请登录工作台。');
     }
+    requireAdministrator(session.username);
     req.session = session;
     req.member = await this.transaction(db => this.active(db, session.username));
     return true;

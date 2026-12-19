@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Drawer, Input, Spin } from 'antd';
 import { ArrowRightOutlined, ExportOutlined, LockOutlined, ReloadOutlined, UserOutlined } from '@ant-design/icons';
 
-export function Brand() {
-  return <div className="brand line"><img src="/icon.svg" alt="" />官网工作台</div>;
-}
+import WorkspaceSwitch from './WorkspaceSwitch';
 
 export function PublicLink() {
   return <a className="public-link line" href="/" target="_blank" rel="noopener noreferrer">查看官网 <ExportOutlined /></a>;
@@ -66,17 +64,17 @@ export default function Login({ login, busy, error, activation, geo = false }: {
       .catch(() => {});
   }, []);
   return (
-    <div className="login-page">
-      <header className="topbar line"><Brand /><PublicLink /></header>
+    <div className={geo ? 'login-page geo-login' : 'login-page'}>
+      <header className="topbar line"><WorkspaceSwitch geo={geo} disabled={busy || !!activation} /><PublicLink /></header>
       <main className="login-main">
         <div className="login-panel">
           <div className="login-art" style={{ backgroundImage: 'url(/garden.webp)' }}>
             <div><span>{geo ? 'GEO 数据分析' : '官网内容管理'}</span><h2>{name}</h2></div>
           </div>
           <form onSubmit={e => { e.preventDefault(); login({ username, password, token: activation?.token }); }}>
-            <h1>{activation ? '设置登录密码' : geo ? '登录 GEO 工作台' : '登录工作台'}</h1>
+            <h1>{activation ? '设置登录密码' : geo ? '登录 GEO 工作台' : '登录官网工作台'}</h1>
             <p className="muted">{activation ? '设置完成后，用下方账号和自己的密码登录。' :
-              geo ? '使用官网主管理员账号查看分析结果和发起检测。' : '维护园所资料、班级课程、图片和招生信息。'}</p>
+              '使用信息科管理员账号登录，登录后可在左上角切换工作台。'}</p>
             <label className="field">
               <span>管理员账号</span>
               <Input name="username" size="large" prefix={<UserOutlined />} autoComplete="username"

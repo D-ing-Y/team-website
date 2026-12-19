@@ -20,6 +20,8 @@ flowchart LR
 
 ## 选择交付方式
 
+受控测试部署若要共用 `admin`，请按[共用测试管理员](DOCKER.md#共用测试管理员)在两端完成初始化或恢复后、启动新版服务前，分别向发布目录的 `.env` 合入同一份 `ADMIN_LOGIN_VERIFIER`。独立站优先使用该配置，官网账号已激活时跳过邀请。更新时须同时换用新版 Compose 清单和镜像，凭据由部署人单独保管。
+
 [仓库边界索引](geo-repository.md)标出三个部署单元和共享模块。园所服务器只接收 customer 发布物及团队单独配置的本园环境。运维团队可生成[内含四个镜像的 GEO 离线包](../apps/geo-server/deploy/MIGRATE.md)与 [Windows 安装程序](geo-installer.md)。Windows 安装后通过桌面图标「联问 GEO 采集端」操作。手动部署和开发调试可继续使用下方独立目录和分进程启动方式。
 
 ## 在构建机分别打包
@@ -47,7 +49,9 @@ node scripts/check-release.mjs ../release/customer ../release/geo ../release/win
 2. 使用私有试点证书时，通过可信途径取得并校验云端公开证书，保存为 `geo-public.crt`。启动时加上 `-f compose.trust.yaml`。该文件仅对 collector 增加证书信任。正式可信证书可省略这层。
 3. 首次使用 `docker compose -p garden -f compose.yaml -f compose.trust.yaml up -d --no-build --wait`。维护时沿用已有项目名和数据卷。检查网关、历史、平台可用性与一条虚构任务。
 
-官网入口仅绑定回环。GEO 工作台与官网后台共用主管理员账号和会话，菜单和页面独立。受邀编辑仍可按原权限管理官网，无法查看或提交 GEO 检测。首次部署按[账号交接说明](admin.md)激活主管理员，已有账号沿用原登录名和密码。 客户包中的 `GEO_RELAY_KEY` 用 `openssl rand -hex 32` 独立生成。四个数据库角色的密码必须互不相同，编辑使用 `EDITOR_DB_PASSWORD`。升级沿用原项目名、客户编号、尚未确认任务所需的服务凭证与地址，确认三个卷 `postgres_data`、`site_images`、`site_accounts` 来自同一站点。已部署的包在原受控配置中补齐缺项，勿整份替换旧配置。尚未激活主管理员的新站点在客户包目录用实际项目名和官网地址执行以下一次性初始化，输出的激活链接仅交给主管理员。
+官网入口仅绑定回环。[官网工作台与 GEO 工作台](workbench-map.md)共用唯一的信息科主管理员账号和会话。首次部署按[账号交接说明](admin.md)激活主管理员。升级保留原主管理员凭据和旧编辑记录，旧编辑账号无法登录或激活。
+
+客户包中的 `GEO_RELAY_KEY` 用 `openssl rand -hex 32` 独立生成。四个数据库角色的密码必须互不相同，编辑使用 `EDITOR_DB_PASSWORD`。升级沿用原项目名、客户编号、尚未确认任务所需的服务凭证与地址，确认三个卷 `postgres_data`、`site_images`、`site_accounts` 来自同一站点。已部署的包在原受控配置中补齐缺项，勿整份替换旧配置。尚未激活主管理员的新站点在客户包目录用实际项目名和官网地址执行以下一次性初始化，输出的激活链接仅交给主管理员。
 
 ```bash
 docker compose -p garden exec -T backend node dist/invite-admin.js init https://garden.example.org

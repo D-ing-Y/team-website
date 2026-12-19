@@ -58,7 +58,7 @@ for(let i=0;i<50;i++){
 }
 await call('/ops/devices',null,401);
 await call('/ops/devices',null,401,'GET',true);
-await call('/ops/login',{username:'DingYi',password:ADMIN});
+await call('/ops/login',{username:'admin',password:ADMIN});
 assert((await call('/ops/session')).fleet);
 const token=createHash('sha256').update(DEVICE+'second').digest('hex');
 const digest=createHash('sha256').update(token).digest('hex');
@@ -129,7 +129,7 @@ try{
       page.on('pageerror',e=>errors.push(e.name));
       page.setDefaultTimeout(8500);
       await page.goto(origin);
-      await page.fill('#username','DingYi');
+      assert.equal(await page.inputValue('#username'),'admin');
       await page.fill('#password',ADMIN);
       await page.click('#enter');
       await page.getByRole('link',{name:'采集管理',exact:true}).first().click();
