@@ -1,0 +1,90 @@
+.writer { max-width:1480px; margin:auto; --soft:#f3f6fb; }
+.writer-line, .writer-bottom { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.writer-head { margin-bottom:20px; }
+.writer-grid { display:grid; grid-template-columns:minmax(350px, 36%) minmax(0,1fr); gap:20px; align-items:start; }
+.writer-grid > div { min-width:0; }
+.writer .panel { padding:clamp(18px,1.8vw,30px); }
+.writer .ant-alert { margin:0 0 14px; }
+.writer .ant-tabs-nav { margin:0 0 12px; }
+.writer-label { display:block; font-weight:550; margin:18px 0; }
+.writer-label > .ant-input, .writer-label > .ant-input-textarea { margin-top:8px; font-weight:400; }
+.writer textarea.ant-input, .writer-label .ant-input { padding:10px 13px; line-height:1.8; resize:vertical; }
+.writer textarea.writer-body { font-size:16px; line-height:1.9; }
+.writer-label em, .writer-label small, .writer h2 small { font-size:12px; font-weight:400; font-style:normal; color:var(--muted); margin-left:5px; }
+.writer-label em { color:#ab4b19; }
+.writer-sub,.writer-line>span,.writer-version { color:#66738b; font-size:13px; line-height:1.7; }
+.writer-suggest { display:flex; align-items:start; gap:6px; flex-direction:column; margin:-8px 0 18px; }
+.writer-suggest button { border:0; padding:0; background:none; color:#315bbc; cursor:pointer; text-align:left; font:inherit; }
+.writer-suggest button:hover { text-decoration:underline; }
+.writer-rule { height:1px; background:var(--border); margin:20px 0; }
+.writer-dot { width:6px; height:6px; border-radius:100%; background:#21a277; display:inline-block; margin-left:5px; vertical-align:middle; }
+.writer-import { margin:10px 0 6px; }
+.writer-import label { color:#2455d5; position:relative; cursor:pointer; }
+.writer-import input { position:absolute; inset:0; width:100%; opacity:0; cursor:pointer; }
+.writer-import label:focus-within { outline:2px solid var(--blue); }
+.writer-error { color:#bc392d; }
+.writer-thumbs,.writer-library { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0; }
+.writer-thumbs div,.writer-library button { position:relative; }
+.writer-thumbs img,.writer-library img,.writer-placement img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; border-radius:6px; }
+.writer-thumbs button,.writer-library button { cursor:pointer; border:none; padding:0; }
+.writer-thumbs>button { min-height:72px; font-size:13px; display:flex; justify-content:center; align-items:center; gap:6px; border:1px dashed #becce2; background:#fafbfe; color:#345ebb; border-radius:8px; }
+.writer-thumbs>button:only-child { grid-column:1/-1; }
+.writer-thumbs>button:hover { border-color:var(--blue); }
+.writer-thumbs div button, .writer-thumbs b,.writer-library b { position:absolute; top:4px; color:#fff; background:#18304ebf; font-size:12px; border-radius:50%; width:22px; height:22px; text-align:center; line-height:22px; }
+.writer-thumbs div button { right:4px; }
+.writer-thumbs b,.writer-library b { left:4px; }
+.writer-library { max-height:52vh; overflow:auto; padding:3px; }
+.writer-library button { background:white; padding:3px; border-radius:8px; overflow-wrap:anywhere; }
+.writer-library button[aria-pressed=true] { box-shadow:0 0 0 2px #3864fa; }
+.writer-library img { margin-bottom:6px; }
+.writer-generate { margin:12px 0 10px; }
+.writer-examples { padding:0 8px; }
+.writer-examples section { padding:28px 0; border-bottom:1px solid var(--border); }
+.writer-examples section b { color:#345dc6; font-size:14px; }
+.writer-examples section+section b { color:#26755d; }
+.writer-examples h3 { font-size:clamp(19px,1.5vw,23px); margin:12px 0; letter-spacing:.02em; }
+.writer-examples p { font-size:16px; line-height:1.95; margin:10px 0 0; color:#43516a; }
+.writer-examples section+section p { font-family:"Songti SC",SimSun,serif; font-size:17px; }
+.writer-examples .writer-sub { margin-top:20px; }
+.writer-result { scroll-margin-top:18px; overflow-wrap:anywhere; }
+.writer-wait { text-align:center; padding:130px 12px; color:var(--muted); }
+.writer-wait h2 { margin-top:20px; color:#1c2942; }
+.writer-version { margin-bottom:12px; }
+.writer-choose { border-bottom:1px solid var(--border); margin-bottom:15px; }
+.writer-choose .ant-tabs-nav { margin:0; }
+.writer-choose .ant-tabs-nav:before { display:none; }
+.writer-tools .ant-select { min-width:125px; }
+.writer-placement { display:grid; grid-template-columns:105px 1fr; align-items:start; gap:12px; margin:12px 0; }
+.writer-placement>div { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; min-width:0; }
+.writer-bottom { justify-content:flex-end; margin-top:20px; }
+.writer-reading { max-width:720px; margin:10px auto; font-size:16px; line-height:1.95; color:#284537; overflow-wrap:anywhere; }
+.writer-reading h2 { line-height:1.5; font-size:25px; margin:10px 0; }
+.writer-reading figure { margin:16px 0; }
+.writer-reading img { max-width:100%; max-height:420px; display:block; margin:auto; }
+.writer-reading p { white-space:pre-line; }
+.writer-reading figcaption,.writer-reading small { color:#64748b; text-align:center; font-size:13px; }
+.writer-lead { padding-left:16px; border-left:3px solid #88a787; color:#576e63; font-size:15px; }
+.writer-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; }
+.writer-compare>div { max-height:70vh; overflow:auto; padding-right:10px; }
+.writer-compare .writer-line { position:sticky; top:0; padding:10px 0; background:white; border-bottom:1px solid #dce4ec; }
+.writer-notes p { margin:6px 0; }
+.writer-notes div+div { margin-top:16px; }
+.writer-check { padding:16px; background:#f4f6fa; border-radius:10px; margin:16px 0; }
+.writer-record { padding-bottom:15px; margin-bottom:16px; border-bottom:1px solid #e2e8f0; }
+.writer-record small { color:#64748b; }
+.writer-record h3 { margin:10px 0; overflow-wrap:anywhere; }
+@media (max-width:900px) {
+  .writer-grid { grid-template-columns:minmax(0,1fr); }
+  .writer-compare { grid-template-columns:1fr; }
+  .writer-compare>div { max-height:none; }
+}
+@media(max-width:520px){
+  .writer .panel { padding:14px; }
+  .writer-head { gap:6px; margin-bottom:14px; }
+  .writer-head .ant-btn,.writer-bottom .ant-btn { padding-inline:9px; }
+  .writer-tools .ant-btn, .writer-choose .ant-btn { padding-inline:2px; }
+  .writer-choose .ant-tabs-tab+.ant-tabs-tab { margin-left:15px; }
+  .writer-examples { padding:2px; }
+  .writer-examples section { padding-block:20px; }
+  .writer-placement { grid-template-columns:75px minmax(0,1fr); }
+}

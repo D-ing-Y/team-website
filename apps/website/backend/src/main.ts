@@ -4,10 +4,11 @@ import { NestFactory } from '@nestjs/core';
 import { PublicController } from './public.controller.js';
 import { ActivationController, AdminController, SessionController } from './admin.controller.js';
 import { GeoController } from './geo/controller.js';
+import { WriterController } from './geo/writer.controller.js';
 import { Editor } from './editor.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
-@Module({ controllers: [PublicController, GeoController, SessionController, AdminController, ActivationController], providers: [Editor] })
+@Module({ controllers: [PublicController, GeoController, WriterController, SessionController, AdminController, ActivationController], providers: [Editor] })
 class AppModule {}
 
 async function bootstrap() {

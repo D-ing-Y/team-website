@@ -16,10 +16,12 @@ type SiteProps = {
   book?: GuideBook | null;
   section?: InfoKey;
   missing?: boolean;
+  activities?: ReactNode;
+  article?: boolean;
   children: ReactNode;
 };
 
-export function Site({ home, book, detail = false, preview = false, section = 'admissions', missing, children }: SiteProps) {
+export function Site({ home, book, detail = false, preview = false, section = 'admissions', missing, activities, article, children }: SiteProps) {
   const name = home?.name || '幼儿园';
   const logo = home?.logo ?? 'default';
   const custom = book?.pages.about?.guide?.items.find(i => i.kind === 'identity')?.values.color;
@@ -43,13 +45,14 @@ export function Site({ home, book, detail = false, preview = false, section = 'a
             alt="" width={56} height={54} unoptimized />}
           {name}
         </a>
-        <Navigation home={home} links={links} current={missing ? '' : detail ? '/' + section : '/'} />
+        <Navigation home={home} links={links} current={missing || article ? '' : detail ? '/' + section : '/'} />
         {badge && <span className="preview-tag">{badge}</span>}
       </header>
       <main id="main">{detail ? (
         <div className={section === 'admissions' ? 'reading' : 'chapter-shell wrap'}>
           <nav className="crumbs" aria-label="当前位置">
-            <a href="/">{home?.navHome || '首页'}</a><span aria-hidden="true">/</span>{missing ? '暂无公开内容' : label}
+            <a href="/">{home?.navHome || '首页'}</a><span aria-hidden="true">/</span>
+            {article ? <a href="/activities">园所动态</a> : missing ? '暂无公开内容' : label}
           </nav>
           {children}
           <div className="reading-links">
@@ -63,6 +66,7 @@ export function Site({ home, book, detail = false, preview = false, section = 'a
             <p className="wrap unavailable">首页暂时无法加载，请稍后<a href="/">重试</a>。</p>}
           {book ? <Overview book={book} preview={preview}/> : book === null &&
             <p className="wrap unavailable">园所资料暂时无法加载，请稍后<a href="/">重试</a>。</p>}
+          {activities}
           <div id="enrol" className={`wrap columns${home?.questions.length ? '' : ' single'}${home?.faqFirst ? ' reversed' : ''}`}>
             {children}
             {!!home?.questions.length && <Questions home={home} />}

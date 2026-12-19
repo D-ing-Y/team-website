@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+# Workbench credential downloads, including browser-renamed copies
+*.env
 *.pem
 *.key
 
@@ -35,3 +37,4 @@ worker.key
 site.json
 geo-public.crt
 **/private/admin-password
+**/private/activity-writer*.json

@@ -2,8 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Alert, Badge, Button, ConfigProvider, Empty, Skeleton, Spin, Tag } from 'antd';
 import {
-  AimOutlined, BarChartOutlined, CheckCircleOutlined, ExportOutlined, HomeOutlined, LogoutOutlined, PieChartOutlined, RadarChartOutlined,
-  ReloadOutlined, SlidersOutlined,
+  AimOutlined, BarChartOutlined, CheckCircleOutlined, ExportOutlined, FormOutlined, HomeOutlined,
+  LogoutOutlined, PieChartOutlined, RadarChartOutlined, ReloadOutlined, SlidersOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
 import Login, { type Credentials } from '../login';
@@ -118,6 +118,8 @@ const Dashboard = lazy(() => import('./Dashboard'));
 const Mentions = lazy(() => import('./Mentions'));
 const Brands = lazy(() => import('./Brands'));
 const Management = lazy(() => import('./Management'));
+const Writer = lazy(() => import('./Writer'));
+const writing = { path: '/admin/geo?tab=writer', label: '内容优化', icon: <FormOutlined />, Page: Writer };
 const publication = { path: '/admin/publication', label: '发布检查', icon: <CheckCircleOutlined />, Page: Publication };
 const analysis = [
   { path: '/admin/dashboard', label: '数据总览', icon: <PieChartOutlined />, Page: Dashboard },
@@ -125,7 +127,9 @@ const analysis = [
   { path: '/admin/brands', label: '品牌对比', icon: <BarChartOutlined />, Page: Brands },
   { path: '/admin/geo', label: 'GEO管理', icon: <SlidersOutlined />, Page: Management },
 ];
-const current = analysis.find(item => item.path === location.pathname.replace(/\/$/, '')) ?? publication;
+const path = location.pathname.replace(/\/$/, '');
+const current = path === '/admin/geo' && new URLSearchParams(location.search).get('tab') === 'writer'
+  ? writing : analysis.find(item => item.path === path) ?? publication;
 function navLink(item: typeof current) {
   return <a key={item.path} href={item.path} aria-current={current === item ? 'page' : undefined}>
     {item.icon}{item.label}
@@ -220,6 +224,7 @@ function Workbench() {
           <small>数据分析</small>
           {analysis.map(navLink)}
           <small>内容管理</small>
+          {navLink(writing)}
           {navLink(publication)}
           <a href="/"><HomeOutlined />返回官网</a>
           <Button type="text" loading={busy} icon={<LogoutOutlined />} onClick={() => void authenticate()}>退出</Button>

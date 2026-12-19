@@ -24,7 +24,9 @@ export async function image(db: Pool | PoolClient, id: string, draft = false) {
   const allowed = draft ? `SELECT id FROM evidence.source s WHERE id=$1 AND object_key=$2
     AND evidence.is_public_at(s, statement_timestamp())` :
     `SELECT m.source_id FROM web.servable_media m JOIN web.servable_page p USING (page_id, revision_id)
-      WHERE p.path=ANY($3::text[])
+      WHERE (p.path=ANY($3::text[]) OR (p.page_type='article'
+        AND p.path ~ '^/activities/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+        AND p.body->'blocks'->0->>'type'='activity'))
       AND NOT (p.body->'blocks' @> '[{"type":"guide","visible":false}]'::jsonb)
       AND m.source_id=$1 AND m.object_key=$2`;
   const args = [id, `site/${id}.webp`];

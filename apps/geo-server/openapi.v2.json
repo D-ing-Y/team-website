@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "GEO 检测中心",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "description": "独立部署。客户由服务凭证确定，运维操作仅限管理员会话。任务号是客户范围内的请求 UUID。"
   },
   "security": [
@@ -261,6 +261,108 @@
           "requestId"
         ],
         "additionalProperties": false
+      },
+      "Customer": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\p{C}]+$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "disabled"
+            ]
+          },
+          "allowedIps": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "ipv4",
+              "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 2147483647
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "production",
+              "development"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "credentialIssuedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "credentialActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "allowedIps",
+          "version",
+          "kind",
+          "id",
+          "createdAt",
+          "credentialIssuedAt",
+          "credentialActive"
+        ],
+        "additionalProperties": false
+      },
+      "IssuedCredential": {
+        "type": "object",
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/Customer"
+          },
+          "apiKey": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "仅签发时返回一次。工作台后端专用，请安全保管。"
+          }
+        },
+        "required": [
+          "customer",
+          "apiKey"
+        ],
+        "additionalProperties": false
+      },
+      "CredentialAction": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
       }
     }
   },
@@ -279,7 +381,7 @@
     },
     "/v2/platforms": {
       "get": {
-        "summary": "脱敏可用性，桌面采集器按实时连接状态，容器网页平台保留最近十分钟就绪状态",
+        "summary": "脱敏可用性，暂停接入时全部不可用。桌面采集器按实时连接状态，容器网页平台保留最近十分钟就绪状态",
         "parameters": [
           {
             "in": "header",
@@ -337,10 +439,10 @@
             }
           },
           "401": {
-            "description": "服务凭证无效"
+            "description": "服务凭证无效或客户已停用"
           },
           "403": {
-            "description": "工作台客户不匹配"
+            "description": "工作台身份或来源不符，或客户已暂停新检测"
           }
         }
       }
@@ -385,10 +487,10 @@
             "description": "无效请求"
           },
           "401": {
-            "description": "服务凭证无效"
+            "description": "服务凭证无效或客户已停用"
           },
           "403": {
-            "description": "工作台客户不匹配"
+            "description": "工作台身份或来源不符，或客户已暂停新检测"
           },
           "409": {
             "description": "平台不可用、有运行中的任务或请求编号冲突"
@@ -432,10 +534,10 @@
             }
           },
           "401": {
-            "description": "服务凭证无效"
+            "description": "服务凭证无效或客户已停用"
           },
           "403": {
-            "description": "工作台客户不匹配"
+            "description": "工作台身份或来源不符，或客户已暂停新检测"
           },
           "404": {
             "description": "不存在或不属于当前客户"
@@ -491,10 +593,10 @@
             }
           },
           "401": {
-            "description": "服务凭证无效"
+            "description": "服务凭证无效或客户已停用"
           },
           "403": {
-            "description": "工作台客户不匹配"
+            "description": "工作台身份或来源不符，或客户已暂停新检测"
           },
           "404": {
             "description": "任务不存在"
@@ -833,6 +935,327 @@
           },
           "404": {
             "description": "无权查看、已过期或不存在"
+          }
+        }
+      }
+    },
+    "/ops/customers": {
+      "get": {
+        "summary": "客户和凭证状态，不返回凭证或摘要",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "客户列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "customers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Customer"
+                      }
+                    }
+                  },
+                  "required": [
+                    "customers"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      },
+      "post": {
+        "summary": "创建正式或开发客户并签发第一份凭证",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\p{C}]+$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "production",
+                      "development"
+                    ]
+                  },
+                  "allowedIps": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "ipv4",
+                      "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind",
+                  "allowedIps"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "请立即保存配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "客户资料无效"
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          }
+        }
+      }
+    },
+    "/ops/customers/{id}": {
+      "put": {
+        "summary": "按版本更新客户。暂停可补取和确认，停用禁止全部服务访问。来源列表为空时只沿用网络限制",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\p{C}]+$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "paused",
+                      "disabled"
+                    ]
+                  },
+                  "allowedIps": {
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "ipv4",
+                      "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$"
+                    }
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": [
+                  "name",
+                  "status",
+                  "allowedIps",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "客户资料",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "客户资料或版本无效"
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "404": {
+            "description": "客户不存在"
+          },
+          "409": {
+            "description": "客户已被修改或没有可撤销的凭证"
+          }
+        }
+      }
+    },
+    "/ops/customers/{id}/credentials": {
+      "post": {
+        "summary": "签发或轮换凭证，原凭证立即失效，不改变客户状态",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "请立即保存配置",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "客户资料或版本无效"
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "404": {
+            "description": "客户不存在"
+          },
+          "409": {
+            "description": "客户已被修改或没有可撤销的凭证"
+          }
+        }
+      }
+    },
+    "/ops/customers/{id}/revoke": {
+      "post": {
+        "summary": "撤销当前凭证，保留客户和历史用量",
+        "security": [
+          {
+            "adminSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CredentialAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新后的客户资料",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Customer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "客户资料或版本无效"
+          },
+          "401": {
+            "description": "未登录或会话已过期"
+          },
+          "403": {
+            "description": "来源无效"
+          },
+          "404": {
+            "description": "客户不存在"
+          },
+          "409": {
+            "description": "客户已被修改或没有可撤销的凭证"
           }
         }
       }
@@ -2290,11 +2713,22 @@
               ]
             },
             "in": "query"
+          },
+          {
+            "name": "kind",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "production",
+                "development"
+              ]
+            },
+            "in": "query"
           }
         ],
         "responses": {
           "200": {
-            "description": "有效与无效次数",
+            "description": "全部客户选项与匹配条件的有效和无效次数",
             "content": {
               "application/json": {
                 "schema": {
@@ -2310,11 +2744,19 @@
                           },
                           "name": {
                             "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "production",
+                              "development"
+                            ]
                           }
                         },
                         "required": [
                           "id",
-                          "name"
+                          "name",
+                          "kind"
                         ],
                         "additionalProperties": false
                       }
@@ -2333,6 +2775,13 @@
                           },
                           "customerName": {
                             "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "production",
+                              "development"
+                            ]
                           },
                           "platform": {
                             "type": "string",
@@ -2362,6 +2811,7 @@
                           "day",
                           "customerId",
                           "customerName",
+                          "kind",
                           "platform",
                           "valid",
                           "failed",
@@ -2379,6 +2829,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "统计条件无效"
           },
           "401": {
             "description": "未登录或会话已过期"

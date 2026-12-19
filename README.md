@@ -1,12 +1,24 @@
 # team-website
 
-这是四人协作开发的单园官网。首页从园所介绍、班级与课程、师资团队、园所环境、一日生活、招生简章和联系与参观中提取内容。园方可在[官网工作台](docs/admin.md)按栏目改图文、保存草稿、预览、发布、隐藏或恢复历史版本。第一阶段复用[现有五张业务表](docs/database.md)。开发前请阅读[四人协作与验收](docs/development.md)和[技术选型](TECH_STACK.md)。使用 Agent 时遵循[仓库约定](AGENTS.md)。
+**第一次接手项目，请从[开发交接与架构导读](docs/ONBOARDING.md)开始。** 导读包含三端架构图、官网发布和 GEO 检测流程、代码入口以及可复制给 Agent 的任务模板。
 
-独立的 GEO 工作台供主管理员管理问题、发起检测、分析回答。云端 GEO 站负责设备登记、调度、定向试问和客户用量统计。各平台网页登录与人工验证留在对应的 Windows 采集机。
+同一仓库维护三个独立发布单元。园方在[官网与工作台](docs/admin.md)编辑和发布单园官网内容，主管理员还可管理问题、发起检测、分析回答。Linux GEO 服务负责设备登记、调度和客户用量统计。Windows 采集端负责网页登录、采集和人工验证。
 
-开发前请阅读[协作与验收](docs/development.md)、[技术选型](TECH_STACK.md)和[仓库约定](AGENTS.md)。
+开工前阅读[仓库约定](AGENTS.md)、[分工与验收](docs/development.md)、[技术选型](TECH_STACK.md)及目标目录的 `AGENTS.md`。已有旧版副本先看[目录和配置迁移](docs/geo-repository.md#从旧目录升级本地副本)。
 
 工作台可选 DeepSeek、豆包、千问、腾讯元宝、Kimi 和百度文心，每批最多 10 题、60 项。实际可选平台取决于检测站连接情况。DeepSeek 使用官方 API。
+
+## 开发工作台连接云端 GEO
+
+正在功能分支上开发的同事，请按[更新代码和接入云端 GEO 操作说明](docs/geo-cloud-quickstart.md)同步主线、配置和验证。
+
+1. 新副本先在仓库根目录运行 `bash scripts/init-env.sh`。已有 `apps/website/.env` 可跳过。
+2. 在 `apps/website/.env` 中填入管理员给你的 `GEO_CUSTOMER_ID` 和 `GEO_API_KEY`，保留其他配置。两项留空可单独开发官网。
+3. 沿用平时的 Docker 启动命令。例如在 `apps/website` 下运行 `docker compose up -d --build`。用本地主管理员登录 [GEO管理](http://127.0.0.1:8080/admin/geo)，查看可用平台。自定义端口以 `WEB_PORT` 为准。
+
+工作台已配好云端地址和公开证书。开发机无需另装联调包、检测站或 Windows 采集端。旧配置迁移、网络放行和换发凭证见 [Docker 手册](docs/DOCKER.md#连接云端-geo)。
+
+## 采集机配置
 
 [Windows 采集端](docs/geo-installer.md)安装后双击桌面上的「联问 GEO 采集端」。在「平台管理」中打开专用浏览器完成登录，保存选择后点击「开始接收任务」。客户端主动连接云端，浏览器接口只监听本机。管理员在云端「采集管理」查看各平台可用和空闲的采集机，登记后续设备或点设备旁的「测试」。下方 Docker 环境独立运行。
 
@@ -18,7 +30,7 @@
 | GEO 检测站 | [apps/geo-server](apps/geo-server/) | `node scripts/pack-services.mjs geo ../release/geo v1` |
 | Windows 采集端 | [apps/geo-worker](apps/geo-worker/) | `node scripts/pack-windows.mjs ../release/windows`，再[构建桌面安装包](docs/geo-installer.md#从源代码构建) |
 
-共享类型和工具位于 [packages](packages/)。命令从仓库根目录执行，输出到新目录。升级旧副本前先按[配置迁移说明](docs/geo-repository.md#从旧目录升级本地副本)核对环境文件和项目名，保留原卷。
+共享类型和工具位于 [packages](packages/)。上表是发布打包命令，从仓库根目录执行，输出到新目录。日常开发可直接按下方说明启动官网或本机联调环境。
 
 ## 独立交付
 
@@ -27,6 +39,10 @@
 按[三端独立部署](docs/geo-release.md)从同一仓库分别打包。客户仅接收官网和工作台应用镜像、部署清单与本园配置。Linux GEO 端和 Windows 采集端单独升级。Windows 主动发起加密连接。
 
 ## 本机启动官网工作台和 GEO 检测站
+
+仅在需要同时开发本机检测站时使用以下流程。请使用单独的工作副本和项目名，避免混用云端凭证与本机配对配置。
+
+维护人员登录检测中心后进入[客户接入](docs/geo-dashboard.md#客户接入)，可为园所或开发者签发独立工作台凭证、设置来源 IPv4、暂停接入和查询分类用量。配置文件只在签发时提供。仅通过受控渠道交付给对应的工作台部署人员。
 
 使用 Node.js 24、Git、Docker Engine 或 Docker Desktop、Compose 2.32 及以上版本、Bash 和 OpenSSL。Windows 可在 WSL2 中运行。命令均从仓库根目录执行。已有环境先核对 Docker 项目名和端口，按[升级步骤](docs/geo-dashboard.md)备份并确认没有在途任务。
 
@@ -50,9 +66,13 @@ GEO 工作台与官网后台共用主管理员账号和会话，菜单和页面�
 | [品牌对比](http://127.0.0.1:8080/admin/brands) | 比较各品牌分平台提及率、合计推荐位和每日趋势 |
 | [独立 GEO 维护站](http://127.0.0.1:3001/) | 仅限管理员 DingYi 登录，初始密码保存在本机 `apps/geo-server/.env` 的 `GEO_ADMIN_PASSWORD` 中 |
 | [官网后台](http://127.0.0.1:8080/admin/) | 账号管理、官网内容编辑、预览和发布 |
-| [发布检查](http://127.0.0.1:8080/admin/publication) | 刷新并核对官网上已发布的招生简章 |
+| [发布检查](http://127.0.0.1:8080/admin/publication) | 主管理员登录后核对已发布简章。匿名检查可从官网后台登录页进入 |
 
 官网入口使用 `WEB_PORT`，默认 8080。如将 WEB_PORT 设为 8082，可直接打开 [GEO管理](http://127.0.0.1:8082/admin/geo) 和[数据总览](http://127.0.0.1:8082/admin/dashboard)。管理员需要先在独立站配置平台，首次联调请选一个可用平台和一个虚构问题。使用原版浏览器时，三个网页平台均支持在维护站通过 noVNC 接管。千问使用夸克扩展时，由管理员在专用夸克窗口操作。检测中出现验证时，由管理员在十分钟窗口内处理，工作台继续显示检测进度。详情见[操作、用量与验收](docs/geo-dashboard.md)。
+
+### GEO 工作台的内容优化
+
+主管理员在 `/admin/geo?tab=writer` 输入主题，一次生成家长解读稿和公众号纪实稿。选稿、核对后可发布到官网「园所动态」。[启用写作、试用和回退](docs/geo-writer.md)只涉及园方站，模型密钥和写作规则由部署负责人单独挂载。
 
 ## 单独启动官网和内容管理后台
 
@@ -74,7 +94,7 @@ docker compose --project-directory apps/website --env-file apps/website/.env exe
 
 ## 开发与维护
 
-基础官网开发可运行 `docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.dev.yaml up --build --watch`。进行 GEO 联调时保持使用两套对应的 Compose 文件和项目名，避免用基础启动命令替换运行中的集成服务。
+官网开发和云端 GEO 接入均可运行 `docker compose --project-directory apps/website --env-file apps/website/.env -f apps/website/compose.yaml -f apps/website/compose.dev.yaml up --build --watch`。本机双站联调时保持使用两套对应的 Compose 文件和项目名。
 
 - [Docker 操作手册](docs/DOCKER.md)
 - [请求路径与系统架构](docs/architecture.md)

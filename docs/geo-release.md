@@ -39,6 +39,8 @@ node scripts/check-release.mjs ../release/customer ../release/geo ../release/win
 
 ## 客户包 customer
 
+需要写作时仅在客户包保留 `compose.writer.yaml`，配置 `WRITER_CONFIG` 指向另行交接的私有文件，在原有 Compose 命令中追加 `-f compose.writer.yaml`。详见[内容优化的部署与复验](geo-writer.md)。检测站和采集端无此文件。
+
 包含官网、工作台静态站、网关、后台 API、迁移和数据库配置。collector 复用后台镜像，负责提交问题、查询进度、落库及确认。它没有浏览器平台的登录能力。
 
 1. 在受控目录按 `.env.example` 建立权限 600 的 `.env`。数据库使用独立随机密码。设置园名、端口、客户 ID、客户服务凭证及 `GEO_API_BASE_URL`。地址只填 HTTPS 源，例如 `https://geo.example.org:18443`，不要附加路径。
@@ -57,11 +59,13 @@ docker compose -p garden exec -T backend node dist/invite-admin.js init https://
 
 服务为 storage、migrate、api。浏览器在 Windows 上运行。API 通过原生设备通道调度五个网页平台，DeepSeek 仍由 API 调用。管理员在回环地址管理，公网入口仅转发设备升级请求与客户接口。
 
-- 在云端按模板独立生成数据库密码和 32 字节随机十六进制 `VAULT_SECRET`。保存原库与原密钥配对备份。设置与客户包相同的客户 UUID，`GEO_SERVICE_DIGEST` 填客户凭证原文（64 个小写十六进制字符，不含换行）的 SHA-256 十六进制摘要。
+- 在云端按模板独立生成数据库密码和 32 字节随机十六进制 `VAULT_SECRET`。保存原库与原密钥配对备份。首次部署设置与客户包相同的客户 UUID，`GEO_SERVICE_DIGEST` 填客户凭证原文（64 个小写十六进制字符，不含换行）的 SHA-256 十六进制摘要。升级至迁移 004 后已有客户凭证、名称和状态只通过[客户接入](geo-dashboard.md#客户接入)管理，旧配置不会重置密钥。
 - `GEO_ADMIN_DIGEST` 是独立随机管理员密码的摘要。`GEO_DEVICE_DIGEST` 是首台设备令牌的摘要。管理员密码、客户凭证、本机 worker.key 和设备令牌分开管理。只将各自所需的凭证交付相应一端，绝不把 worker.key 复制到云端。云模式不设置 `GEO_NATIVE_KEY_FILE`。
 - 使用示例入口时 `GEO_ADMIN_PORT=13001`。令 `GEO_EDGE_UID`、`GEO_EDGE_GID` 等于持有 TLS 文件的非特权操作员 UID 和 GID。证书链为 `tls/server.crt`，私钥为 `tls/server.key`，仅操作员可读取私钥。确保证书匹配公网域名或 IP 并按期更新。复制 `edge.conf.example` 为 `edge.conf`，把两处示例地址分别换成 Windows 出口和客户工作台出口。仅在授权后于云防火墙和系统防火墙允许这些来源的 TCP 18443。改变入口端口时同步更新客户端地址。
 - 通过 `docker compose -p geo-cloud -f compose.yaml -f compose.edge.yaml up -d --no-build --wait` 启动。示例入口用 Linux host 网络连接本机 13001。若由现有 HTTPS 网关终止 TLS，可仅启用基础清单，并为设备路径启用 WebSocket 升级及足够的空闲超时。不要代理整个管理站。
 - 在主机上检查 `curl -fsS http://127.0.0.1:13001/health`。外部请求 `/ops/session` 应返回 404。客户来源无凭证访问 `/v2/platforms` 应返回 401。
+
+**按客户限制来源。** API 默认只识别 TCP 对端 IPv4。直连工作台保持 `GEO_TRUSTED_PROXY_IP` 为空。网关转发时，须先核实 API 容器所见的专用网关地址，确保只有该网关能通过此地址访问 API。旧网关在 `/v2/` 位置补上 `proxy_set_header X-Real-IP $remote_addr;`，覆盖请求自带的同名头。确认生效后，在服务端把 `GEO_TRUSTED_PROXY_IP` 设置为这个直连网关的单个 IPv4，重建 API。仅信任该跳覆盖的单个 IPv4，不接受 X-Forwarded-For。无法保证专用来源时不要启用代理信任，继续使用边缘白名单。更换网关网络或迁移宿主机后再次核实。客户列表中的允许来源不自动修改防火墙、Nginx 或 Windows 设备授权。
 
 ## Windows 包 windows
 

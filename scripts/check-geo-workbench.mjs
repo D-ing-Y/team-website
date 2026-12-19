@@ -139,6 +139,21 @@ try {
   assert.equal(await sixth.getAttribute('aria-pressed'), 'true');
   await page.locator('h1').click();
   await checkPrivacy();
+
+  // Writing and detection share /admin/geo. Navigation must never start a second run.
+  await page.setViewportSize({ width:390, height:844 });
+  const nav = page.getByRole('navigation', { name:'官网工作台' });
+  const active = nav.locator('[aria-current="page"]');
+  assert.equal(await active.getAttribute('href'), '/admin/brands');
+  assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await nav.getByRole('link', { name:/内容优化/ }).click();
+  await page.getByRole('heading', { name:'内容优化' }).waitFor();
+  assert.equal(await active.getAttribute('href'), '/admin/geo?tab=writer');
+  await nav.getByRole('link', { name:/GEO管理/ }).click();
+  await text('已结束');
+  assert.equal(await active.getAttribute('href'), '/admin/geo');
+  assert.equal(await page.locator('.estimate').innerText(), '最多计 10 次');
+  for (const option of options) assert.ok(await option.isChecked());
   assert.equal(submissions.length, 1);
   await button(/退\s*出/);
   await page.locator('input[name=username]').waitFor();
@@ -148,7 +163,7 @@ try {
   await page.locator('input[name=username]').waitFor();
   assert.equal(await page.locator('.geo').count(), 0);
   assert.deepEqual(errors, []);
-  console.log('官网工作台浏览器验收通过，管理员登录和退出、空状态、保存与刷新、手动提交、千问等待与刷新恢复、历史 9/10、候选来源、提及率、品牌对比、筛选、导出、打印和原话均正常');
+  console.log('官网工作台浏览器验收通过，管理员登录和退出、空状态、保存与刷新、手动提交、千问等待与刷新恢复、历史 9/10、候选来源、提及率、品牌对比、筛选、导出、打印、原话和移动端切换内容优化与 GEO管理均正常');
 } finally {
   await browser.close();
 }

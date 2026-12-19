@@ -27,6 +27,14 @@ COPY --chown=node:node database/migrations ./database/migrations
 COPY --chown=node:node database/seeds ./database/seeds
 CMD ["node", "scripts/migrate.mjs"]
 
-FROM production-deps AS runtime
+FROM production-deps AS application
 COPY --from=build --chown=node:node /app/dist ./dist
 CMD ["node", "dist/main.js"]
+
+# Docker Desktop 无法稳定读取云同步目录中的挂载文件。仅云端同步镜像带这张公开证书。
+FROM application AS cloud-collector
+COPY --chmod=0444 deploy/geo-cloud.crt /run/geo-cloud.crt
+ENV NODE_EXTRA_CA_CERTS=/run/geo-cloud.crt
+RUN node -e "if (require('node:tls').getCACertificates('extra').length !== 1) throw Error('GEO certificate not loaded')"
+
+FROM application AS runtime

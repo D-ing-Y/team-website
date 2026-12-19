@@ -366,6 +366,136 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/GeoForbidden' }
         '503': { description: 账号服务暂不可用 }
+  /api/geo/writer:
+    get:
+      security: [{ session: [] }]
+      summary: 主管理员读取写作可用状态、图库和最近的稿件，按 page 翻页，不返回生成配置
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+      responses:
+        '200':
+          description: 每页 20 篇，未配置生成服务时仍可维护旧稿
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ready: { type: boolean }
+                  more: { type: boolean }
+                  images: { type: array, items: { $ref: '#/components/schemas/Asset' } }
+                  articles: { type: array, items: { $ref: '#/components/schemas/StoryRecord' } }
+        '400': { description: 页码无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+  /api/geo/writer/generate:
+    post:
+      security: [{ session: [] }]
+      summary: 根据同一份素材输出两份候选稿，不自动保存或发布，不创建检测任务
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [topic]
+              properties:
+                topic: { type: string, maxLength: 100 }
+                plan: { type: string, maxLength: 16000 }
+                record: { type: string, maxLength: 12000 }
+                notes: { type: string, maxLength: 4000 }
+                images: { type: array, maxItems: 6, uniqueItems: true, items: { type: string, format: uuid } }
+                allowImages: { type: boolean, description: 提供照片时须确认允许用于模型处理 }
+      responses:
+        '200':
+          description: 按家长解读、公众号纪实顺序返回两篇，每篇包含编辑参考
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  drafts:
+                    type: array
+                    minItems: 2
+                    maxItems: 2
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/Story' }
+                        - type: object
+                          properties:
+                            titles: { type: array, items: { type: string } }
+                            tags: { type: array, items: { type: string } }
+                            facts: { type: array, items: { type: string } }
+                            questions: { type: array, items: { type: string } }
+                            checks: { type: array, items: { type: string } }
+        '400': { description: 材料或照片授权无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '429': { description: 生成任务繁忙 }
+        '502': { description: 模型未返回可用双稿 }
+        '503': { description: 生成服务未就绪 }
+        '504': { description: 生成超时 }
+  /api/geo/writer/articles/{id}:
+    put:
+      security: [{ session: [] }]
+      summary: 维护一篇选定稿，首次使用新 UUID 和 base=0、live=null。上线须人工确认
+      parameters:
+        - { $ref: '#/components/parameters/Editor' }
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, base, live]
+              properties:
+                action: { type: string, enum: [save, publish, withdraw] }
+                reviewed: { type: boolean }
+                base: { type: integer, minimum: 0 }
+                live: { type: integer, nullable: true }
+                value: { $ref: '#/components/schemas/Story' }
+      responses:
+        '200':
+          description: 最新稿和当前上线版本，下架只清空上线指针
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StoryRecord' }
+        '400': { description: 未确认发布，稿件字段或图片授权不合规 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '409': { description: 页面已变化或已有未知格式 }
+  /api/activities:
+    get:
+      summary: 已公开的园所动态，按发布时间倒序
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: category, schema: { type: string, enum: [review, notice, insight] } }
+      responses:
+        '200':
+          description: 每页最多 12 篇
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  more: { type: boolean }
+                  articles: { type: array, items: { $ref: '#/components/schemas/PublicStory' } }
+        '400': { description: 页码或分类无效 }
+        '503': { description: 暂时不可用 }
+  /api/activities/{id}:
+    get:
+      summary: 单篇上线稿，无授权照片已过滤
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 当前公开版本
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicStory' }
+        '404': { description: 尚未发布或已下架 }
+        '503': { description: 暂时不可用 }
   /api/geo/overview:
     get:
       security: [{ session: [] }]
@@ -623,6 +753,40 @@ components:
         image/webp:
           schema: { type: string, format: binary }
   schemas:
+    Story:
+      type: object
+      required: [category, title, summary, body, photos]
+      properties:
+        category: { type: string, enum: [review, notice, insight] }
+        title: { type: string, maxLength: 100 }
+        summary: { type: string, maxLength: 320 }
+        body: { type: string, maxLength: 12000, description: 纯文本，空行分段 }
+        photos:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [id, after, caption, alt]
+            properties:
+              id: { type: string, format: uuid }
+              after: { type: integer, minimum: 1, description: 放在第几段后 }
+              caption: { type: string, maxLength: 120 }
+              alt: { type: string, maxLength: 120 }
+    StoryRecord:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        live: { type: integer, nullable: true }
+        updated: { type: string, format: date-time }
+        value: { $ref: '#/components/schemas/Story' }
+    PublicStory:
+      allOf:
+        - { $ref: '#/components/schemas/Story' }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            published: { type: string, format: date-time }
     Username: { type: string, pattern: '^[A-Za-z][A-Za-z0-9_-]{2,31}$' }
     NewPassword: { type: string, format: password, minLength: 12, maxLength: 128 }
     Asset:

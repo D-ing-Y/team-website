@@ -28,6 +28,40 @@ export interface Admissions {
 
 export type InfoKey = 'about' | 'programs' | 'team' | 'campus' | 'day' | 'visit' | 'admissions';
 export type PageKey = 'home' | InfoKey;
+export type StoryCategory = 'review' | 'notice' | 'insight';
+export type StoryPhoto = { id: string; after: number; caption: string; alt: string };
+export interface Story {
+  category: StoryCategory;
+  title: string;
+  summary: string;
+  body: string;
+  photos: StoryPhoto[];
+}
+export interface WritingInput {
+  topic: string;
+  plan?: string;
+  record?: string;
+  notes?: string;
+  images?: string[];
+  allowImages?: boolean;
+}
+export interface WritingDraft extends Story {
+  titles: string[];
+  facts: string[];
+  questions: string[];
+  tags: string[];
+  checks: string[];
+}
+export interface StoryRecord {
+  id: string;
+  version: number;
+  live: number | null;
+  updated: string;
+  value: Story;
+}
+export type WriterDesk = { ready: boolean; images: Asset[]; articles: StoryRecord[]; more: boolean };
+export type PublicStory = Story & { id: string; published: string };
+export type StoryFeed = { articles: PublicStory[]; more: boolean };
 export interface GuideItem {
   kind: string;
   values: Record<string, string>;

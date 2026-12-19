@@ -24,14 +24,18 @@ docs/          运维手册与客户接口
 1. 在原工作目录执行 `docker compose ls -a`，核对两个项目名、现有数据卷并备份。已部署的独立发布包沿用原目录和配置。
 2. 旧版根目录 `.env` 对应 `apps/website/.env`，旧 `geo-qa/.env` 对应 `apps/geo-server/.env`。只在受控机器上将原配置复制到尚不存在的新位置，权限设为 600。初始化脚本发现旧文件时会提示迁移。禁止覆盖新配置、重新生成已有数据库密码或密钥。
 3. 在 `apps/website/.env` 中设置原 `COMPOSE_PROJECT_NAME`。以前未设置时也要填写实际旧项目名，否则 Compose 可能使用名为 website 的新项目。原检测站项目名通过 `GEO_QA_PROJECT` 传给启动脚本，默认 `yqt-lianwen`。核对原 `GEO_NETWORK` 和端口。
-4. 确认官网数据库、图片、账号三个卷仍指向旧项目。仅启用后台可用 `bash scripts/init-env.sh --enable-admin`。对接云端 GEO 用 `bash scripts/init-env.sh --enable-geo` 补齐本地密钥，按客户包说明补齐服务信息。本机配对用 `bash scripts/init-geo.sh`。已有账号不需要重新激活。
+4. 确认官网数据库、图片、账号三个卷仍指向旧项目。仅启用后台可用 `bash scripts/init-env.sh --enable-admin`。[连接云端 GEO](DOCKER.md#连接云端-geo)只需在工作台配置中填入个人客户编号和密钥。仅当旧副本缺少编辑、采集或转发密钥时运行 `bash scripts/init-env.sh --enable-geo`。本机配对在独立副本运行 `bash scripts/init-geo.sh`。已有账号不需要重新激活。
 5. 按 [Docker 手册](DOCKER.md)检查配置再启动。Windows 旧版迁移使用安装器的「沿用」选项，保留原 data 目录、浏览器资料与设备身份。不要在两台电脑上共用同一套设备凭证。
+
+## 独立的园方写作功能
+
+[内容优化](geo-writer.md)使用园方 `admin`、`backend` 和 `frontend`。写作与检测各自使用独立凭据，写作不进入 `collector`、`/v2/*`、检测计次或采集机。客户包只增加可选的 `compose.writer.yaml` 和空路径变量，配置文件由部署负责人另行保管。
 
 ## 一道问题经过哪些代码
 
 | 环节 | 代码入口 | 职责 |
 | --- | --- | --- |
-| 官网与工作台 | [apps/website/frontend/app/](../apps/website/frontend/app/)、[apps/website/admin/src/geo/](../apps/website/admin/src/geo/)、[apps/website/deploy/nginx.conf](../apps/website/deploy/nginx.conf) | 官网展示公开内容。工作台的 `Management.tsx`、`History.tsx`、`Dashboard.tsx` 负责问题与平台、检测详情、统计分析。浏览器只调用同源 [`/api/geo/*`](openapi.yaml)。 |
+| 官网与工作台 | [apps/website/frontend/app/](../apps/website/frontend/app/)、[apps/website/admin/src/geo/](../apps/website/admin/src/geo/)、[apps/website/deploy/nginx.conf](../apps/website/deploy/nginx.conf) | 官网展示公开内容。工作台的 `Management.tsx`、`History.tsx` 负责检测设置和历史，`Dashboard.tsx`、`Mentions.tsx`、`Brands.tsx` 展示总览、提及率和品牌对比。浏览器通过同源 [`/api/geo/*`](openapi.yaml) 访问检测数据。 |
 | 工作台后台 | [apps/website/backend/src/geo/](../apps/website/backend/src/geo/)、[apps/website/database/migrations/](../apps/website/database/migrations/) | `controller.ts` 读取本园数据。单独的 `collector` 进程以 `collect.ts` 启动，用 `provider.ts` 和 `sync.ts` 查询可用性、提交任务、同步结果、写入园方数据库并确认收妥。 |
 | Linux GEO 系统 | [apps/geo-server/backend/main.ts](../apps/geo-server/backend/main.ts)、[apps/geo-server/frontend/ops/](../apps/geo-server/frontend/ops/)、[apps/geo-server/database/](../apps/geo-server/database/) | `managed.ts` 分离管理接口和[客户服务接口](../apps/geo-server/openapi.v2.json)。`site.ts` 和 `runs.ts` 分派各题，`device.ts` 选择可用采集机，`collectors.ts` 保存设备授权和执行记录，`ledger.ts` 记录任务与用量，`vault.ts` 管理加密密钥。DeepSeek 由 `backend/official/` 直接调用。 |
 | 设备通信 | [apps/geo-server/backend/device.ts](../apps/geo-server/backend/device.ts) ↔ [apps/geo-worker/connection/link.mjs](../apps/geo-worker/connection/link.mjs) | Windows 主动建立 WSS 连接，云端通过同一连接查询状态、下发问题和接收结果。工作台后台另走 HTTPS。两者分别使用设备凭证和客户凭证。 |

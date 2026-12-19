@@ -37,18 +37,23 @@ try {
   }
   await query(`GRANT USAGE ON SCHEMA public TO detection_reader,detection_writer;
     GRANT SELECT ON customers,service_credentials,detection_runs,detection_items,usage_records,result_payloads TO detection_reader;
+    GRANT SELECT, INSERT (id,name,kind,allowed_ips), UPDATE (name,enabled,paused,allowed_ips,version)
+      ON customers TO detection_writer;
+    GRANT SELECT (customer_id,created_at,revoked_at), INSERT (customer_id,digest), UPDATE (revoked_at)
+      ON service_credentials TO detection_writer;
     GRANT SELECT,INSERT,UPDATE ON detection_runs,detection_items,result_payloads TO detection_writer;
     GRANT SELECT ON collectors,collector_attempts TO detection_reader;
     GRANT SELECT,INSERT,UPDATE ON collectors,collector_attempts TO detection_writer;
     GRANT DELETE ON result_payloads TO detection_writer;
     GRANT SELECT,INSERT ON usage_records TO detection_writer`);
-  await query('INSERT INTO customers(id,name) VALUES ($1,$2) ON CONFLICT(id) DO UPDATE SET name=excluded.name',[id,name]);
-  // Rotation never reassigns or revives a revoked credential.
-  const old = (await query('SELECT customer_id,revoked_at FROM service_credentials WHERE digest=$1',[digest])).rows[0];
-  if (old && (old.customer_id !== id || old.revoked_at)) throw Error('credential mismatch');
-  if (!old) {
-    await query('UPDATE service_credentials SET revoked_at=now() WHERE customer_id=$1 AND revoked_at IS NULL',[id]);
+  // Configuration can bootstrap a new UUID only. An old local configuration must
+  // never undo console edits or rotate / restore a credential on restart.
+  const created = await query('INSERT INTO customers(id,name) VALUES ($1,$2) ON CONFLICT(id) DO NOTHING',[id,name]);
+  if (created.rowCount) {
     await query('INSERT INTO service_credentials(customer_id,digest) VALUES ($1,$2)',[id,digest]);
+  } else {
+    const collision = await query('SELECT 1 FROM service_credentials WHERE digest=$1 AND customer_id<>$2',[digest,id]);
+    if (collision.rowCount) throw Error('credential mismatch');
   }
   await query('COMMIT');
   console.log('独立 GEO 存储已就绪');

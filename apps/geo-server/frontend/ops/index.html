@@ -49,6 +49,7 @@
         <a href="#overview"><i data-icon="overview"></i>运行概览</a>
         <a href="#platforms"><i data-icon="platform"></i>平台管理</a>
         <a href="#tasks"><i data-icon="tasks"></i>检测任务</a>
+        <a href="#customers"><i data-icon="customers"></i>客户接入</a>
         <a href="#usage"><i data-icon="usage"></i>用量统计</a>
         <a href="#test"><i data-icon="test"></i>检测测试</a>
       </nav>
@@ -112,10 +113,33 @@
         </div>
       </section>
 
+      <section id="customers" hidden>
+        <div class="panel">
+          <div class="row">
+            <h2>客户列表 <small id="customer-count" role="status"></small></h2>
+            <button class="primary" id="new-customer"><i data-icon="add"></i>新建客户</button>
+          </div>
+          <p class="muted">每家园所、每位开发人员使用独立的客户 ID 和服务凭证。按客户 ID 统计用量。</p>
+          <div class="filters" id="customer-filters">
+            <input type="search" id="customer-search" aria-label="搜索客户" placeholder="搜索客户名称或 ID" autocomplete="off">
+            <select id="customer-type" aria-label="筛选客户类型">
+              <option value="">全部类型</option><option value="production">正式客户</option><option value="development">内部开发</option>
+            </select>
+            <select id="customer-state" aria-label="筛选接入状态">
+              <option value="">全部状态</option><option value="active">已启用</option><option value="paused">已暂停</option><option value="disabled">已停用</option>
+            </select>
+          </div>
+          <div id="customer-list"></div>
+        </div>
+      </section>
+
       <section id="usage" hidden>
         <div id="device-stats" class="panel" hidden><h2>今日设备运行统计</h2>
         <p class="muted">按北京时间统计已结束的执行记录，包含内部试问和续读。客户用量单独计次。</p><div id="stats"></div></div>
         <form class="panel filters" id="filters">
+          <label>客户类型<select id="usage-kind">
+            <option value="">全部类型</option><option value="production">正式客户</option><option value="development">内部开发</option>
+          </select></label>
           <label>客户<select id="customer"><option value="">全部客户</option></select></label>
           <label>平台<select id="platform"><option value="">全部平台</option></select></label>
           <label>开始日期<input type="date" required id="start"></label>
@@ -125,7 +149,7 @@
         <div class="indicators" id="totals"></div>
         <div class="panel">
           <div class="row"><h2>用量明细</h2><small>北京时间</small></div>
-          <p class="muted">每个问题在每个平台的完整、非空且经联网验证的回答计 1 次。内部测试不计入客户用量。</p>
+          <p class="muted">每个问题在每个平台的完整、非空且经联网验证的回答计 1 次。开发工作台的检测计入内部开发用量，维护站试问不计次。</p>
           <div id="breakdown"></div>
         </div>
       </section>
@@ -159,6 +183,49 @@
     </main>
   </div>
 
+  <dialog id="customer-editor" aria-labelledby="customer-title">
+    <div class="row">
+      <h2 id="customer-title"></h2>
+      <button id="close-customer" class="plain" aria-label="关闭"><i data-icon="x"></i></button>
+    </div>
+    <p class="muted" id="customer-meta"></p>
+    <form id="customer-form" autocomplete="off" hidden>
+      <label>客户名称<input id="customer-name" required maxlength="100" placeholder="如 星桥幼儿园、开发人员 A"></label>
+      <div class="row">
+        <label>客户类型<select id="customer-kind">
+          <option value="development">内部开发</option><option value="production">正式客户</option>
+        </select></label>
+        <label>接入状态<select id="customer-status">
+          <option value="active">已启用</option><option value="paused">已暂停</option><option value="disabled">已停用</option>
+        </select></label>
+      </div>
+      <p class="muted" id="customer-policy"></p>
+      <label for="customer-ips">允许来源 IPv4（选填）</label>
+      <textarea id="customer-ips" rows="3" spellcheck="false" placeholder="每行一个 IPv4 地址，最多 32 个" aria-describedby="ip-help"></textarea>
+      <p class="muted" id="ip-help">留空沿用网关规则。填写后仅允许所列地址接入，仍需防火墙和网关放行。经反向代理接入时，请先配置可信代理，否则请留空。</p>
+      <div class="actions">
+        <button type="button" class="cancel-customer">取消</button>
+        <button class="primary" id="save-customer"></button>
+      </div>
+    </form>
+    <div id="credential-confirm" hidden>
+      <p id="credential-warning"></p>
+      <div class="actions">
+        <button class="cancel-customer">取消</button>
+        <button id="confirm-credential"></button>
+      </div>
+    </div>
+    <div id="credential-result" hidden>
+      <p>凭证仅显示一次，关闭后无法再次查看。请妥善保存，只通过安全渠道交付给指定的部署人员。</p>
+      <label for="customer-config">工作台连接配置</label>
+      <textarea id="customer-config" readonly aria-label="工作台连接配置" autocomplete="off" spellcheck="false" rows="5"></textarea>
+      <div class="actions">
+        <button class="cancel-customer">完成</button>
+        <button id="download-credential" class="primary"><i data-icon="download"></i>下载 geo.env</button>
+      </div>
+    </div>
+    <p id="customer-error" role="alert" hidden></p>
+  </dialog>
   <dialog id="device-editor" aria-labelledby="device-title">
     <form id="device-form">
       <div class="row"><h2 id="device-title"></h2><button type="button" class="plain" id="cancel-device">取消</button></div>
