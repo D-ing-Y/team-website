@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compareBrands, dateRange, summarize } from '../dist/geo/metrics.js';
+import { brandSettings } from '../dist/geo/brand-settings.js';
 import { annotate, snapshot, customerResults } from '../dist/geo/outcomes.js';
 import { customerOwner, GeoAdminGuard, RelayGuard } from '../dist/geo/auth.js';
 import { submission, settings } from '../dist/geo/sync.js';
@@ -9,6 +10,21 @@ import { readFileSync } from 'node:fs';
 
 const dates = dateRange(3, Date.parse('2026-12-31T16:00:00Z'));
 const names = ['甲', '乙', '丙'];
+
+test('品牌名校验与原话匹配采用相同的归一化规则', () => {
+  const original = process.env.SITE_NAME;
+  process.env.SITE_NAME = '星空园';
+  try {
+    const validate = competitors => brandSettings({ version: 0, competitors }).competitors;
+    assert.deepEqual(validate([' 远山 ', '静水（北园）']), ['远山', '静水（北园）']);
+    for (const invalid of [['  '], ['星空园'], ['**星空园**'], ['ＡBc','abc'], ['远山｜东'], ['\u200b远山'],
+      ['远\n山'], ['\ud801'], ['👏'], [undefined], ['甲'.repeat(101)]]) assert.throws(() => validate(invalid));
+    assert.deepEqual(annotate('首推 **ABC** 和 Ｄｅｆ。', ['ＡＢＣ','def']).map(m => m.position), [undefined, undefined]);
+  } finally {
+    if (original === undefined) delete process.env.SITE_NAME;
+    else process.env.SITE_NAME = original;
+  }
+});
 const base = { day: dates[2], platform: 'deepseek', question: '问题一', citations: [], mentions: [] };
 
 test('Shanghai rollover, missing days, no mentions and no samples', () => {

@@ -3,6 +3,7 @@ import { Button, Empty, Select, Skeleton, Tooltip } from 'antd';
 import { CalendarOutlined, CheckOutlined, InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { labels, pct, platforms, useGeo, type Metrics, type Platform } from './data';
 import { NoResults } from './Analysis';
+import { BrandMonitor } from './BrandMonitor';
 import { PlatformPicker } from './PlatformPicker';
 import { PlatformIcon } from './Shared';
 import { Trend } from './Trend';
@@ -10,7 +11,7 @@ import './dashboard.css';
 import './brands.css';
 
 type Comparison = {
-  brand: string; start: string; end: string; total: number;
+  brand: string; version: number; start: string; end: string; total: number;
   ranking: (Metrics & { brand: string; platforms: (Metrics & { platform: Platform })[] })[];
   trend: { day: string; total: number; rates: (number | null)[] }[];
 };
@@ -93,7 +94,8 @@ export default function Brands() {
     {!result ? <Skeleton active paragraph={{ rows: 10 }} /> : !data ?
       <Empty description="品牌对比读取失败，请稍后重试"><Button onClick={() => refresh(n => n + 1)}>重新加载</Button></Empty> :
       <>
-        {names.length === 1 && <div className="brand-notice">目前仅监测本园。请在官网配置 GEO_COMPETITORS 中添加竞品并重新检测。</div>}
+        <BrandMonitor own={data.brand} competitors={names.slice(1)} version={data.version}
+          reload={() => refresh(n => n + 1)} />
         {!data.total ? <NoResults reset={filtered ? reset : undefined} /> : <>
           <Matrix data={data} />
           <section className="panel brand-lines">

@@ -45,6 +45,7 @@ GEO api
 | GET `/api/geo/overview`、`/api/geo/mentions`、`/api/geo/brands`、`/api/geo/answers` | backend 以 `geo_reader` 查询本园有效回答，生成总览、提及率分析、品牌对比和分页原话 |
 | GET `/api/geo/sentiment`、`/api/geo/citations`、`/api/geo/evidence` | backend 以 `geo_reader` 汇总本园情感与引用，按回答编号返回原话。情感页另用官网只读连接查询 `web.servable_page` 中已发布的园所资料，核对 AI 说法 |
 | GET / PUT `/api/geo/settings` | backend 读取共享草稿，collector 以版本号校验并写入设置 |
+| PUT `/api/geo/brands` | backend 鉴权并按白名单转发，collector 按客户和独立版本保存对比品牌。GET 返回当前版本。新批次记录名单快照，查询时按当前名单识别快照不同的有效原文，无需访问检测中心 |
 | GET `/api/geo/platforms` | collector 查询独立站 `GET /v2/platforms`，仅返回平台名和可用性 |
 | POST `/api/geo/runs` | collector 先保存本地批次并返回本地编号，后台再向 `POST /v2/runs` 提交请求编号、问题和平台 |
 | GET `/api/geo/runs`、`/api/geo/runs/{id}` | backend 按本园归属读取历史和详情，独立站离线仍可查 |

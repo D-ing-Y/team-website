@@ -1,4 +1,4 @@
-import { type Platform, type Mention } from './metrics.js';
+import { brandKey, type Platform, type Mention } from './metrics.js';
 
 export interface Batch {
   id: string;
@@ -13,21 +13,22 @@ export interface Batch {
 
 // Conservative local annotations. List order on its own does not prove a recommendation.
 export function annotate(answer: string, names: string[]): Mention[] {
-  const lines = answer.normalize('NFKC').replace(/[*_`]/g, '').split(/[。！？；\n]/);
+  const lines = answer.normalize('NFKC').replace(/[*_`]/g, '').toLowerCase().split(/[。！？；\n]/);
+  const labels = names.map(brandKey);
   const recommendation = /推荐|首选|优先考虑|优先选择/;
   const rankedList = /(?:推荐(?:榜单|排名|清单|名单)|推荐如下|推荐以下|以下.{0,12}推荐)/.test(answer);
-  return names.flatMap((brand): Mention[] => {
-    const label = brand.normalize('NFKC').replace(/[*_`]/g, '').toLowerCase();
+  return names.flatMap((brand, index): Mention[] => {
+    const label = labels[index];
     if (!label) return [];
-    const contexts = lines.filter(line => line.toLowerCase().includes(label));
+    const contexts = lines.filter(line => line.includes(label));
     if (!contexts.length) return [];
     let position: number | undefined;
     let positive = false, negative = false, neutral = false;
     for (const line of contexts) {
       const segments = line.split(/[,，]|但是|不过/);
-      const multiple = names.some(other => other !== brand && line.includes(other));
-      const clause = multiple ? segments.find(part => part.toLowerCase().includes(label)) ?? line : line;
-      if (names.some(other => other !== brand && clause.includes(other))) continue;
+      const multiple = labels.some(other => other !== label && line.includes(other));
+      const clause = multiple ? segments.find(part => part.includes(label)) ?? line : line;
+      if (labels.some(other => other !== label && clause.includes(other))) continue;
       const bad = /不(?:太|再|建议|值得)?推荐|不建议|不适合|较差|糟糕|投诉|不足|欠佳|有限|不满意|不理想/.test(clause);
       negative ||= bad;
       if (bad) continue;

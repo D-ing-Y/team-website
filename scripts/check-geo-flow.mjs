@@ -47,10 +47,15 @@ assert.equal(await sum(),start);
 console.log('管理员、服务凭证边界与内部试问隔离通过');
 // The internal collector must not accept browser traffic even on the Docker network.
 assert.equal((await fetch('http://collector:3000/api/geo/platforms')).status,403);
+const brandPath='/api/geo/brands';
+assert.equal((await fetch('http://collector:3000'+brandPath, {
+  method:'PUT', headers:{'content-type':'application/json'}, body:JSON.stringify({version:0,competitors:[]}),
+})).status,403);
 const checkDenied=async status=>{
   for(const path of ['session','overview','mentions','brands','sentiment','citations','evidence','answers','settings','platforms','runs','runs/'+randomUUID()])
     await call('/api/geo/'+path,'GET',null,status);
   await call('/api/geo/settings','PUT',items,status);
+  await call(brandPath,'PUT',{version:0,competitors:[]},status);
   await call('/api/geo/runs','POST',{...items,requestId:randomUUID()},status);
 };
 await checkDenied(401);
@@ -77,6 +82,9 @@ await call('/api/geo/settings','PUT',items,403,{origin:'https://example.invalid'
 await call('/api/geo/settings?customer_id=untrusted','GET',null,400);
 await call('/api/geo/settings','PUT',items,400,{'content-type':'text/plain'});
 await call('/api/geo/runs','POST',items,403,{'x-site-editor':''});
+for (const extra of [{origin:'https://example.invalid'},{'sec-fetch-site':'cross-site'},{'x-site-editor':''}])
+  await call(brandPath,'PUT',{version:0,competitors:[]},403,extra);
+await call(brandPath,'PUT',{version:0,competitors:[]},400,{'content-type':'text/plain'});
 console.log('工作台匿名、普通编辑、跨站写入、检测站会话与内部写入服务隔离通过');
 const s=await call('/api/geo/settings');
 const next=await call('/api/geo/settings','PUT',{...items,version:s.version});
@@ -115,6 +123,44 @@ await call('/v2/runs/'+payload.requestId,'GET',null,410,headers);
 await call('/v2/runs/'+payload.requestId+'/ack','POST',{},200,headers);
 assert.equal((await sum())-start,5);
 console.log('网关 → 客户提交 → 独立站 → 6 条原文回传 → 5 条有效统计与计次 → 清理与重复 ACK 通过');
+
+// The Kimi answer from the browser run was recorded before this brand was monitored.
+const initial=await call(brandPath);
+const original=initial.ranking.slice(1).map(row=>row.brand);
+const ten=['星澜天文馆', ...Array.from({length:9},(_,i)=>'虚构科技馆'+i)];
+const change={version:initial.version, competitors:ten};
+await call(brandPath+'?owner=other','PUT',change,400);
+for (const body of [
+  {competitors:[]}, {...change,version:-1}, {...change,version:1.5}, {...change,owner:'other'},
+  ...[null, '星澜天文馆', [5], [''], ['   '], ['虚'.repeat(101)], ['甲|乙'], ['甲\n乙'], ['***'],
+    [' '+initial.brand+' '], ['星澜天文馆',' 星澜天文馆 '], ['Ｆoo','foo'], [...ten,'第十一馆']]
+    .map(competitors=>({...change,competitors})),
+]) await call(brandPath,'PUT',body,400);
+const saveBrands=(version,competitors)=>call(brandPath,'PUT',{version,competitors});
+const saved=await saveBrands(initial.version,ten.map(name=>' '+name+' '));
+assert.equal(saved.version,initial.version+1);
+assert.deepEqual(saved.competitors,ten);
+await call(brandPath,'PUT',{version:initial.version,competitors:[]},409);
+const snapshot=await call(brandPath+'?platforms=kimi');
+assert.equal(snapshot.version,saved.version);
+assert.deepEqual(snapshot.ranking.map(row=>row.brand),[initial.brand,...ten]);
+assert.equal(snapshot.total,2);
+assert.equal(snapshot.ranking[1].mentions,1);
+assert.equal(snapshot.ranking[1].first,50);
+assert.equal(snapshot.trend.find(day=>day.total).rates[1],50);
+const overview=await call('/api/geo/overview?platform=kimi');
+assert.equal(overview.ranking.find(row=>row.brand===ten[0]).first,50);
+const leaders=async()=>(await call('/api/geo/mentions?platforms=kimi')).rows.flatMap(row=>row.leaders);
+assert.deepEqual(await leaders(),[ten[0]]);
+const cleared=await saveBrands(saved.version,[]);
+assert.deepEqual((await call(brandPath)).ranking.map(row=>row.brand),[initial.brand]);
+assert.deepEqual(await leaders(),[]);
+await saveBrands(cleared.version,original);
+assert.deepEqual((await call(brandPath)).ranking,initial.ranking);
+assert.deepEqual(await call('/api/geo/settings'),next);
+assert.equal((await total()),initial.total);
+assert.equal((await sum())-start,5);
+console.log('品牌名单校验、10 个竞品、冲突、历史原文统计、清空与恢复、无额外计次通过');
 await call('/api/admin/session','DELETE',null,204);
 siteCookie=ownerCookie;
 await call('/api/admin/workspace','GET',null,401);

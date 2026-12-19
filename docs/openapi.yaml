@@ -520,7 +520,7 @@ paths:
         - $ref: '#/components/parameters/Platforms'
       responses:
         '200':
-          description: 本园在首行，竞品按配置顺序排列。各平台 total 为零时不显示百分比。
+          description: 本园在首行，竞品按当前监控顺序排列。按当前名单识别历史回答。各平台 total 为零时不显示百分比。version 为名单版本，与时间和平台筛选无关。
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BrandComparison' }
@@ -528,6 +528,27 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/GeoForbidden' }
         '503': { description: 数据库或监测配置不可用 }
+    put:
+      security: [{ session: [] }]
+      operationId: saveGeoBrands
+      summary: 保存本客户的监控名单。固定本园无需提交，可额外添加十个品牌。保存不会提交新检测。
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BrandSettings' }
+      responses:
+        '200':
+          description: 保存后的监控名单及递增的独立版本号
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandSettings' }
+        '400': { description: 名称、本园重复、品牌数量、版本或请求字段无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '409': { description: 名单已更新，请重新读取后编辑 }
+        '503': { description: 暂时无法保存品牌名单 }
   /api/geo/mentions:
     get:
       security: [{ session: [] }]
@@ -1146,10 +1167,23 @@ components:
           required: [platform]
           properties:
             platform: { $ref: '#/components/schemas/Platform' }
+    BrandSettings:
+      type: object
+      additionalProperties: false
+      required: [version, competitors]
+      properties:
+        version: { type: integer, minimum: 0, description: 读取品牌对比时返回，0 表示尚未在工作台保存 }
+        competitors:
+          type: array
+          description: 仅含竞品，空列表表示只监控本园。首尾去空白，按品牌识别规则去重，禁止控制字符、竖线及纯符号。
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 100 }
     BrandComparison:
       type: object
-      required: [brand, start, end, total, ranking, trend]
+      required: [brand, version, start, end, total, ranking, trend]
       properties:
+        version: { type: integer, minimum: 0 }
         brand: { type: string }
         start: { type: string, format: date }
         end: { type: string, format: date }

@@ -66,7 +66,7 @@ docker compose --project-directory apps/website --env-file apps/website/.env exe
 
 1. 新副本在仓库根目录用 `bash scripts/init-env.sh` 初始化。已有 `apps/website/.env` 直接沿用。仅当旧副本缺少 `EDITOR_DB_PASSWORD`、`GEO_DB_PASSWORD` 或 `GEO_RELAY_KEY` 时，先备份配置并执行 `bash scripts/init-env.sh --enable-geo` 补齐。
 2. 请维护人员为你签发[内部开发凭证](geo-dashboard.md#客户接入)，确认 Docker 的公网出口已获准访问。把 `geo.env` 中的 `GEO_CUSTOMER_ID` 和 `GEO_API_KEY` 填入 `apps/website/.env` 的对应行。保留其他配置，不要提交或分享密钥。两项都空时不开启云端检测，只填一项会报错。
-3. 照常在 `apps/website` 运行 `docker compose up -d --build`，或沿用开发模式和写作配置。用[本地主管理员](admin.md)登录 [GEO管理](http://127.0.0.1:8080/admin/geo)，核对平台状态。自定义端口以 `WEB_PORT` 为准。首次实测只选一个平台和一道虚构问题。
+3. 照常在 `apps/website` 运行 `docker compose up -d --build`，或沿用开发模式和写作配置。用[本地主管理员](admin.md)登录 [GEO管理](http://127.0.0.1:8080/admin/geo)，核对平台状态。自定义端口以 `WEB_PORT` 为准。首次实测用一个获授权的平台和一道真实公开问题，虚构数据仅用于隔离的本地测试。
 
 **从旧联调包迁移或更换凭证**时先等在途批次入库确认，保留原项目名、卷和端口。旧包用户可将 `~/.config/lianwen-dev/geo.env` 中的两项填入工作台配置，改用上述启动方式。只执行 `restart` 无法加载新配置。
 
@@ -180,7 +180,7 @@ node ../geo-worker/quark/start.mjs
 | SEED_DEMO | migrate、backend | true 时在路径空缺时写入演示简章，在无已发布版本时提供示例首页和六个栏目。关闭不会删除已保存的演示稿 |
 | GEO_RELAY_KEY | backend、collector | 内部请求使用的独立随机值，32 字节小写十六进制，不能用客户凭证替代 |
 | GEO_DB_PASSWORD | 工作台 migrate、collector | geo_collector 独立密码 |
-| GEO_COMPETITORS | backend、collector | 竖线分隔的竞品名称，最多 19 个 |
+| GEO_COMPETITORS | backend、collector | 可选初始值，用半角竖线分隔最多 10 个对比品牌。在[品牌对比](geo-dashboard.md#品牌对比)首次保存后按客户读取园方库，保存空名单只监控本园 |
 | GEO_CUSTOMER_ID | backend、collector | 管理员签发的客户 UUID。轮换凭证时保持不变 |
 | GEO_API_KEY | collector | 与客户编号配套的服务密钥。开发时使用个人凭证 |
 | GEO_API_BASE_URL | 本机联调或独立发布包的 collector | 本机叠加配置默认 `http://geo-qa-api:3000`，发布包按部署环境填写。基础 Compose 使用内置云端地址，忽略旧配置中的此项 |

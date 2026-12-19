@@ -14,10 +14,20 @@ export type Sample = {
   source_count?: number;
 };
 
-export function brands() {
-  const names = [process.env.SITE_NAME ?? '', ...(process.env.GEO_COMPETITORS || '').split('|')];
-  const unique = [...new Set(names.map(name => name.trim()).filter(Boolean))];
-  if (!names[0]?.trim() || unique.length > 20 || unique.some(name => name.length > 100)) {
+export const brandKey = (name: string) => name.normalize('NFKC').replace(/[*_`]/g, '').trim().toLowerCase();
+
+// Existing installations may have up to 19 competitors. Show all until an
+// administrator explicitly saves a new list (including an empty one).
+export function brands(competitors?: string[]) {
+  const names = [process.env.SITE_NAME ?? '', ...(competitors ?? (process.env.GEO_COMPETITORS || '').split('|'))];
+  const keys = new Set<string>();
+  const unique = names.map(name => name.trim()).filter(name => {
+    const key = brandKey(name);
+    if (!key || keys.has(key)) return false;
+    keys.add(key);
+    return true;
+  });
+  if (!brandKey(names[0]!) || unique.length > 20 || unique.some(name => name.length > 100)) {
     throw new Error('园所配置无效');
   }
   return unique;

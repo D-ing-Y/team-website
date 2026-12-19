@@ -13,7 +13,7 @@ flowchart TB
     Public -->|"服务端读取"| Backend["NestJS 后端"]
     Admin -->|"同源 /api/* 经网关"| Backend
     Backend -->|"公开查询、授权编辑、本园 GEO 查询"| LocalDB[("园方 PostgreSQL")]
-    Backend -->|"设置保存、平台查询、批次提交"| Collector["collector 写入与同步进程"]
+    Backend -->|"设置与品牌名单保存、平台查询、批次提交"| Collector["collector 写入与同步进程"]
     Collector --> LocalDB
   end
   Collector -->|"HTTPS /v2/* · 客户凭证"| Server
@@ -89,11 +89,11 @@ flowchart TB
 | 目标 | 从哪里开始 | 验收时注意 |
 | --- | --- | --- |
 | 只改官网或内容后台 | [README 的单站启动步骤](../README.md#单独启动官网和内容管理后台)，三个应用分别有自己的锁文件 | 新副本用 `--demo` 初始化可体验完整官网，对应验收参数为 `--homepage-demo`。这不会生成 GEO 样本 |
-| 在本地工作台使用云端 GEO | 在 `apps/website/.env` 填入个人 `GEO_CUSTOMER_ID` 和 `GEO_API_KEY`，沿用[工作台启动方式](DOCKER.md#连接云端-geo) | 用本地主管理员查看平台状态。真实采集只用虚构问题，按个人开发客户计次 |
+| 在本地工作台使用云端 GEO | 在 `apps/website/.env` 填入个人 `GEO_CUSTOMER_ID` 和 `GEO_API_KEY`，沿用[工作台启动方式](DOCKER.md#连接云端-geo) | 用本地主管理员查看平台状态。云端仅验证授权的真实公开问题，按个人开发客户计次 |
 | 改 GEO 服务、采集端或共享包 | 在仓库根目录用 Node.js 24 执行 `npm ci`，两个 GEO 应用共用根锁文件 | 按[改动范围](development.md#按改动范围验收)选用浏览器回归、Windows 模拟测试或实机检查 |
 | 在本机同时运行工作台与检测站 | [本机联调](DOCKER.md#本机-geo-联调)说明两套 Compose 的关系。自动化回归用 [scripts/check-geo.sh](../scripts/check-geo.sh) | 脚本使用隔离库、虚构平台与模拟设备。已有部署先看[升级步骤](geo-repository.md#从旧目录升级本地副本)，保留原卷和凭证 |
 
-园方只接收客户包。Linux 服务和 Windows 采集端由 GEO 团队分别发布。源码开发、测试与[打包交付](geo-release.md)使用不同步骤。开发只用虚构数据，遵守[仓库约定](../AGENTS.md)，密钥、登录资料和真实数据留在受控环境。
+园方只接收客户包。Linux 服务和 Windows 采集端由 GEO 团队分别发布。源码开发、测试与[打包交付](geo-release.md)使用不同步骤。虚构样本仅限本地隔离环境，云端联调使用已核实的真实配置和公开问题。遵守[仓库约定](../AGENTS.md)，密钥、登录资料和真实数据留在受控环境。
 
 ## 复制给接手 Agent
 
@@ -103,6 +103,6 @@ flowchart TB
 阅读根 AGENTS.md、docs/ONBOARDING.md、docs/development.md、TECH_STACK.md
 以及目标目录的 AGENTS.md。按任务查阅对应接口契约、迁移和部署说明。
 动手前说明请求经过哪些进程，谁读写哪套数据，影响哪些调用方，怎样验收。
-按本次授权实施，只用虚构数据，保护密钥和卷。交付时列出改动、命令、结果和未验证项，
+按本次授权实施，虚构数据仅用于本地隔离回归，云端只使用核实后的公开问题。保护密钥和卷。交付时列出改动、命令、结果和未验证项，
 区分类型检查、配置解析、镜像构建、容器启动、业务请求和实机验证。
 ```

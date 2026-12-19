@@ -55,6 +55,17 @@ try {
   await text('当前范围内暂无检测数据');
   assert.equal((await site('/api/geo/session')).username, 'admin');
   assert.equal((await site('/api/admin/workspace')).canManageAccounts, true);
+  const manageBrands = () => page.getByRole('button', { name:'管理监控品牌', exact:true }).click();
+  const brandDialog = page.getByRole('dialog', { name:'管理监控品牌' });
+  const brandAction = name => brandDialog.getByRole('button', { name, exact:true });
+  const brandInput = brandDialog.getByRole('textbox', { name:'品牌名称', exact:true });
+  await page.getByRole('link', { name:/品牌对比/ }).click();
+  await text('当前范围内暂无检测数据');
+  await manageBrands();
+  await brandInput.waitFor();
+  assert.equal(await brandAction('移除云帆科技馆').count(), 0);
+  await page.keyboard.press('Escape');
+  await brandDialog.waitFor({ state:'hidden' });
   for (const name of ['情感分析', '引用分析']) {
     await page.getByRole('link', { name: new RegExp(name) }).click();
     await text('当前范围内暂无检测数据');
@@ -168,6 +179,50 @@ try {
   assert.equal(await page.locator('.brand-scroll tbody tr').count(), 6);
   assert.equal(await page.locator('.brand-scroll .brand-own td').count(), 9);
   assert.equal(await page.locator('.plot path').count(), 5);
+  const extraBrands = ['星澜天文馆', '青棠馆', '环月馆', '星河馆', '海蓝馆'];
+  const savedBrands = async () => {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/api/geo/brands')),
+      brandAction('保存名单').click(),
+    ]);
+    assert.equal(response.status(), 200);
+    await brandDialog.waitFor({ state:'hidden' });
+    return response.json();
+  };
+  await manageBrands();
+  for (const invalid of ['云帆科技馆', '星芽科技馆', [...extraBrands,'第十一馆'].join('\n')]) {
+    await brandInput.fill(invalid);
+    await brandDialog.getByRole('alert').waitFor();
+    assert.ok(await brandAction('添加品牌').isDisabled());
+    assert.ok(await brandAction('保存名单').isDisabled());
+  }
+  await brandInput.fill('待修订天文馆');
+  await brandAction('添加品牌').click();
+  await brandAction('编辑待修订天文馆').click();
+  await brandDialog.getByRole('textbox', { name:'修改品牌名称' }).fill(extraBrands[0]);
+  await brandAction('确认修改').click();
+  await brandInput.fill(extraBrands.slice(1).join('\n'));
+  await brandAction('添加品牌').click();
+  await brandAction('移除海蓝馆').waitFor();
+  assert.ok(await brandAction('添加品牌').isDisabled());
+  // Saving the list must never start a new run, even after a failed request.
+  await page.route('**/api/geo/brands', route => route.fulfill({ status:503, json:{} }), { times:1 });
+  await brandAction('保存名单').click();
+  await brandDialog.getByText(/当前输入已保留/).waitFor();
+  await brandAction('移除星澜天文馆').waitFor();
+  await brandDialog.locator('.ant-btn-loading').waitFor({ state:'hidden' });
+  await brandAction('保存名单').focus();
+  const added = await savedBrands();
+  assert.equal(added.version, 1);
+  assert.equal(added.competitors.length, 10);
+  assert.deepEqual(added.competitors.slice(-5), extraBrands);
+  const extraRow = page.locator('.brand-scroll tbody tr').filter({ hasText:extraBrands[0] });
+  await extraRow.waitFor();
+  await page.reload();
+  await extraRow.waitFor();
+  assert.equal(await page.locator('.brand-scroll tbody tr').count(), 11);
+  assert.equal(await extraRow.getByText('50.0%', {exact:true}).count(), 1);
+  assert.equal(submissions.length, 1);
   const sixth = page.getByRole('button', { name:'溪流科技馆' });
   assert.ok(await sixth.isDisabled());
   await button('星芽科技馆');
@@ -180,6 +235,8 @@ try {
   assert.equal(await page.locator('.brand-scroll .brand-own td').count(), 8);
   assert.equal(await sixth.getAttribute('aria-pressed'), 'true');
   await page.locator('h1').click();
+  // Wait for the desktop popover to leave before measuring a different viewport.
+  await page.locator('.mention-picker').waitFor({ state:'hidden' });
   await checkPrivacy();
 
   // Writing and detection share /admin/geo. Navigation must never start a second run.
@@ -189,6 +246,18 @@ try {
   assert.equal(await active.getAttribute('href'), '/admin/brands');
   assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth));
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  assert.ok(await fits(), '品牌对比窄屏溢出');
+  await manageBrands();
+  await brandInput.waitFor();
+  assert.ok(await brandDialog.evaluate(el => el.scrollWidth <= el.clientWidth), '品牌管理面板窄屏溢出');
+  for (const name of extraBrands) await brandAction('移除'+name).click();
+  const restored = await savedBrands();
+  assert.deepEqual(restored.competitors, added.competitors.slice(0, 5));
+  await extraRow.waitFor({ state:'hidden' });
+  await text('8 条有效回答');
+  assert.equal(await page.locator('.brand-scroll tbody tr').count(), 6);
+  assert.equal(submissions.length, 1);
+  console.log('空数据管理、品牌新增与编辑、批量上限、失败后重试、历史匹配及手机移除通过');
   await nav.getByRole('link', { name:/情感分析/ }).click();
   await text('回答情感占比');
   for (const width of [1660, 1200, 840, 390]) {

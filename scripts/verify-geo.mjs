@@ -57,6 +57,11 @@ async function verify() {
   assert.equal(answers.length, Math.min(own.total, 10));
   assert.ok(answers.every(item => typeof item.mentioned === 'boolean'));
   const comparison = await read('brands');
+  assert.ok(Number.isInteger(comparison.version) && comparison.version >= 0);
+  const monitored = comparison.ranking.map(row => row.brand);
+  assert.equal(new Set(monitored).size, monitored.length);
+  // Older deployments may start with more competitors until their first manual save.
+  if (comparison.version > 0) assert.ok(monitored.length <= 11);
   assert.equal(comparison.total, own.total);
   assert.equal(comparison.ranking[0].brand, own.brand);
   assert.deepEqual(comparison.ranking[0].platforms, overview.platforms);
@@ -71,6 +76,8 @@ async function verify() {
     assert.deepEqual(comparison.trend.map(d => d.rates[i]), overview.trend.map(d => d.rates[j]));
   });
   const pair = await read('brands?days=7&platforms=qwen,doubao');
+  assert.equal(pair.version, comparison.version);
+  assert.ok(pair.ranking.length === monitored.length && pair.ranking.every((row, i) => row.brand === monitored[i]));
   assert.equal(pair.trend.length, 7);
   assert.deepEqual(pair.ranking[0].platforms.map(p => p.platform), ['doubao', 'qwen']);
   assert.equal(pair.total, pair.ranking[0].platforms.reduce((n, p) => n + p.total, 0));
@@ -82,6 +89,7 @@ async function verify() {
   assert.equal(report.rows.length, overview.questions);
   assert.equal(report.summary.total, own.total);
   assert.equal(report.summary.mentions, own.mentions);
+  assert.ok(report.rows.every(row => row.leaders.every(name => monitored.includes(name))));
   assert.deepEqual(report.platforms, overview.platforms);
   const sentiment = await read('sentiment');
   assert.equal(sentiment.total, own.total);

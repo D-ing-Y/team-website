@@ -8,20 +8,21 @@ import { sentimentReport } from './sentiment.js';
 import { factReport } from './facts.js';
 import { evidenceIds, evidenceKey, questionKey, presentAnswer, reportScope } from './insights.js';
 import type { InsightSample, SentimentSample } from '../../../shared/insights.js';
-import { customerResults } from './outcomes.js';
+import { annotate, customerResults } from './outcomes.js';
+import { loadBrands } from './brand-settings.js';
 import { EditorGuard, type EditorRequest } from '../editor.js';
 import { loginName } from '../accounts.js';
 import { customerOwner, GeoAdminGuard, relayKey, uuid } from './auth.js';
 import { createHmac } from 'node:crypto';
 import { Pool } from 'pg';
-import { brands, compareBrands, dateRange, platforms, summarize, type Mention, type Platform, type Sample } from './metrics.js';
+import { compareBrands, dateRange, platforms, summarize, type Mention, type Platform, type Sample } from './metrics.js';
 
-// Only these three operations cross into the writer. Never forward a browser URL,
+// Only allowlisted operations cross into the writer. Never forward a browser URL,
 // cookie or header. An uncertain submission is recovered by its original request ID.
-async function relay(operation: 'settings' | 'runs' | 'platforms', body?: unknown) {
-  const method = { settings: 'PUT', runs: 'POST', platforms: 'GET' }[operation];
+async function relay(operation: 'settings' | 'brands' | 'runs' | 'platforms', body?: unknown) {
+  const method = { settings: 'PUT', brands: 'PUT', runs: 'POST', platforms: 'GET' }[operation];
   const unavailable = new ServiceUnavailableException(operation === 'runs'
-    ? '未能确认提交结果，请先查看历史' : '检测服务暂时不可用');
+    ? '未能确认提交结果，请先查看历史' : operation === 'brands' ? '暂时无法保存监控品牌' : '检测服务暂时不可用');
   const response = await fetch('http://collector:3000/api/geo/' + operation, {
     method, redirect: 'error', signal: AbortSignal.timeout(operation === 'platforms' ? 70000 : 15000),
     headers: {
@@ -30,6 +31,8 @@ async function relay(operation: 'settings' | 'runs' | 'platforms', body?: unknow
     },
     body: JSON.stringify(body),
   }).catch(() => { throw unavailable; });
+  if (operation === 'brands' && response.status === 400) throw new BadRequestException('请核对监控品牌名称和数量');
+  if (operation === 'brands' && response.status === 409) throw new ConflictException('品牌名单已更新，请重新读取');
   if (response.status === 400) throw new BadRequestException('请核对检测参数');
   if (response.status === 409) throw new ConflictException(operation === 'settings'
     ? '设置已更新，请重新读取' : '已有检测进行中或提交编号重复');
@@ -37,22 +40,28 @@ async function relay(operation: 'settings' | 'runs' | 'platforms', body?: unknow
   return response.json().catch(() => { throw unavailable; });
 }
 
-function scope(query: Record<string, unknown>, selection?: Platform[]) {
+async function scope(db: Pool, query: Record<string, unknown>, selection?: Platform[]) {
   const owner = customerOwner();
   const { days = '30', platform } = query;
   if (typeof days !== 'string' || !['7', '30', '90'].includes(days)
     || (platform !== undefined && !platforms.includes(platform as Platform))) {
     throw new BadRequestException('周期或平台无效');
   }
-  let names: string[];
-  try {
-    names = brands();
-  } catch {
-    throw new ServiceUnavailableException('请核对园所和竞品配置');
-  }
+  const { names, version } = await loadBrands(db, owner).catch(() => {
+    throw new ServiceUnavailableException('暂时无法读取园所和监控品牌');
+  });
   const dates = dateRange(Number(days));
   const params = [owner, names[0], dates[0], dates.at(-1), platform ? [platform] : selection ?? null];
-  return { names, dates, params, platform: platform as Platform | undefined };
+  return { names, version, dates, params, platform: platform as Platform | undefined };
+}
+
+// Re-evaluate only batches collected with a different brand list. Aggregate
+// reports do not fetch unchanged answer text. Never rewrite the stored result.
+const currentHits = 'CASE WHEN monitored_names = $6::text[] THEN mentions END AS mentions';
+const reportHits = currentHits + ', CASE WHEN monitored_names IS DISTINCT FROM $6::text[] THEN answer END AS answer';
+type Scored<T> = Omit<T, 'mentions'> & { mentions: Mention[] | null; answer: string | null };
+function score<T extends { mentions: Mention[] | null; answer: string | null }>(row: T, names: string[]) {
+  return { ...row, mentions: row.mentions ?? annotate(row.answer!, names) };
 }
 
 const filter = `FROM geo.samples WHERE owner = $1 AND brand = $2
@@ -97,6 +106,9 @@ export class GeoController implements OnModuleDestroy {
   @Put('settings')
   save(@Body() body: unknown) { return relay('settings', body); }
 
+  @Put('brands')
+  saveBrands(@Body() body: unknown) { return relay('brands', body); }
+
   @Post('runs')
   @HttpCode(202)
   submit(@Body() body: unknown) { return relay('runs', body); }
@@ -140,11 +152,11 @@ export class GeoController implements OnModuleDestroy {
 
   @Get('overview')
   async overview(@Query() query: Record<string, unknown>) {
-    const { names, dates, params, platform } = scope(query);
+    const { names, dates, params, platform } = await scope(this.db, query);
     try {
-      const { rows } = await this.db.query<Sample>(
-        `SELECT day::text, platform, question, mentions, citations, jsonb_array_length(sources) AS source_count ${filter}`, params);
-      return summarize(rows, names, dates, platform);
+      const { rows } = await this.db.query<Scored<Sample>>(
+        `SELECT day::text, platform, question, ${reportHits}, citations, jsonb_array_length(sources) AS source_count ${filter}`, [...params, names]);
+      return summarize(rows.map(row => score(row, names)), names, dates, platform);
     } catch {
       throw new ServiceUnavailableException('暂时无法读取总览');
     }
@@ -154,11 +166,11 @@ export class GeoController implements OnModuleDestroy {
   async comparison(@Query() query: Record<string, unknown>) {
     if (query.platform !== undefined) throw new BadRequestException('请使用 platforms 筛选平台');
     const selected = platformSelection(query);
-    const { names, dates, params } = scope(query, selected);
+    const { names, version, dates, params } = await scope(this.db, query, selected);
     try {
-      const { rows } = await this.db.query<Pick<Sample, 'day' | 'platform' | 'mentions'>>(
-        `SELECT day::text, platform, mentions ${filter}`, params);
-      return compareBrands(rows, names, dates, selected);
+      const { rows } = await this.db.query<Scored<Pick<Sample, 'day' | 'platform'>>>(
+        `SELECT day::text, platform, ${reportHits} ${filter}`, [...params, names]);
+      return { ...compareBrands(rows.map(row => score(row, names)), names, dates, selected), version };
     } catch {
       throw new ServiceUnavailableException('暂时无法读取品牌对比');
     }
@@ -167,12 +179,12 @@ export class GeoController implements OnModuleDestroy {
   @Get('mentions')
   async mentions(@Query() query: Record<string, unknown>) {
     if (query.platform !== undefined) throw new BadRequestException('请使用 platforms 筛选平台');
-    const { names, dates, params } = scope(query);
+    const { names, dates, params } = await scope(this.db, query);
     const filters = mentionFilters(query);
     try {
-      const { rows } = await this.db.query<MentionSample>(
-        `SELECT day::text, platform, question, mentions ${filter}`, params);
-      return mentionReport(rows, names, dates, filters);
+      const { rows } = await this.db.query<Scored<MentionSample>>(
+        `SELECT day::text, platform, question, ${reportHits} ${filter}`, [...params, names]);
+      return mentionReport(rows.map(row => score(row, names)), names, dates, filters);
     } catch {
       throw new ServiceUnavailableException('暂时无法读取提及率');
     }
@@ -181,19 +193,19 @@ export class GeoController implements OnModuleDestroy {
   @Get('sentiment')
   async sentiment(@Query() query: Record<string, unknown>) {
     const { selected, questionId } = reportScope(query, true);
-    const { params, dates, names } = scope(query, selected);
+    const { params, dates, names } = await scope(this.db, query, selected);
     const brand = names[0]!;
     try {
-      const { rows } = await this.db.query<Pick<SentimentSample, 'id'|'day'|'platform'|'question'|'questionId'|'answer'> & { mentions: Mention[] }>(
+      const { rows } = await this.db.query<Pick<SentimentSample, 'id'|'day'|'platform'|'question'|'questionId'|'answer'> & { mentions: Mention[] | null }>(
         `SELECT ${evidenceKey} AS id, day::text, platform, question, ${questionKey} AS "questionId",
-          CASE WHEN $6::text IS NULL OR ${questionKey} = $6 THEN answer ELSE '' END AS answer, mentions
-         ${filter} ORDER BY day DESC, run_id, question_index, platform`, [...params, questionId ?? null]);
+          CASE WHEN $7::text IS NULL OR ${questionKey} = $7 THEN answer ELSE '' END AS answer, ${currentHits}
+         ${filter} ORDER BY day DESC, run_id, question_index, platform`, [...params, names, questionId ?? null]);
       const questions = new Map<string, string>();
       const samples: SentimentSample[] = [];
       for (const { mentions, ...row } of rows) {
         questions.set(row.questionId, row.question);
         if (questionId && row.questionId !== questionId) continue;
-        const hit = mentions.find(m => m.brand === brand);
+        const hit = (mentions ?? annotate(row.answer, names)).find(m => m.brand === brand);
         samples.push({ ...row, mentioned: !!hit, sentiment: hit?.sentiment ?? 'unknown' });
       }
       const report = sentimentReport(samples, brand, dates);
@@ -210,7 +222,7 @@ export class GeoController implements OnModuleDestroy {
   @Get('citations')
   async citations(@Query() query: Record<string, unknown>) {
     const { selected } = reportScope(query, false);
-    const { params, dates, names } = scope(query, selected);
+    const { params, dates, names } = await scope(this.db, query, selected);
     try {
       // geo.samples supplies the eligibility checks. Only history_item retains citation titles.
       const { rows } = await this.db.query<Pick<InsightSample, 'id'|'questionId'|'question'|'citations'|'sources'>>(
@@ -228,13 +240,13 @@ export class GeoController implements OnModuleDestroy {
   @Get('evidence')
   async evidence(@Query() query: Record<string, unknown>) {
     const ids = evidenceIds(query);
-    const { params, names } = scope({ days: '90' });
+    const { params, names } = await scope(this.db, { days: '90' });
     try {
       const { rows } = await this.db.query(
-        `SELECT day::text, platform, question, answer, citations, sources, mentions ${filter}
-         AND run_id = ANY($6::uuid[]) AND ${evidenceKey} = ANY($7::text[])
-         ORDER BY array_position($7::text[], ${evidenceKey})`, [...params, ids.map(id => id.split(':')[0]), ids]);
-      return rows.map(row => presentAnswer(row, names[0]!));
+        `SELECT day::text, platform, question, answer, citations, sources, ${currentHits} ${filter}
+         AND run_id = ANY($7::uuid[]) AND ${evidenceKey} = ANY($8::text[])
+         ORDER BY array_position($8::text[], ${evidenceKey})`, [...params, names, ids.map(id => id.split(':')[0]), ids]);
+      return rows.map(row => presentAnswer(score(row, names), names[0]!));
     } catch {
       throw new ServiceUnavailableException('暂时无法读取分析原话');
     }
@@ -243,18 +255,18 @@ export class GeoController implements OnModuleDestroy {
   @Get('answers')
   async answers(@Query() query: Record<string, unknown>) {
     const { selected, questionId } = mentionFilters(query);
-    const { params, names } = scope(query, selected);
+    const { params, names } = await scope(this.db, query, selected);
     const { page = '1' } = query;
     if (typeof page !== 'string' || !/^[1-9]\d{0,4}$/.test(page) || Number(page) > 10000) {
       throw new BadRequestException('页码无效');
     }
     try {
       const { rows } = await this.db.query(
-        `SELECT day::text, platform, question, answer, citations, sources, mentions ${filter}
-         AND ($6::text IS NULL OR ${questionKey} = $6)
-         ORDER BY day DESC, run_id, question_index, platform, question LIMIT 10 OFFSET $7`,
-        [...params, questionId ?? null, (Number(page) - 1) * 10]);
-      return rows.map(row => presentAnswer(row, names[0]!));
+        `SELECT day::text, platform, question, answer, citations, sources, ${currentHits} ${filter}
+         AND ($7::text IS NULL OR ${questionKey} = $7)
+         ORDER BY day DESC, run_id, question_index, platform, question LIMIT 10 OFFSET $8`,
+        [...params, names, questionId ?? null, (Number(page) - 1) * 10]);
+      return rows.map(row => presentAnswer(score(row, names), names[0]!));
     } catch {
       throw new ServiceUnavailableException('暂时无法读取原话');
     }

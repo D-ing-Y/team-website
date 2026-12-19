@@ -7,6 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { RelayGuard, relayKey } from './auth.js';
 import { Sync } from './sync.js';
+import { saveBrands } from './brand-settings.js';
 
 @Controller()
 class Collector implements OnModuleInit, OnModuleDestroy {
@@ -45,6 +46,16 @@ class Collector implements OnModuleInit, OnModuleDestroy {
   @UseGuards(RelayGuard)
   @Get('api/geo/platforms')
   platforms() { return this.sync.current.availability(); }
+
+  @UseGuards(RelayGuard)
+  @Put('api/geo/brands')
+  async brands(@Body() raw: unknown) {
+    try { return await saveBrands(this.sync.db, this.sync.owner, raw); }
+    catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new ServiceUnavailableException('暂时无法保存监控品牌');
+    }
+  }
 
   @UseGuards(RelayGuard)
   @Put('api/geo/settings')
