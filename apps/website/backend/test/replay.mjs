@@ -44,17 +44,32 @@ try {
   assert.deepEqual(await loadBrands(initial.db, other), fallback);
   await assert.rejects(saveBrands(initial.db, other, { competitors: ['甲场馆'], version: 1 }), {status:409});
 
+  const profiles = [
+    { name:'云帆探索馆', aliases:['云帆科技馆','星帆'] },
+    { name:saved.names[1], aliases:['日月展馆'] },
+  ];
+  const renamed = await saveBrands(initial.db, owner, { version:1, profiles });
+  assert.deepEqual(renamed.profiles, profiles);
+  assert.equal(renamed.version, 2);
+  await assert.rejects(saveBrands(initial.db, owner, { competitors:[], version:2 }), {status:409});
+  await assert.rejects(saveBrands(initial.db, owner, { profiles, version:1 }), {status:409});
+  assert.deepEqual((await loadBrands(initial.db, owner)).profiles, profiles);
+  assert.deepEqual(await loadBrands(initial.db, other), fallback);
+
   initial.current.request = async (path, method) => {
     if (path === 'runs' && method === 'POST') {
       submits++;
       return { ...accepted, run_id: request.requestId };
     }
-    return { ...paused, run_id: request.requestId };
+    const result = structuredClone(paused);
+    result.results.find(r=>r.platform==='doubao').answer = '首推星帆。';
+    return { ...result, run_id: request.requestId };
   };
   const [one, two] = await Promise.all([initial.submit(request),initial.submit(request)]);
-  await saveBrands(initial.db, owner, { competitors: [], version: 1 });
+  await saveBrands(initial.db, owner, { profiles:[fallback.profiles[0]], version:2 });
   assert.deepEqual((await loadBrands(initial.db, owner)).names, ['云帆科技馆']);
-  assert.deepEqual((await history(initial, one.id)).names, saved.names);
+  assert.deepEqual((await history(initial, one.id)).names, profiles.map(p=>p.name));
+  assert.deepEqual((await history(initial, one.id)).profiles, profiles);
   assert.equal(one.id, two.id);
   assert.equal(submits, 0); // local receipt, independent of the detector
   await assert.rejects(initial.submit({...request, questions:['表面相同的编号']}), {status:409});
@@ -62,6 +77,8 @@ try {
   assert.equal(submits, 1);
   batch = await history(initial, one.id);
   assert.equal(batch.finished, 3);
+  assert.deepEqual((await results(initial, one.id)).find(x=>x.platform==='doubao').mentions,
+    [{brand:'云帆探索馆', position:1, sentiment:'positive'}]);
   assert.deepEqual(batch.paused, ['yuanbao']);
   assert.equal((await results(initial, one.id)).find(x=>x.platform==='yuanbao').payload.answer_status, 'paused');
 } finally {

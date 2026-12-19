@@ -65,13 +65,13 @@ export class Sync {
 
   async submit(raw: unknown) {
     const { questions, platforms, requestId } = submission(raw);
-    const { names } = await loadBrands(this.db, this.owner);
+    const { names, profiles } = await loadBrands(this.db, this.owner);
     // The customer gets a local receipt immediately. A null upstream_id means
     // this row is queued and we know that no POST was accepted.
     const { rows } = await this.db.query(
-      `INSERT INTO geo.run (owner, request_id, names, questions, platforms, instance)
-       VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
-      [this.owner, requestId, names, questions, platforms, this.current.instance]);
+      `INSERT INTO geo.run (owner, request_id, names, questions, platforms, instance, profiles)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,
+      [this.owner, requestId, names, questions, platforms, this.current.instance, JSON.stringify(profiles)]);
     if (!rows[0]) {
       const prior = await this.db.query(
         'SELECT id FROM geo.run WHERE owner=$1 AND request_id=$2 AND questions=$3 AND platforms=$4',
@@ -195,7 +195,7 @@ export class Sync {
           OR created_at <= now()-interval '10 minutes')`, [this.owner]);
       await this.dispatch();
       const { rows } = await this.db.query<Batch>(
-        `SELECT id, names, questions, platforms, upstream_id, instance, total, status
+        `SELECT id, names, profiles, questions, platforms, upstream_id, instance, total, status
          FROM geo.run WHERE owner=$1 AND (status IN ('running','uncertain') OR
            (status='interrupted' AND issue='待补取' AND created_at > now()-interval '7 days'
              AND updated_at <= now()-interval '1 minute') OR

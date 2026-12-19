@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { isDeepStrictEqual } from 'node:util';
 import type { Pool, PoolClient } from 'pg';
 import type { PublicStory, Story, StoryRecord } from '../../../shared/site.js';
-import { field, uuid, type Body } from '../content.js';
+import { decodeDocument, field, uuid, type Body } from '../content.js';
 
 const categories = ['review', 'notice', 'insight'];
 const invalid = () => new BadRequestException('请检查文章分类、段落和图片设置。');
@@ -42,6 +42,17 @@ function encode(value: Story): Body {
 }
 
 type Row = { path: string; title: string; body: Body; revision: string; version: number; live: number | null; stamp: Date };
+// 展示站可以公开演示资料。演示首页、缺少首页或无法识别的版本只沿用部署方配置。
+export function schoolForWriting(page: Pick<Row, 'title' | 'body'> | undefined, configured: string | undefined) {
+  if (page) {
+    try {
+      const home = decodeDocument('home', page.title, page.body);
+      if ('badge' in home && !/演示|示例|demo/i.test(home.badge)) return home.name;
+    } catch { /* 未识别的版本不用于生成稿件。 */ }
+  }
+  return configured?.trim() || '本园';
+}
+
 function decode(row: Row) {
   try {
     const b = row.body.blocks;

@@ -24,7 +24,7 @@ function json(dir, filename) {
 for (const [dir,side,services,extra] of [
   [customer,'customer',['database','migrate','backend','collector','frontend','admin','gateway'],[
     'compose.trust.yaml','compose.https.yaml','compose.writer.yaml','deploy/ip.conf.template',
-    'deploy/yqt-preview-renew.service','deploy/yqt-preview-renew.timer',
+    'deploy/check-site-content.mjs','deploy/yqt-preview-renew.service','deploy/yqt-preview-renew.timer',
   ]],
   [geo,'geo',['storage','migrate','api'],['compose.edge.yaml','edge.conf.example']],
 ]) {

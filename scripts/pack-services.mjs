@@ -86,6 +86,7 @@ if (customer) {
   copyFileSync(join(root,'compose.https.yaml'),join(output,'compose.https.yaml'));
   copyFileSync(join(root,'compose.writer.yaml'),join(output,'compose.writer.yaml'));
   mkdirSync(join(output,'deploy'));
+  copyFileSync(new URL('./check-site-content.mjs', import.meta.url), join(output,'deploy/check-site-content.mjs'));
   for (const file of ['ip.conf.template','yqt-preview-renew.service','yqt-preview-renew.timer'])
     copyFileSync(join(root,'deploy',file),join(output,'deploy',file));
 } else {

@@ -155,12 +155,41 @@ assert.deepEqual(await leaders(),[ten[0]]);
 const cleared=await saveBrands(saved.version,[]);
 assert.deepEqual((await call(brandPath)).ranking.map(row=>row.brand),[initial.brand]);
 assert.deepEqual(await leaders(),[]);
-await saveBrands(cleared.version,original);
+const renamed = [
+  {name:'云帆展览中心', aliases:['云帆科技馆','云帆']},
+  {name:'星澜探索中心', aliases:['星澜天文馆','星澜']},
+];
+const profiled = {version:cleared.version,profiles:renamed};
+for (const profiles of [
+  [], null, [{name:'测试'}], [{name:'旧馆',aliases:null}],
+  [{name:'云帆馆',aliases:['云帆馆']}], [{name:'云帆馆',aliases:['同名']},{name:'同名',aliases:[]}],
+  [{name:'馆',aliases:['A','Ａ']}], [{name:'馆',aliases:Array.from({length:11},(_,i)=>'馆'+i)}],
+  ...['', ' ', '一\n二','甲｜乙','甲'.repeat(101)].map(n=>[{name:'云帆馆',aliases:[n]}]),
+]) await call(brandPath,'PUT',{...profiled,profiles},400);
+await call(brandPath,'PUT',{...profiled,owner:'other'},400);
+await call(brandPath,'PUT',{...profiled,competitors:[]},400);
+const aliasSave=await call(brandPath,'PUT',profiled);
+assert.deepEqual(aliasSave.profiles,renamed);
+await call(brandPath,'PUT',profiled,409);
+await call(brandPath,'PUT',{version:aliasSave.version,competitors:[]},409);
+const historical=await call(brandPath+'?platforms=kimi');
+assert.deepEqual(historical.profiles,renamed);
+assert.equal(historical.brand,renamed[0].name);
+assert.equal(historical.total,snapshot.total);
+assert.equal(historical.ranking[0].mentions,snapshot.ranking[0].mentions);
+assert.equal(historical.ranking[1].mentions,1);
+assert.equal(historical.ranking[1].first,50);
+assert.deepEqual(await leaders(),[renamed[1].name]);
+assert.equal((await call('/api/geo/overview?platform=kimi')).brand,renamed[0].name);
+for(const path of ['sentiment','citations']){
+  assert.equal((await call('/api/geo/'+path)).brand,renamed[0].name);
+}
+await call(brandPath,'PUT',{version:aliasSave.version,profiles:initial.profiles});
 assert.deepEqual((await call(brandPath)).ranking,initial.ranking);
 assert.deepEqual(await call('/api/geo/settings'),next);
 assert.equal((await total()),initial.total);
 assert.equal((await sum())-start,5);
-console.log('品牌名单校验、10 个竞品、冲突、历史原文统计、清空与恢复、无额外计次通过');
+console.log('品牌名称和别名校验、10 个竞品、旧客户端保护、改名后历史去重与恢复、无额外计次通过');
 await call('/api/admin/session','DELETE',null,204);
 siteCookie=ownerCookie;
 await call('/api/admin/workspace','GET',null,401);

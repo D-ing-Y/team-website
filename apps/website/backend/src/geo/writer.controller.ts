@@ -2,9 +2,10 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query, Req, 
 import type { WritingInput } from '../../../shared/site.js';
 import { Editor, EditorGuard, type EditorRequest } from '../editor.js';
 import { images } from '../images.js';
+import type { Body as PageBody } from '../content.js';
 import { GeoAdminGuard } from './auth.js';
 import { generate, material, ready } from './generate.js';
-import { authorized, changeStory, manuscripts, pageIndex } from './stories.js';
+import { authorized, changeStory, manuscripts, pageIndex, schoolForWriting } from './stories.js';
 
 @Controller('api/geo/writer')
 @UseGuards(EditorGuard, GeoAdminGuard)
@@ -29,11 +30,11 @@ export class WriterController {
       await authorized(db,source.ids);
     });
     await check();
-    // 模型推理期间不占用数据库连接或持有行锁。只取官网已发布名称，不取后台草稿。
+    // 模型推理期间不占用数据库连接或持有行锁。只取已发布且非演示的首页园名。
     const school = await this.editor.transaction(async db => {
-      const { rows } = await db.query<{title:string}>(`SELECT r.title FROM web.page p
+      const { rows } = await db.query<{title:string; body:PageBody}>(`SELECT r.title, r.body FROM web.page p
         JOIN content.revision r ON r.id=p.live_revision_id WHERE p.path='/'`);
-      return rows[0]?.title || process.env.SITE_NAME?.trim() || '本园';
+      return schoolForWriting(rows[0], process.env.SITE_NAME);
     });
     const result = await generate(school,source);
     await check();

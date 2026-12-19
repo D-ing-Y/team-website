@@ -2,7 +2,8 @@ import type { FactClaim, FactReport } from '../../../shared/facts.js';
 import type { SentimentSample } from '../../../shared/insights.js';
 import type { InfoKey } from '../../../shared/site.js';
 import { decodeDocument, type Body } from '../content.js';
-import { percent } from './metrics.js';
+import { percent, type BrandProfile } from './metrics.js';
+import { brandMatcher, type BrandMatcher } from './brand-match.js';
 
 const labels = {
   phone: '联系电话', address: '园所地址', founded: '创办年份', mission: '教育理念', nursery: '托育服务',
@@ -30,7 +31,7 @@ function canonical(field: Field, value: string) {
 
 // Input comes exclusively from web.servable_page. Never substitute initialPage,
 // sample details or paragraphs unrelated to a structured field.
-function officialValues(pages: Page[], brand: string) {
+function officialValues(pages: Page[], names: Set<string>) {
   const values = new Map<Field, Set<string>>();
   function add(field: Field, value?: string) {
     if (!value || !canonical(field, value)) return;
@@ -43,10 +44,10 @@ function officialValues(pages: Page[], brand: string) {
     let page;
     try { page = decodeDocument(section, title, body); }
     catch { continue; }
-    if (!('guide' in page) || !page.guide?.visible || page.guide.demo) continue;
+    if (!('guide' in page) || !page.guide?.visible || page.guide.demo !== false) continue;
     for (const { kind, values: v } of page.guide.items) {
       if (kind === 'identity') {
-        if (v.name && compact(v.name) !== brand) return new Map<Field, Set<string>>();
+        if (v.name && !names.has(compact(v.name))) return new Map<Field, Set<string>>();
         add('founded', v.founded);
       } else if (kind === 'contact') {
         add('phone', v.phone);
@@ -78,21 +79,22 @@ function attribute(text: string): [Field, string] | undefined {
 
 // Only follow a brand into a contiguous list of its own attributes. Stop on
 // another subject, an activity or an unrecognized clause.
-function statements(answer: string, brand: string) {
+function statements(answer: string, brand: string, match: BrandMatcher) {
   const result = new Map<Field, Set<string>>();
   let heading = false;
   for (const line of answer.split(/[。；;！!\n]/)) {
     const text = compact(line).replace(/^[#>\-•]*(?:\d+[.、)])?/, '');
-    if (text === brand || text === brand + ':') {
+    const first = match(text)[0];
+    const local = first?.index === 0 && first.brand === brand;
+    if (local && (text === first.label || text === first.label + ':')) {
       heading = true;
       continue;
     }
-    const local = text.startsWith(brand);
     if ((!local && !heading) || text.includes('?')) {
       heading = false;
       continue;
     }
-    const fields = local ? text.slice(brand.length).replace(/^[:,]/, '') : text;
+    const fields = local ? text.slice(first.label.length).replace(/^[:,]/, '') : text;
     for (const clause of fields.split(',')) {
       const pair = attribute(clause);
       if (!pair) {
@@ -107,16 +109,17 @@ function statements(answer: string, brand: string) {
   return result;
 }
 
-export function factReport(samples: SentimentSample[], brand: string, pages: Page[]): FactReport {
-  const name = compact(brand);
-  const known = officialValues(pages, name);
+export function factReport(samples: SentimentSample[], brand: string, pages: Page[],
+    profiles: BrandProfile[] = [{ name: brand, aliases: [] }]): FactReport {
+  const match = brandMatcher(profiles, compact);
+  const known = officialValues(pages, new Set([brand, ...profiles[0]!.aliases].map(compact)));
   const normalized = new Map([...known].map(([field, values]) =>
     [field, new Set([...values].map(value => canonical(field, value)))] as const));
   const claims = new Map<Field, FactClaim[]>();
   let matched = 0, comparable = 0;
   for (const { id, day, platform, question, answer, mentioned } of samples) {
-    if (!mentioned || !name) continue;
-    for (const [field, values] of statements(answer, name)) {
+    if (!mentioned || !brand) continue;
+    for (const [field, values] of statements(answer, brand, match)) {
       // One vote per answer and field. Contradictory values need review.
       const expected = normalized.get(field);
       const actual = [...values];

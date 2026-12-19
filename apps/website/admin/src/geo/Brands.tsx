@@ -3,7 +3,7 @@ import { Button, Empty, Select, Skeleton, Tooltip } from 'antd';
 import { CalendarOutlined, CheckOutlined, InfoCircleOutlined, ReloadOutlined } from '@ant-design/icons';
 import { labels, pct, platforms, useGeo, type Metrics, type Platform } from './data';
 import { NoResults } from './Analysis';
-import { BrandMonitor } from './BrandMonitor';
+import { BrandMonitor, type Profile } from './BrandMonitor';
 import { PlatformPicker } from './PlatformPicker';
 import { PlatformIcon } from './Shared';
 import { Trend } from './Trend';
@@ -11,7 +11,7 @@ import './dashboard.css';
 import './brands.css';
 
 type Comparison = {
-  brand: string; version: number; start: string; end: string; total: number;
+  brand: string; version: number; profiles: Profile[]; start: string; end: string; total: number;
   ranking: (Metrics & { brand: string; platforms: (Metrics & { platform: Platform })[] })[];
   trend: { day: string; total: number; rates: (number | null)[] }[];
 };
@@ -31,7 +31,7 @@ function Matrix({ data }: { data: Comparison }) {
   const columns = data.ranking[0].platforms;
   return <section className="panel brand-analysis">
     <div className="brand-heading">
-      <Heading text="平台分析" hint="提及率按各平台的有效回答计算。推荐位按所选平台的全部有效回答合计，前三和前五包含首推。" />
+      <Heading text="平台分析" hint="提及名称或任一别名均计入提及率，每条有效回答对同一品牌只计一次。推荐位按所选平台的全部有效回答合计，前三和前五包含首推。" />
       <small>{data.start} 至 {data.end} · {data.ranking.length} 个品牌 · <span>{data.total} 条有效回答</span></small>
     </div>
     <div className="brand-scroll" tabIndex={0} role="region" aria-label="各平台品牌对比">
@@ -54,7 +54,9 @@ function Matrix({ data }: { data: Comparison }) {
             <th scope="row">
               <span className="brand-identity">
                 <b aria-hidden="true" style={{ background: ink(i) }}>{Array.from(row.brand)[0]}</b>
-                <Tooltip title={row.brand}><span>{row.brand}</span></Tooltip>
+                <Tooltip title={[row.brand, ...data.profiles[i].aliases].join(' · ')}>
+                  <span tabIndex={0}>{row.brand}</span>
+                </Tooltip>
               </span>
             </th>
             {row.platforms.map(p => <td key={p.platform}>
@@ -94,8 +96,8 @@ export default function Brands() {
     {!result ? <Skeleton active paragraph={{ rows: 10 }} /> : !data ?
       <Empty description="品牌对比读取失败，请稍后重试"><Button onClick={() => refresh(n => n + 1)}>重新加载</Button></Empty> :
       <>
-        <BrandMonitor own={data.brand} competitors={names.slice(1)} version={data.version}
-          reload={() => refresh(n => n + 1)} />
+        <BrandMonitor profiles={data.profiles} version={data.version}
+          reload={() => { choose(undefined); refresh(n => n + 1); }} />
         {!data.total ? <NoResults reset={filtered ? reset : undefined} /> : <>
           <Matrix data={data} />
           <section className="panel brand-lines">

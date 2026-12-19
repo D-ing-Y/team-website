@@ -79,6 +79,7 @@ flowchart LR
 | `004_geo_settings.sql` | 新增 `geo.settings` 记录共享设置、版本号和更新时间。`geo.run` 增加接收确认时间和索引，使待确认批次占用本园的在途名额。 |
 | `005_geo_platforms.sql` | 放宽 `geo.settings`、`geo.run` 和 `geo.result` 的约束以支持 Kimi、百度文心及 10 题 × 6 平台。旧四平台设置、历史及演示数据保持原样。 |
 | `006_brand_settings.sql` | 新增 `geo.brand_settings`，按客户保存最多 10 个对比品牌及独立版本。有效样本视图增加原批次名单，用于判断是否需要按当前名单重新识别，原文及原始标注保持不变。 |
+| `007_brand_profiles.sql` | `geo.brand_settings.profiles` 按顺序保存本园与对比品牌的名称、别名。批次记录提交时的快照。旧批次缺少别名快照时依据当前配置重读原文。 |
 
 工作台按服务端 `GEO_CUSTOMER_ID` 构造 `customer:<UUID>` 作为归属，同一客户的员工共享设置和数据。旧个人批次保留原归属，迁移不合并历史。没有保存过设置时，GET 返回空数组、版本 0 和空时间。PUT 以当前版本为条件更新，他人已先保存时返回 409。
 
