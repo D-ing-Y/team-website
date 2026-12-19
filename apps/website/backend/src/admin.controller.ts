@@ -8,7 +8,7 @@ import { document, Editor, EditorGuard, save, type Change, type EditorRequest } 
 import type { Section } from './content.js';
 import { keys, schema } from './guide.js';
 import { image, images, upload, withdraw } from './images.js';
-import { accountList, disable, invite, loginId, loginName, subject, temporaryUntil, username } from './accounts.js';
+import { accountList, disable, loginId, loginName, temporaryUntil, username } from './accounts.js';
 
 @Controller('api/admin/session')
 export class SessionController {
@@ -41,26 +41,18 @@ export class AdminController {
   }
 
   @Get('accounts')
-  accounts(@Req() req: EditorRequest) {
-    if (req.session.username !== 'admin') throw new ForbiddenException('仅主管理员可管理账号。');
+  accounts() {
     return accountList();
   }
 
   @Post('accounts')
   @HttpCode(200)
-  async manage(@Req() req: EditorRequest, @Body() input: { username: unknown; action: string }) {
-    if (req.session.username !== 'admin') throw new ForbiddenException('仅主管理员可管理账号。');
+  manage(@Body() input: { username: unknown; action: string }) {
     const name = username(input?.username);
     if (name === 'admin' || loginId(name) === 'admin') throw new BadRequestException('请使用修改密码功能管理自己的账号。');
     if (input.action === 'disable') return disable(name);
-    if (!['invite', 'reset'].includes(input.action)) throw new BadRequestException('未知的账号操作。');
-    await this.editor.transaction(async db => {
-      await this.editor.writer(db, req);
-      await db.query('INSERT INTO core.member(auth_subject,display_name) VALUES($1,$2) ON CONFLICT(auth_subject) DO NOTHING',
-        [subject(name), name]);
-      await this.editor.active(db, name);
-    });
-    return invite(name, input.action === 'reset');
+    if (input.action === 'invite' || input.action === 'reset') throw new ForbiddenException('账号邀请已关闭。');
+    throw new BadRequestException('未知的账号操作。');
   }
 
   @Get('workspace')

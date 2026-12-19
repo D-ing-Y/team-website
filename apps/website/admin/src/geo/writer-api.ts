@@ -1,4 +1,5 @@
 import { unzipSync } from 'fflate';
+import { failure, workbenchFetch } from '../api';
 import type { Story } from '../../../shared/site';
 
 export const categories = { review:'活动回顾', notice:'活动预告', insight:'教育随笔' };
@@ -11,19 +12,15 @@ export function copyOf(draft: Story): Story {
 
 export async function writerApi<T>(path = '', data?: unknown): Promise<T> {
   const method = data ? path === '/generate' ? 'POST' : 'PUT' : 'GET';
-  const response = await fetch('/api/geo/writer' + path, {
-    method, cache:'no-store', mode:'same-origin', redirect:'error', signal:AbortSignal.timeout(method==='POST' ? 112000 : 15000),
+  const response = await workbenchFetch('/api/geo/writer' + path, {
+    method, signal:AbortSignal.timeout(method==='POST' ? 112000 : 15000),
     headers:data ? { 'Content-Type':'application/json', 'X-Site-Editor':'1' } : undefined,
     body:data ? JSON.stringify(data) : undefined,
   }).catch(() => { throw new Error('连接超时或中断，请在重试前检查稿件箱。'); });
-  if ([401,403].includes(response.status)) {
+  if (response.status === 401) {
     window.dispatchEvent(new CustomEvent('geo-session-ended',{detail:response.status}));
   }
-  if (!response.ok) {
-    const e = await response.json().catch(()=>({}));
-    throw new Error(typeof e.message === 'string' && /[\u4e00-\u9fff]/.test(e.message) ?
-      e.message : '请求未完成，请稍后再试。');
-  }
+  if (!response.ok) throw await failure(response);
   return response.json();
 }
 

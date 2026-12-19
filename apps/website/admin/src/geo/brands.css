@@ -1,0 +1,112 @@
+.brand-heading, .brand-switch, .brand-switch button, .brand-identity, .brand-lines .plot-value {
+  display: flex; align-items: center; gap: 9px;
+}
+.brand-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: 18px; }
+.brand-monitor, .brand-monitor strong, .brand-fixed, .brand-editor-title, .brand-roster li, .brand-add {
+  display: flex; align-items: center; gap: 10px;
+}
+.brand-monitor {
+  background: #eef3ff; border: 1px solid #dae4fb; border-radius: 12px; padding: 13px 16px;
+  margin-bottom: 16px; color: #50617f; font-size: 13px; flex-wrap: wrap;
+}
+.brand-monitor strong { color: #253c64; font-size: 15px; overflow-wrap: anywhere; }
+.brand-monitor .anticon-home { color: var(--blue); font-size: 17px; }
+.brand-monitor > span { border-left: 1px solid #d2dcf1; padding-left: 12px; white-space: nowrap; }
+.brand-monitor b { color: var(--blue); margin-left: 4px; }
+.brand-monitor .ant-btn { margin-left: auto; }
+.brand-editor { color: #314563; padding: 8px 0 4px; }
+.brand-fixed { background: #f2f6ff; border-radius: 9px; padding: 12px; color: #315ff5; }
+.brand-fixed strong { color: #253c64; overflow-wrap: anywhere; }
+.brand-fixed span:last-child { color: #576b91; margin-left: auto; font-size: 12px; white-space: nowrap; }
+.brand-editor-title { margin: 18px 0 8px; justify-content: space-between; }
+.brand-editor-title span { color: #315ff5; font-size: 13px; font-variant-numeric: tabular-nums; }
+.brand-add { align-items: flex-start; }
+.brand-add textarea, .brand-roster input { min-width: 0; }
+.brand-add .ant-btn:not(:disabled) { border-color: #bccbff; color: #315ff5; }
+.brand-help, .brand-warning { font-size: 12px; line-height: 1.7; color: #64748d; margin: 6px 0 0; }
+.brand-warning { color: #ba3439; }
+.brand-roster {
+  list-style: none; margin: 12px 0; padding: 0; max-height: min(36dvh, 300px);
+  border: 1px solid #e5ebf4; border-radius: 9px; overflow: auto; overscroll-behavior: contain;
+}
+.brand-roster li { padding: 5px 8px 5px 12px; gap: 4px; }
+.brand-roster li + li { border-top: 1px solid #edf1f6; }
+.brand-roster li:hover { background: #f7faff; }
+.brand-index { width: 24px; flex: none; font-size: 12px; color: #64748d; }
+.brand-roster .brand-label { flex: 1; overflow-wrap: anywhere; }
+.brand-roster .ant-btn { padding-inline: 6px; }
+.brand-editor .ant-alert { margin-top: 12px; }
+.brand-heading small span { white-space: nowrap; }
+.brand-heading .geo-title { margin-bottom: 0; }
+.brand-scroll { overflow: auto; max-height: 470px; border-radius: 10px; border: 1px solid var(--border); }
+.geo .brand-scroll table { text-align: center; border-collapse: separate; border-spacing: 0; }
+.geo .brand-scroll th, .geo .brand-scroll td { min-width: 75px; padding: 15px 10px; color: #384863; }
+.geo .brand-scroll thead { position: sticky; top: 0; z-index: 2; }
+.geo .brand-scroll thead th { background: #f5f8ff; font-weight: 500; color: #54647f; }
+.geo .brand-scroll thead tr:first-child th:not(:first-child) { border-bottom: none; padding: 12px 10px 0; }
+.geo .brand-scroll thead tr:nth-child(2) th { padding-block: 10px 13px; white-space: nowrap; text-align: center; font-size: 12px; }
+.geo .brand-scroll .platform-icon { display: block; margin: 0 auto 5px; width: 22px; height: 22px; }
+.geo .brand-scroll tr:last-child td, .geo .brand-scroll tbody tr:last-child th { border-bottom: none; }
+.geo .brand-scroll tr > th[rowspan], .geo .brand-scroll tbody th {
+  position: sticky; left: 0; z-index: 1; width: 18%; min-width: 158px; padding-left: 16px;
+}
+.geo .brand-scroll .brand-split { border-left: 1px solid #dfe6f3; }
+.brand-scroll tbody tr > * { background: #fff; }
+.brand-scroll tbody tr:hover > * { background: #f7faff; }
+.brand-scroll tbody .brand-own > * { background: #eff4ff; font-weight: 600; }
+.brand-identity b, .brand-switch b { display: inline-grid; place-items: center; flex: none; }
+.brand-identity b { width: 27px; height: 27px; border-radius: 7px; color: #fff; }
+.brand-identity span { white-space: nowrap; max-width: clamp(110px,12vw,220px); text-overflow: ellipsis; overflow: hidden; }
+.brand-rate { color: var(--blue); font-weight: 500; cursor: help; }
+.brand-missing { color: #94a3bb; }
+.brand-lines { margin-top: 16px; }
+.brand-switch { justify-content: center; flex-wrap: wrap; }
+.brand-switch button {
+  padding: 6px 12px; gap: 7px; border-radius: 7px; background: white; cursor: pointer;
+  font: inherit; font-size: 13px; max-width: 100%; border: 1px solid var(--border);
+}
+.brand-switch button[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 9%, white);
+  border-color: color-mix(in srgb, currentColor 24%, white);
+}
+.brand-switch button:hover:not(:disabled) { border-color: currentColor; }
+.brand-switch button:disabled { cursor: default; }
+.brand-switch button:disabled[aria-pressed="false"] { opacity: .6; }
+.brand-switch button > span { color: #344260; overflow-wrap: anywhere; }
+.brand-switch b { width: 14px; height: 14px; border-radius: 4px; border: 1px solid currentColor; font-size: 10px; }
+.brand-switch button[aria-pressed="true"] b { background: currentColor; }
+.brand-switch .anticon { color: #fff; }
+.brand-lines .plot { height: clamp(245px,24vw,380px); margin-bottom: 35px; touch-action: pan-y; }
+.brand-lines .gridline { border-top-style: solid; }
+.brand-lines .plot-tip {
+  background: white; color: #42516c; border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 15px; max-width: 260px; box-shadow: 0 5px 24px #2339601c;
+}
+.brand-lines .plot-tip strong { color: #1c2942; }
+.brand-lines .plot-value { gap: 6px; margin-top: 5px; white-space: nowrap; font-weight: 600; }
+.brand-lines .plot-value b { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.brand-lines .plot-value span { overflow: hidden; text-overflow: ellipsis; margin-right: auto; font-weight: 400; }
+@media (max-width: 680px) {
+  .brand-monitor { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 12px; }
+  .brand-monitor strong { gap: 6px; font-size: 14px; }
+  .brand-monitor > span { border: none; padding: 0; font-size: 12px; }
+  .brand-monitor .ant-btn { grid-area: 1 / 2 / 3 / 3; padding-inline: 9px; font-size: 13px; }
+  .brand-roster li { padding-left: 8px; gap: 2px; }
+  .brand-roster .ant-btn { padding-inline: 4px; }
+  .brand-index { width: 19px; }
+  .brand-fixed, .brand-add { gap: 6px; }
+  .brand-add .ant-btn { padding-inline: 8px; }
+  .brand-comparison .geo-toolbar { grid-template-columns: minmax(0,1fr) 126px; }
+  .brand-comparison .geo-toolbar button:last-child { grid-area: 1 / 2; }
+  .brand-heading { gap: 5px; margin-bottom: 12px; }
+  .geo .brand-scroll tr > th[rowspan], .geo .brand-scroll tbody th {
+    min-width: 108px; padding-inline: 8px; border-right: 1px solid var(--border);
+  }
+  .geo .brand-scroll thead tr:first-child th:not(:first-child) { text-align: left; padding-left: 13px; }
+  .brand-identity { gap: 5px; }
+  .brand-identity b { height: 21px; width: 21px; border-radius: 5px; }
+  .brand-identity span { max-width: 21vw; }
+  .brand-switch { gap: 6px; }
+  .brand-switch button { padding: 6px 8px; font-size: 12px; }
+  .brand-lines .plot-tip { max-width: 155px; padding: 7px; }
+}

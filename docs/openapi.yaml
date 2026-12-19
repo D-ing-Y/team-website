@@ -125,7 +125,7 @@ paths:
         '503': { description: 暂时无法读取 }
   /api/admin/session:
     post:
-      summary: 验证账号、密码及管理员资格，签发 HttpOnly 会话
+      summary: 验证信息科管理员身份，签发官网与 GEO 工作台共用的 HttpOnly 会话
       description: 登录名忽略大小写。临时密码仅限设定的来源地址和有效期，改密后解除限制。
       parameters: [{ $ref: '#/components/parameters/Editor' }]
       requestBody:
@@ -141,7 +141,7 @@ paths:
       responses:
         '200': { description: 登录成功，响应设置 site_editor cookie }
         '401': { description: 账号或密码错误 }
-        '403': { description: 请求来源不符或管理员已停用 }
+        '403': { description: 请求来源不符、非信息科管理员或管理员已停用 }
         '429': { description: 登录过于频繁 }
         '503': { description: 尚未启用编辑或服务不可用 }
     delete:
@@ -152,7 +152,7 @@ paths:
         '403': { description: 请求来源不符 }
   /api/admin/activate:
     post:
-      summary: 使用一次性邀请设置密码并登录，邀请在 48 小时后失效
+      summary: 信息科主管理员凭一次性邀请设置密码并登录，邀请在 48 小时后失效
       parameters: [{ $ref: '#/components/parameters/Editor' }]
       requestBody:
         required: true
@@ -168,7 +168,7 @@ paths:
       responses:
         '200': { description: 已设置密码并建立会话 }
         '400': { description: 邀请已失效或密码不符合要求 }
-        '403': { description: 管理员已停用或请求来源不符 }
+        '403': { description: 非信息科管理员、管理员已停用或请求来源不符 }
         '429': { description: 请稍后再试 }
         '503': { description: 暂时不可用 }
   /api/admin/password:
@@ -213,7 +213,7 @@ paths:
         '403': { description: 仅主管理员可以管理账号 }
     post:
       security: [{ session: [] }]
-      summary: 创建编辑账号、重置邀请或停用账号，后两者会注销该账号的所有会话
+      summary: 停用历史编辑账号，在线邀请和重置邀请已关闭
       parameters: [{ $ref: '#/components/parameters/Editor' }]
       requestBody:
         required: true
@@ -224,20 +224,16 @@ paths:
               required: [username, action]
               properties:
                 username: { $ref: '#/components/schemas/Username' }
-                action: { type: string, enum: [invite, reset, disable] }
+                action: { type: string, enum: [disable] }
       responses:
         '200':
-          description: 创建或重置时仅返回一次邀请密钥，停用时无密钥
+          description: 旧账号已停用
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  token: { type: string, format: password }
+              schema: { type: object, additionalProperties: false }
         '400': { description: 无效账号或操作 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { description: 仅主管理员可以管理账号 }
-        '409': { description: 账号已存在或已变化 }
+        '403': { description: 非管理员、请求来源不符或尝试创建及重置邀请 }
   /api/admin/workspace:
     get:
       security: [{ session: [] }]
@@ -253,7 +249,7 @@ paths:
                 properties:
                   editor: { type: string }
                   username: { $ref: '#/components/schemas/Username' }
-                  canManageAccounts: { type: boolean, description: 仅主管理员可以邀请和停用账号 }
+                  canManageAccounts: { type: boolean, description: 仅信息科管理员可查看、停用历史账号 }
                   temporaryUntil: { type: string, format: date-time, nullable: true, description: 临时凭据到期时间，正式密码为空 }
                   home: { $ref: '#/components/schemas/Document' }
                   schema: { $ref: '#/components/schemas/GuideSchema' }
@@ -296,7 +292,7 @@ paths:
               schema: { $ref: '#/components/schemas/Document' }
         '400': { description: 字段不合规或图片不可用 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { description: 请求来源不符或管理员已停用 }
+        '403': { description: 请求来源不符、非信息科管理员或管理员已停用 }
         '409': { description: 页面已变化或含未支持的内容 }
         '503': { description: 保存失败，事务回滚 }
   /api/admin/images:
@@ -324,7 +320,7 @@ paths:
               schema: { $ref: '#/components/schemas/Asset' }
         '400': { description: 图片、授权或日期不合规 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { description: 请求来源不符或管理员已停用 }
+        '403': { description: 请求来源不符、非信息科管理员或管理员已停用 }
         '413': { description: 文件过大 }
         '503': { description: 存储或数据库不可用 }
   /api/admin/images/{id}:
@@ -345,14 +341,14 @@ paths:
       responses:
         '204': { description: 已撤回 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { description: 请求来源不符或管理员已停用 }
+        '403': { description: 请求来源不符、非信息科管理员或管理员已停用 }
         '404': { description: 不存在或已撤回 }
         '503': { description: 撤回失败 }
   /api/geo/session:
     get:
       security: [{ session: [] }]
       operationId: getGeoSession
-      summary: 仅本站主管理员可使用独立 GEO 工作台，沿用官网后台登录会话
+      summary: 检查两个工作台共用的信息科管理员会话
       responses:
         '200':
           description: 当前主管理员的登录名
@@ -514,6 +510,123 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/GeoForbidden' }
         '503': { description: 数据库或监测配置不可用 }
+  /api/geo/brands:
+    get:
+      security: [{ session: [] }]
+      operationId: compareGeoBrands
+      summary: 各品牌在所选平台的提及率、合计推荐位和每日趋势
+      parameters:
+        - $ref: '#/components/parameters/Days'
+        - $ref: '#/components/parameters/Platforms'
+      responses:
+        '200':
+          description: 本园在首行，竞品按当前监控顺序排列。按当前名单识别历史回答。各平台 total 为零时不显示百分比。version 为名单版本，与时间和平台筛选无关。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandComparison' }
+        '400': { description: 日期或平台组合无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 数据库或监测配置不可用 }
+    put:
+      security: [{ session: [] }]
+      operationId: saveGeoBrands
+      summary: 保存本客户的监控名单。固定本园无需提交，可额外添加十个品牌。保存不会提交新检测。
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BrandSettings' }
+      responses:
+        '200':
+          description: 保存后的监控名单及递增的独立版本号
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandSettings' }
+        '400': { description: 名称、本园重复、品牌数量、版本或请求字段无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '409': { description: 名单已更新，请重新读取后编辑 }
+        '503': { description: 暂时无法保存品牌名单 }
+  /api/geo/mentions:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoMentions
+      summary: 本园有效回答的提及率、推荐位、变化趋势及问法明细
+      parameters:
+        - $ref: '#/components/parameters/Days'
+        - $ref: '#/components/parameters/Platforms'
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: 问法选项取所选时间内全部有效回答。其他统计应用全部筛选，平台无样本时 total 为 0。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MentionReport' }
+        '400': { description: 无效时间、平台组合或问法标识 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 数据库或监测配置不可用 }
+  /api/geo/sentiment:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoSentiment
+      summary: 提及本园的有效回答中的情感分布、声量、原话摘录和官网信息核对
+      parameters:
+        - $ref: '#/components/parameters/Days'
+        - $ref: '#/components/parameters/Platforms'
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: 按北京时间和平台筛选后提供问法选项。情感分母包含未标注，未提及本园的回答不计入。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SentimentReport' }
+        '400': { description: 筛选组合、日期、平台或问法标识无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 监测配置、园方库或公开资料不可用 }
+  /api/geo/citations:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoCitations
+      summary: 本园有效回答的正文引用和候选信源，分开统计
+      parameters:
+        - $ref: '#/components/parameters/Days'
+        - $ref: '#/components/parameters/Platforms'
+      responses:
+        '200':
+          description: 每条回答内同一链接只计一次。通过回答编号关联问法和文章。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CitationReport' }
+        '400': { description: 日期、平台或筛选组合无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 监测配置或园方库不可用 }
+  /api/geo/evidence:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoEvidence
+      summary: 按分析结果中的编号查看本园近 90 天有效原话
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          style: form
+          explode: false
+          schema: { $ref: '#/components/schemas/EvidencePage' }
+      responses:
+        '200':
+          description: 按请求顺序返回，找不到或超出当前园所、品牌及时间范围的编号会跳过。
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/GeoAnswer' } }
+        '400': { description: 编号格式错误、重复、超出 10 个或存在额外参数 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 监测配置或园方库不可用 }
   /api/geo/answers:
     get:
       security: [{ session: [] }]
@@ -522,6 +635,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Days'
         - $ref: '#/components/parameters/Platform'
+        - $ref: '#/components/parameters/Platforms'
+        - $ref: '#/components/parameters/QuestionId'
         - in: query
           name: page
           schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
@@ -532,20 +647,8 @@ paths:
             application/json:
               schema:
                 type: array
-                items:
-                  type: object
-                  required: [day, platform, question, answer, citations, sources, mentioned, position, sentiment]
-                  properties:
-                    day: { type: string, format: date }
-                    platform: { $ref: '#/components/schemas/Platform' }
-                    question: { type: string }
-                    answer: { type: string }
-                    sources: { type: array, items: { $ref: '#/components/schemas/GeoLink' } }
-                    mentioned: { type: boolean }
-                    position: { type: integer, nullable: true }
-                    sentiment: { type: string, nullable: true }
-                    citations: { type: array, items: { type: string, format: uri } }
-        '400': { description: 筛选条件或页码无效 }
+                items: { $ref: '#/components/schemas/GeoAnswer' }
+        '400': { description: 筛选条件或页码无效，platform 与 platforms 不可同时使用 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/GeoForbidden' }
         '503': { description: 数据库或监测配置不可用 }
@@ -686,6 +789,18 @@ components:
       name: platform
       description: 省略时统计所有平台
       schema: { $ref: '#/components/schemas/Platform' }
+    Platforms:
+      in: query
+      name: platforms
+      description: 逗号分隔的平台列表，省略时统计全部平台
+      style: form
+      explode: false
+      schema: { type: array, minItems: 1, maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
+    QuestionId:
+      in: query
+      name: questionId
+      description: 提及率接口返回的问法标识，取原题 UTF-8 的 SHA-256，避免原文出现在请求地址
+      schema: { type: string, pattern: '^[a-f0-9]{64}$' }
     ImageId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     Editor: { name: X-Site-Editor, in: header, required: true, schema: { type: string, enum: ['1'] } }
   responses:
@@ -863,6 +978,157 @@ components:
         finished: { type: integer, minimum: 0, maximum: 60 }
         total: { type: integer, minimum: 1, maximum: 60 }
         paused: { type: array, maxItems: 0, description: 兼容字段，始终为空, items: { $ref: '#/components/schemas/Platform' } }
+    GeoAnswer:
+      type: object
+      required: [day, platform, question, answer, citations, sources, mentioned, position, sentiment]
+      properties:
+        day: { type: string, format: date }
+        platform: { $ref: '#/components/schemas/Platform' }
+        question: { type: string }
+        answer: { type: string }
+        sources: { type: array, items: { $ref: '#/components/schemas/GeoLink' } }
+        mentioned: { type: boolean }
+        position: { type: integer, nullable: true }
+        sentiment: { type: string, nullable: true }
+        citations: { type: array, items: { type: string, format: uri } }
+    EvidenceId:
+      type: string
+      description: 本地批次号、题目序号和平台的组合，只用作定位回答
+      pattern: '^[0-9a-f-]{36}:[0-9]:(deepseek|doubao|qwen|yuanbao|kimi|wenxin)$'
+    EvidenceIds:
+      type: array
+      uniqueItems: true
+      items: { $ref: '#/components/schemas/EvidenceId' }
+    EvidencePage:
+      type: array
+      uniqueItems: true
+      minItems: 1
+      maxItems: 10
+      items: { $ref: '#/components/schemas/EvidenceId' }
+    AnalysisPeriod:
+      type: object
+      required: [brand, start, end, total]
+      properties:
+        brand: { type: string }
+        start: { type: string, format: date }
+        end: { type: string, format: date }
+        total: { type: integer, description: 有效回答数 }
+    SentimentReport:
+      allOf:
+        - $ref: '#/components/schemas/AnalysisPeriod'
+        - type: object
+          required: [options, mentions, counts, trend, words, excerpts, evidence, facts]
+          properties:
+            options:
+              type: array
+              items:
+                type: object
+                required: [id, question]
+                properties:
+                  id: { type: string }
+                  question: { type: string }
+            mentions: { type: integer }
+            counts:
+              type: object
+              required: [positive, neutral, negative, unknown]
+              additionalProperties: { type: integer }
+            trend:
+              type: array
+              items:
+                type: object
+                required: [day, total, positive, negative]
+                properties:
+                  day: { type: string, format: date }
+                  total: { type: integer, description: 当日提及本园的回答数 }
+                  positive: { type: integer }
+                  negative: { type: integer }
+            words:
+              type: object
+              required: [positive, negative]
+              additionalProperties:
+                type: array
+                items:
+                  type: object
+                  required: [word, count]
+                  properties:
+                    word: { type: string }
+                    count: { type: integer }
+            excerpts:
+              type: array
+              items:
+                type: object
+                required: [mood, day, platform, text]
+                properties:
+                  mood: { type: string, enum: [positive, neutral, negative, unknown] }
+                  day: { type: string, format: date }
+                  platform: { $ref: '#/components/schemas/Platform' }
+                  text: { type: string }
+            evidence:
+              type: object
+              required: [positive, neutral, negative, unknown]
+              additionalProperties: { $ref: '#/components/schemas/EvidenceIds' }
+            facts: { $ref: '#/components/schemas/FactReport' }
+    FactReport:
+      type: object
+      required: [matched, comparable, score, items]
+      properties:
+        matched: { type: integer }
+        comparable: { type: integer }
+        score: { type: number, nullable: true, description: 与已发布资料匹配的百分比，无可比项时为空 }
+        items:
+          type: array
+          items:
+            type: object
+            required: [label, official, claims]
+            properties:
+              label: { type: string }
+              official: { type: array, items: { type: string } }
+              claims:
+                type: array
+                items:
+                  type: object
+                  required: [id, day, platform, question, excerpt, status]
+                  properties:
+                    id: { $ref: '#/components/schemas/EvidenceId' }
+                    day: { type: string, format: date }
+                    platform: { $ref: '#/components/schemas/Platform' }
+                    question: { type: string }
+                    excerpt: { type: string }
+                    status: { type: string, enum: [matched, review, missing] }
+    CitationReport:
+      allOf:
+        - $ref: '#/components/schemas/AnalysisPeriod'
+        - type: object
+          required: [questions, citations, sources]
+          properties:
+            questions:
+              type: array
+              items:
+                type: object
+                required: [id, question, intent, ids]
+                properties:
+                  id: { type: string }
+                  question: { type: string }
+                  intent: { type: string, description: 按问法关键词归类 }
+                  ids: { $ref: '#/components/schemas/EvidenceIds' }
+            citations: { $ref: '#/components/schemas/CitationSet' }
+            sources: { $ref: '#/components/schemas/CitationSet' }
+    CitationSet:
+      type: object
+      required: [total, articles]
+      properties:
+        total: { type: integer, description: 该类链接在不同回答中的出现总次数 }
+        articles:
+          type: array
+          items:
+            type: object
+            required: [url, title, domain, site, ids]
+            properties:
+              url: { type: string, format: uri }
+              title: { type: string }
+              domain: { type: string }
+              site: { type: string }
+              ids: { $ref: '#/components/schemas/EvidenceIds' }
     GeoLink:
       type: object
       properties:
@@ -894,6 +1160,104 @@ components:
         first: { type: number }
         top3: { type: number }
         top5: { type: number }
+    PlatformMetrics:
+      allOf:
+        - { $ref: '#/components/schemas/Metrics' }
+        - type: object
+          required: [platform]
+          properties:
+            platform: { $ref: '#/components/schemas/Platform' }
+    BrandSettings:
+      type: object
+      additionalProperties: false
+      required: [version, competitors]
+      properties:
+        version: { type: integer, minimum: 0, description: 读取品牌对比时返回，0 表示尚未在工作台保存 }
+        competitors:
+          type: array
+          description: 仅含竞品，空列表表示只监控本园。首尾去空白，按品牌识别规则去重，禁止控制字符、竖线及纯符号。
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 100 }
+    BrandComparison:
+      type: object
+      required: [brand, version, start, end, total, ranking, trend]
+      properties:
+        version: { type: integer, minimum: 0 }
+        brand: { type: string }
+        start: { type: string, format: date }
+        end: { type: string, format: date }
+        total: { type: integer, description: 所选平台的有效回答总数 }
+        ranking:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Metrics' }
+              - type: object
+                required: [brand, platforms]
+                properties:
+                  brand: { type: string }
+                  platforms: { type: array, items: { $ref: '#/components/schemas/PlatformMetrics' } }
+        trend:
+          type: array
+          items:
+            type: object
+            required: [day, total, rates]
+            properties:
+              day: { type: string, format: date }
+              total: { type: integer }
+              rates:
+                type: array
+                description: 每日提及率与 ranking 顺序一致，无有效回答时各项为 null
+                items: { type: number, nullable: true }
+    MentionPeriods:
+      type: array
+      description: 北京时间，周一为周首日。按选区截取首尾周期，空周期提及率为 null。
+      items:
+        type: object
+        required: [day, end, total, mentions, rate]
+        properties:
+          day: { type: string, format: date }
+          end: { type: string, format: date }
+          total: { type: integer }
+          mentions: { type: integer }
+          rate: { type: number, nullable: true }
+    MentionReport:
+      type: object
+      required: [brand, start, end, summary, platforms, trends, options, rows]
+      properties:
+        brand: { type: string }
+        start: { type: string, format: date }
+        end: { type: string, format: date }
+        summary: { $ref: '#/components/schemas/Metrics' }
+        platforms: { type: array, items: { $ref: '#/components/schemas/PlatformMetrics' } }
+        trends:
+          type: object
+          required: [day, week, month]
+          properties:
+            day: { $ref: '#/components/schemas/MentionPeriods' }
+            week: { $ref: '#/components/schemas/MentionPeriods' }
+            month: { $ref: '#/components/schemas/MentionPeriods' }
+        options:
+          type: array
+          items:
+            type: object
+            required: [id, question]
+            properties:
+              id: { type: string }
+              question: { type: string }
+        rows:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Metrics' }
+              - type: object
+                required: [id, platforms, leaders, leaderCount]
+                properties:
+                  id: { type: string, description: 对应 options 中的问法 }
+                  platforms: { type: array, items: { $ref: '#/components/schemas/PlatformMetrics' } }
+                  leaders: { type: array, items: { type: string }, description: 识别出推荐位次数最多的监测品牌，保留并列 }
+                  leaderCount: { type: integer }
     Overview:
       type: object
       required: [brand, start, end, questions, ranking, trend, platforms, sentiment, citations, sourceCount]
@@ -924,13 +1288,7 @@ components:
               rates: { type: array, items: { type: number, nullable: true } }
         platforms:
           type: array
-          items:
-            allOf:
-              - { $ref: '#/components/schemas/Metrics' }
-              - type: object
-                required: [platform]
-                properties:
-                  platform: { $ref: '#/components/schemas/Platform' }
+          items: { $ref: '#/components/schemas/PlatformMetrics' }
         sentiment:
           type: object
           required: [positive, neutral, negative, unknown]

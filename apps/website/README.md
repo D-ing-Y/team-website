@@ -1,6 +1,8 @@
 # 官网与工作台
 
-`/admin/` 沿用官网后台，独立的 `/admin/dashboard` 和 `/admin/geo` 仅供主管理员登录后使用。首次设置见[账号交接](../../docs/admin.md)。
+官网工作台 `/admin/` 和 GEO 工作台 `/admin/dashboard` 共用本园唯一的信息科主管理员账号和登录会话。登录页和工作台左上角均可切换，绿色园舍代表官网，蓝色雷达代表 GEO。原编辑账号已无权访问两个工作台。见[页面结构与编辑入口](../../docs/workbench-map.md)。
+
+GEO 菜单包括数据总览 `/admin/dashboard`、[提及率](../../docs/geo-dashboard.md#提及率) `/admin/mentions`、[品牌对比](../../docs/geo-dashboard.md#品牌对比) `/admin/brands`、[情感分析](../../docs/geo-dashboard.md#情感分析) `/admin/sentiment`、[引用分析](../../docs/geo-dashboard.md#引用分析) `/admin/citations`、GEO 管理 `/admin/geo` 和发布检查 `/admin/publication`。首次设置见[账号交接](../../docs/admin.md)。
 
 这里包含园方服务、数据库迁移和网关。只有工作台后台的 collector 进程连接 GEO 检测站。园方用户只需使用网站。
 

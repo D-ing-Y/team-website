@@ -9,7 +9,7 @@ docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml up -d 
 docker compose -p yqt-lianwen -f compose.yaml -f compose.integration.yaml exec -T api node --input-type=module < deploy/check.mjs
 ```
 
-[维护站](http://127.0.0.1:3001/)的唯一管理员为 `DingYi`，首次生成的密码保存在当前目录受保护的 `.env` 文件中，变量名为 `GEO_ADMIN_PASSWORD`。登录后在平台管理中配置 DeepSeek 和三个网页账号。新站独立维护平台身份，不导入旧个人登录。
+[维护站](http://127.0.0.1:3001/)的唯一管理员账号为 `admin`，首次生成的密码保存在当前目录受保护的 `.env` 文件中，变量名为 `GEO_ADMIN_PASSWORD`。已设置[共用测试管理员](../../../docs/DOCKER.md#共用测试管理员)时，优先使用 `ADMIN_LOGIN_VERIFIER` 对应的口令。登录后在平台管理中配置 DeepSeek 和三个网页账号。新站独立维护平台身份，不导入旧个人登录。
 
 查看[两套系统的启动和升级步骤](../../../docs/geo-dashboard.md)及[备份与停用说明](../../../docs/DOCKER.md)。以下为 3000 端口旧测试站的独立部署步骤，仅用于兼容测试，务必与维护站分开项目和卷。
 

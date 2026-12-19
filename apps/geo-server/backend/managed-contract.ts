@@ -132,7 +132,7 @@ export const managedOpenapi = {
         responses:{200:ok('已释放',object({ok:bool})),...opsErrors}}},
     '/ops/session':{get:{summary:'检查维护站会话',security:[],responses:{200:ok('会话状态',{type:'object',required:['authenticated'],properties:{authenticated:bool,fleet:bool}})}}},
     '/ops/login':{post:{summary:'管理员登录',security:[],requestBody:{required:true,
-      content:json(object({username:text,password:{type:'string',writeOnly:true}}))},
+      content:json(object({username:{type:'string',enum:['admin']},password:{type:'string',writeOnly:true}}))},
       responses:{200:ok('签发会话',entry),429:{description:'登录尝试过多'},...opsErrors}}},
     '/ops/logout':{post:{summary:'注销会话',security:session,responses:{200:ok('已注销',entry),...opsErrors}}},
     '/ops/tasks':{get:{summary:'客户任务和异常统计，每页二十条',security:session,parameters:[param('page',{type:'integer',minimum:1})],

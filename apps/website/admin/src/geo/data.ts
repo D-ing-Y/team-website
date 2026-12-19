@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { failure, RequestError, workbenchFetch } from '../api';
+export { RequestError };
 
 export const labels = {
   deepseek: 'DeepSeek', doubao: '豆包', qwen: '千问', yuanbao: '腾讯元宝', kimi: 'Kimi', wenxin: '百度文心',
 };
 export type Platform = keyof typeof labels;
-type Metrics = {
+export type Metrics = {
   total: number; mentions: number; rate: number;
   recommended: number; first: number; top3: number; top5: number;
 };
@@ -63,22 +65,18 @@ export type Detail = Run & {
 export type Settings = { questions: string[]; platforms: Platform[]; version: number; updatedAt: string | null };
 export type Availability = { platforms: { platform: Platform; available: boolean }[] };
 
-export class RequestError extends Error {
-  constructor(readonly status: number) { super('请求失败'); }
-}
-
 export async function call<T>(path: string, method: 'GET' | 'POST' | 'PUT' = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
   const timeout = AbortSignal.timeout(path === 'platforms' || method === 'POST' ? 75000 : 12000);
-  const res = await fetch('/api/geo/' + path, {
-    method, cache: 'no-store', mode: 'same-origin', redirect: 'error',
+  const res = await workbenchFetch('/api/geo/' + path, {
+    method,
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: method === 'GET' ? undefined : { 'Content-Type': 'application/json', 'X-Site-Editor': '1' },
     body: data === undefined ? undefined : JSON.stringify(data),
   });
-  if (path !== 'session' && (res.status === 401 || res.status === 403)) {
+  if (path !== 'session' && res.status === 401) {
     window.dispatchEvent(new CustomEvent('geo-session-ended', { detail: res.status }));
   }
-  if (!res.ok) throw new RequestError(res.status);
+  if (!res.ok) throw await failure(res);
   return res.json();
 }
 

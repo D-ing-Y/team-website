@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Sync } from '../dist/geo/sync.js';
+import { loadBrands, saveBrands } from '../dist/geo/brand-settings.js';
 import { ExpiredRun, NotAccepted } from '../dist/geo/provider.js';
 
 assert.match(process.env.PGDATABASE ?? '', /^geo_test_[a-z0-9_]+$/);
@@ -29,6 +30,20 @@ try {
   assert.deepEqual(changed.questions, ['甲','甲']);
   await assert.rejects(initial.saveSettings({ ...input, version: 1 }), {status:409});
 
+  const owner = initial.owner;
+  const other = 'customer:' + randomUUID();
+  const fallback = await loadBrands(initial.db, owner);
+  assert.equal(fallback.version, 0);
+  const saves = await Promise.allSettled(['甲场馆', '乙场馆'].map(name =>
+    saveBrands(initial.db, owner, { competitors: [name], version: 0 })));
+  assert.equal(saves.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal(saves.find(r => r.status === 'rejected').reason.status, 409);
+  const saved = await loadBrands(initial.db, owner);
+  assert.equal(saved.version, 1);
+  assert.equal(saved.names.length, 2);
+  assert.deepEqual(await loadBrands(initial.db, other), fallback);
+  await assert.rejects(saveBrands(initial.db, other, { competitors: ['甲场馆'], version: 1 }), {status:409});
+
   initial.current.request = async (path, method) => {
     if (path === 'runs' && method === 'POST') {
       submits++;
@@ -37,6 +52,9 @@ try {
     return { ...paused, run_id: request.requestId };
   };
   const [one, two] = await Promise.all([initial.submit(request),initial.submit(request)]);
+  await saveBrands(initial.db, owner, { competitors: [], version: 1 });
+  assert.deepEqual((await loadBrands(initial.db, owner)).names, ['云帆科技馆']);
+  assert.deepEqual((await history(initial, one.id)).names, saved.names);
   assert.equal(one.id, two.id);
   assert.equal(submits, 0); // local receipt, independent of the detector
   await assert.rejects(initial.submit({...request, questions:['表面相同的编号']}), {status:409});

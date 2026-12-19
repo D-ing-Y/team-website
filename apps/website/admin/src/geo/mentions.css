@@ -1,0 +1,116 @@
+.mention-toolbar, .mention-heading, .mention-caption, .mention-key, .mention-hint, .mention-tabs,
+.mention-platform > span, .mention-level {
+  display: flex; align-items: center; gap: 10px;
+}
+.mention-toolbar { flex-wrap: wrap; margin-bottom: 16px; }
+.mention-toolbar .ant-select { width: 134px; }
+.mention-toolbar .mention-search { width: clamp(230px, 24vw, 420px); }
+.mentions .anticon-info-circle { font-size: 13px; color: #8292aa; cursor: help; }
+.mention-caption { flex-wrap: wrap; gap: 4px 16px; color: #526383; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.mention-caption strong { color: #21365c; font-size: 16px; overflow-wrap: anywhere; }
+.mention-caption em { font-weight: 600; }
+.mention-stats {
+  display: grid; grid-template-columns: 1fr 2fr 1.45fr; align-items: center;
+  gap: 24px; margin-top: 16px; font-size: 13px; color: var(--muted);
+}
+.mention-stats > div > div:first-child { color: #455671; font-size: 15px; }
+.mention-stats > div > strong { display: block; font-size: 32px; color: #1c2942; letter-spacing: -1px; }
+.mention-stats > div + div { padding-left: clamp(16px,2vw,38px); border-left: 1px solid var(--border); }
+.mention-positions { display: flex; gap: 10px; justify-content: space-between; margin-top: 8px; }
+.mention-positions strong { display: block; font-size: clamp(17px,1.5vw,25px); color: #253650; }
+.mention-distribution { display: flex; height: 10px; margin: 20px 0 15px; border-radius: 7px; overflow: hidden; }
+.mentions [data-level="常提到"] { background: var(--blue); }
+.mentions [data-level="偶尔提到"] { background: #96b4ff; }
+.mentions [data-level="没提到"] { background: #d7dfec; }
+.mention-key { flex-wrap: wrap; gap: 6px 16px; }
+.mention-key span { white-space: nowrap; }
+.mention-key b { margin-left: 3px; color: #253650; }
+.mentions i[data-level] { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.mention-key i { margin-right: 6px; }
+.mention-charts {
+  display: grid; grid-template-columns: minmax(0,2fr) minmax(344px,1fr);
+  gap: 16px; margin-block: 16px;
+}
+.mention-heading, .mention-hint { justify-content: space-between; flex-wrap: wrap; }
+.mentions .plot { height: clamp(175px,13vw,255px); }
+.mentions .plot-tip { max-width: 150px; }
+.mention-platform {
+  display: grid; grid-template-columns: 95px minmax(35px,1fr) 54px 54px; gap: 5px;
+  align-items: center; width: 100%; text-align: right; color: var(--muted); font-size: 12px;
+  margin-top: 16px;
+}
+.mention-platform > span { gap: 6px; }
+.mention-platform > span:not(:first-child) { justify-content: flex-end; }
+.mentions button.mention-platform, .mention-details button:not(.ant-btn) {
+  font: inherit; color: inherit; padding: 0; background: transparent; border: none; cursor: pointer;
+}
+.mentions button.mention-platform { font-size: 13px; min-height: 42px; border-radius: 6px; margin-top: 3px; }
+.mentions button.mention-platform:hover { background: #f4f7ff; color: var(--blue); }
+.mention-platform img { width: 21px; height: 21px; }
+.mention-meter { flex: 1; height: 6px; background: #edf2ff; border-radius: 5px; }
+.mention-meter i { display: block; height: 100%; background: #537bff; border-radius: inherit; }
+.mention-platform span:nth-child(2) { color: var(--muted); font-size: 12px; }
+.mention-tabs { flex-wrap: wrap; gap: 6px 24px; color: var(--muted); }
+.mention-tabs span { font-size: 12px; }
+.mention-details .mention-tabs button { padding: 8px 0; border-bottom: 2px solid transparent; }
+.mention-details .mention-tabs button[aria-pressed="true"] { color: var(--blue); border-bottom-color: currentColor; font-weight: 600; }
+.mention-hint { margin: 0 0 6px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.mention-details { --hover: #f5f8ff; }
+.geo .mention-details table { text-align: center; }
+.geo .mention-details th:nth-child(2) { color: var(--muted); }
+.geo .mention-details th, .geo .mention-details td { padding: 10px 4px; }
+.geo .mention-details th:first-child { width: 44%; }
+.geo .mention-details th:last-child, .geo .mention-details td:last-child { width: 20%; text-align: left; padding-left: 18px; white-space: normal; overflow-wrap: anywhere; }
+.mention-details th img { width: 19px; height: 19px; vertical-align: middle; }
+.mention-details tbody tr { cursor: pointer; }
+.mention-details tbody tr:hover { background: var(--hover); }
+.mention-details tbody tr:last-child td { border-bottom: 0; }
+.mention-details .mention-question { text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; }
+.mention-question .anticon { font-size: 10px; color: #8d9bb1; }
+.mention-details tr:hover .mention-question { color: var(--blue); }
+.mention-level { gap: 6px; justify-content: center; }
+.mention-cell > span, .mention-details .mention-cell button { display: inline-grid; place-items: center; min-height: 28px; width: 26px; color: #9baabc; }
+.mention-cell img { display: none; }
+.mention-cell button:hover i { outline: 3px solid #dce6ff; }
+.mention-cell i[data-level="没提到"] { background: white; border: 1.5px solid #a7b4c8; }
+.mention-leaders small { white-space: nowrap; }
+@media (max-width: 960px) {
+  .mention-stats { grid-template-columns: 1fr 1.5fr; gap: 12px; }
+  .mention-stats > div:nth-child(2) { grid-area: 2 / 1 / 3 / 3; padding: 0; border: none; }
+  .mention-distribution { margin: 9px 0; }
+  .mention-charts { grid-template-columns: minmax(0,1fr); gap: 12px; margin-block: 12px; }
+  .mention-toolbar h1 { width: 100%; }
+  .mention-toolbar .mention-search { flex: 1; min-width: 150px; }
+}
+@media (max-width: 800px) {
+  .geo .mention-details table, .mention-details tbody { display: block; }
+  .mention-details thead { display: none; }
+  .mention-details tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 0; border-top: 1px solid var(--border); }
+  .geo .mention-details td, .geo .mention-details td:last-child { border: 0; padding: 0; }
+  .geo .mention-details td:first-child, .geo .mention-details td:last-child { width: 100%; }
+  .mention-details button.mention-question { font-size: 14px; font-weight: 500; }
+  .mention-leaders::before { content: 'AI 更常推荐　'; color: var(--muted); }
+  .mention-details td:nth-child(2) { width: 40%; }
+  .mention-level { justify-content: flex-start; }
+  .mention-details td:nth-child(3) { flex: 1 1 calc(60% - 12px); text-align: right; }
+  .mention-cell > span, .mention-details .mention-cell button { grid-template-columns: auto auto; width: auto; gap: 4px; }
+  .mention-cell img { display: inline; width: 18px; height: 18px; }
+}
+@media (max-width: 680px) {
+  .mention-toolbar { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr) auto auto; }
+  .mention-toolbar h1 { grid-column: 1 / 3; }
+  .mention-toolbar > button:last-child { grid-area: 1 / 3; }
+  .mention-toolbar .mention-search { grid-column: 1 / 4; width: 100%; }
+  .mention-toolbar .ant-select:not(.mention-search) { grid-column: 2 / 4; width: 126px; }
+  .mention-stats { grid-template-columns: minmax(0,1fr); }
+  .mention-stats > div:nth-child(n+2) { grid-area: auto; padding: 0; border: none; }
+  .mention-positions { margin-top: 3px; }
+  .mention-key, .mention-tabs { font-size: 12px; gap: 6px 12px; }
+  .mention-key i { margin-right: 3px; }
+  .mention-platform { grid-template-columns: 88px minmax(34px,1fr) 46px 46px; }
+  .mentions button.mention-platform { font-size: 12px; }
+  .mentions .plot-tip { max-width: 110px; }
+  .mention-details .mention-heading { align-items: flex-end; }
+  .mention-tabs { order: 2; width: 100%; justify-content: space-between; }
+  .mention-heading .ant-btn { margin-left: auto; }
+}

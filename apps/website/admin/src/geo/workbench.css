@@ -29,8 +29,12 @@ body { margin: 0; }
 }
 .geo aside { background: white; border-right: 1px solid var(--border); padding: 0 16px; }
 .geo .identity, .geo nav a, .geo nav .ant-btn { display: flex; align-items: center; gap: 10px; }
-.geo .identity { height: 78px; font-size: 19px; font-weight: 700; padding-left: 8px; border-bottom: 1px solid var(--border); }
-.geo .identity .anticon { font-size: 30px; color: var(--blue); }
+.geo .identity { height: 78px; border-bottom: 1px solid var(--border); }
+.geo .identity .workspace-switch { width: 100%; }
+@media (min-width: 1101px) and (max-width: 1320px) {
+  .geo .workspace-switch { font-size: 16px; gap: 6px; padding-inline: 3px; }
+  .geo .workspace-switch img { width: 32px; height: 32px; }
+}
 .geo nav small { display: block; margin: 30px 12px 10px; color: var(--muted); }
 .geo nav a, .geo nav .ant-btn { color: #46556d; padding: 12px 14px; border-radius: 9px; text-decoration: none; margin-bottom: 6px; }
 .geo nav .ant-btn { width: 100%; height: auto; justify-content: flex-start; border: 0; }
@@ -55,21 +59,16 @@ body { margin: 0; }
   .geo aside { padding-inline: 22px; flex-wrap: wrap; }
   .geo .identity { height: 60px; font-size: 16px; padding: 0; border: none; margin-right: 12px; }
   .geo nav small { display: none; }
+  .geo nav { max-width: 100%; flex-wrap: wrap; white-space: nowrap; }
   .geo nav a, .geo nav .ant-btn { width: auto; padding: 8px 12px; margin: 0; }
   .geo .panel { padding: 16px; }
 }
 @media (max-width: 680px) {
   .geo main { padding: 14px 12px; }
   .geo aside { padding: 8px 12px; }
-  .geo nav { gap: 4px; width: 100%; }
-  .geo nav a, .geo nav .ant-btn { flex: 1; justify-content: center; padding: 7px 0; font-size: 13px; gap: 5px; flex-direction: column; }
-  .geo .identity { display: none; }
+  .geo nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; width: 100%; }
+  .geo nav a, .geo nav .ant-btn { justify-content: center; padding: 7px 0; font-size: 12px; gap: 5px; flex-direction: column; }
+  .geo .identity { height: 38px; }
+  .geo aside { gap: 5px; }
   .geo h1 { font-size: 21px; }
-}
-@media (max-width: 1100px) {
-  .geo nav { flex-wrap: wrap; }
-}
-@media (max-width: 580px) {
-  .geo nav { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); }
-  .geo nav a, .geo nav .ant-btn { flex-direction: row; font-size: 12px; }
 }

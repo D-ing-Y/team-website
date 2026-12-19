@@ -35,7 +35,7 @@ docs/          运维手册与客户接口
 
 | 环节 | 代码入口 | 职责 |
 | --- | --- | --- |
-| 官网与工作台 | [apps/website/frontend/app/](../apps/website/frontend/app/)、[apps/website/admin/src/geo/](../apps/website/admin/src/geo/)、[apps/website/deploy/nginx.conf](../apps/website/deploy/nginx.conf) | 官网展示公开内容。工作台的 `Management.tsx`、`History.tsx`、`Dashboard.tsx` 负责问题与平台、检测详情、统计分析。浏览器只调用同源 [`/api/geo/*`](openapi.yaml)。 |
+| 官网与工作台 | [apps/website/frontend/app/](../apps/website/frontend/app/)、[apps/website/admin/src/geo/](../apps/website/admin/src/geo/)、[apps/website/deploy/nginx.conf](../apps/website/deploy/nginx.conf) | 官网展示公开内容。工作台的 `Management.tsx`、`History.tsx` 负责检测设置和历史，`Dashboard.tsx`、`Mentions.tsx`、`Brands.tsx`、`Sentiment.tsx`、`Citations.tsx` 展示总览、提及率、品牌对比、情感分析和引用分析。浏览器通过同源 [`/api/geo/*`](openapi.yaml) 访问检测数据。 |
 | 工作台后台 | [apps/website/backend/src/geo/](../apps/website/backend/src/geo/)、[apps/website/database/migrations/](../apps/website/database/migrations/) | `controller.ts` 读取本园数据。单独的 `collector` 进程以 `collect.ts` 启动，用 `provider.ts` 和 `sync.ts` 查询可用性、提交任务、同步结果、写入园方数据库并确认收妥。 |
 | Linux GEO 系统 | [apps/geo-server/backend/main.ts](../apps/geo-server/backend/main.ts)、[apps/geo-server/frontend/ops/](../apps/geo-server/frontend/ops/)、[apps/geo-server/database/](../apps/geo-server/database/) | `managed.ts` 分离管理接口和[客户服务接口](../apps/geo-server/openapi.v2.json)。`site.ts` 和 `runs.ts` 分派各题，`device.ts` 选择可用采集机，`collectors.ts` 保存设备授权和执行记录，`ledger.ts` 记录任务与用量，`vault.ts` 管理加密密钥。DeepSeek 由 `backend/official/` 直接调用。 |
 | 设备通信 | [apps/geo-server/backend/device.ts](../apps/geo-server/backend/device.ts) ↔ [apps/geo-worker/connection/link.mjs](../apps/geo-worker/connection/link.mjs) | Windows 主动建立 WSS 连接，云端通过同一连接查询状态、下发问题和接收结果。工作台后台另走 HTTPS。两者分别使用设备凭证和客户凭证。 |
@@ -51,7 +51,7 @@ docs/          运维手册与客户接口
 | GEO 服务器 | 同一脚本的 `geo` 模式读取 `apps/geo-server/` 下两份 Compose，选用 [Dockerfile](../apps/geo-server/Dockerfile) 的 `managed-api` 和 `migration` 目标 | 检测 API、运维站、迁移及独立 PostgreSQL 17。对外通信入口配置在 [apps/geo-server/deploy/](../apps/geo-server/deploy/)。云端无需安装浏览器。 |
 | Windows 采集机 | [scripts/pack-windows.mjs](../scripts/pack-windows.mjs) 按清单编译所需模块，校验生产依赖与锁文件 | 桌面版需要 .NET Framework 4.8 和所选平台的浏览器，内含 Node.js 24。无需本地 Docker 或数据库。 |
 
-客户服务器无需签出仓库。发布包中排除 `apps/geo-server/` 和 `apps/geo-worker/` 源码、运维镜像、设备程序、平台登录资料、数据库备份、真实配置和私钥。运维人员在各自的主机上配置服务地址、证书与凭证。园方用户无需填写连接信息。GEO 只对已登录的官网主管理员开放。
+客户服务器无需签出仓库。发布包中排除 `apps/geo-server/` 和 `apps/geo-worker/` 源码、运维镜像、设备程序、平台登录资料、数据库备份、真实配置和私钥。运维人员在各自的主机上配置服务地址、证书与凭证。园方用户无需填写连接信息。每个站点的[官网工作台与 GEO 工作台](workbench-map.md)仅对该站点的信息科主管理员开放。
 
 运维发行时，[Linux 离线打包脚本](../scripts/pack-geo-offline.mjs)将两个 GEO 镜像与 PostgreSQL 17、Nginx 和[迁移工具](../apps/geo-server/deploy/MIGRATE.md)合并。Windows 构建机通过 [EXE 构建脚本](../scripts/pack-windows-exe.mjs)和 [Setup.cs](../apps/geo-worker/installer/Setup.cs)生成安装器。[安装后](geo-installer.md)双击 `LianwenGEO.exe`。[WPF 窗口](../apps/geo-worker/desktop/)经进程管道调用 `windows/agent.mjs`，由它管理本机浏览器与出站连接。
 

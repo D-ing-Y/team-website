@@ -2,11 +2,12 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Alert, Badge, Button, ConfigProvider, Empty, Skeleton, Spin, Tag } from 'antd';
 import {
-  CheckCircleOutlined, ExportOutlined, HomeOutlined, LogoutOutlined, PieChartOutlined, RadarChartOutlined,
-  ReloadOutlined, SlidersOutlined, FormOutlined,
+  AimOutlined, BarChartOutlined, CheckCircleOutlined, ExportOutlined, FormOutlined, HomeOutlined,
+  LinkOutlined, LogoutOutlined, PieChartOutlined, ReloadOutlined, SlidersOutlined, SmileOutlined,
 } from '@ant-design/icons';
-import { api } from '../api';
+import { api, useWorkspaceSession } from '../api';
 import Login, { type Credentials } from '../login';
+import WorkspaceSwitch from '../WorkspaceSwitch';
 import loginStyle from '../style.css?url';
 import { call, RequestError } from './data';
 import './workbench.css';
@@ -115,12 +116,20 @@ function Publication() {
 }
 
 const Dashboard = lazy(() => import('./Dashboard'));
+const Mentions = lazy(() => import('./Mentions'));
+const Brands = lazy(() => import('./Brands'));
+const Sentiment = lazy(() => import('./Sentiment'));
+const Citations = lazy(() => import('./Citations'));
 const Management = lazy(() => import('./Management'));
 const Writer = lazy(() => import('./Writer'));
 const writing = { path: '/admin/geo?tab=writer', label: '内容优化', icon: <FormOutlined />, Page: Writer };
 const publication = { path: '/admin/publication', label: '发布检查', icon: <CheckCircleOutlined />, Page: Publication };
 const analysis = [
   { path: '/admin/dashboard', label: '数据总览', icon: <PieChartOutlined />, Page: Dashboard },
+  { path: '/admin/mentions', label: '提及率', icon: <AimOutlined />, Page: Mentions },
+  { path: '/admin/brands', label: '品牌对比', icon: <BarChartOutlined />, Page: Brands },
+  { path: '/admin/sentiment', label: '情感分析', icon: <SmileOutlined />, Page: Sentiment },
+  { path: '/admin/citations', label: '引用分析', icon: <LinkOutlined />, Page: Citations },
   { path: '/admin/geo', label: 'GEO管理', icon: <SlidersOutlined />, Page: Management },
 ];
 const path = location.pathname.replace(/\/$/, '');
@@ -131,18 +140,16 @@ function navLink(item: typeof current) {
     {item.icon}{item.label}
   </a>;
 }
-document.title = current.label + ' · 官网工作台';
-
-const denied = '当前账号没有 GEO 检测权限，请使用官网主管理员账号。';
+document.title = current.label + ' · GEO 工作台';
 
 function Workbench() {
   const [state, setState] = useState<'loading' | 'login' | 'ready' | 'unavailable'>('loading');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  function endSession(status?: number) {
+  function endSession(status?: number, reason?: string) {
     setState('login');
-    setError(status === 403 ? denied : status === 401 ? '登录已失效，请重新登录。' : '');
+    setError(status === 403 ? reason || '仅信息科管理员可使用工作台。' : status === 401 ? '登录已失效，请重新登录。' : '');
   }
 
   async function check() {
@@ -151,7 +158,7 @@ function Workbench() {
       setState('ready');
     } catch (e) {
       if (e instanceof RequestError && [401, 403].includes(e.status)) {
-        endSession(e.status === 403 ? 403 : undefined);
+        endSession(e.status === 403 ? 403 : undefined, e.message);
       } else {
         setState('unavailable');
       }
@@ -165,26 +172,7 @@ function Workbench() {
     return () => window.removeEventListener('geo-session-ended', expired);
   }, []);
 
-  // 从官网后台退出后再切回旧标签，也要收起之前的检测数据。
-  useEffect(() => {
-    if (state !== 'ready') return;
-    const controller = new AbortController();
-    async function recheck() {
-      if (document.hidden) return;
-      try {
-        await call('session', 'GET', undefined, controller.signal);
-      } catch (e) {
-        if (!controller.signal.aborted && e instanceof RequestError && [401, 403].includes(e.status)) {
-          endSession(e.status);
-        }
-      }
-    }
-    document.addEventListener('visibilitychange', recheck);
-    return () => {
-      controller.abort();
-      document.removeEventListener('visibilitychange', recheck);
-    };
-  }, [state]);
+  useWorkspaceSession(state === 'ready', endSession);
 
   async function authenticate(credentials?: Credentials) {
     setBusy(true);
@@ -215,8 +203,8 @@ function Workbench() {
   return (
     <div className="geo">
       <aside>
-        <div className="identity"><RadarChartOutlined />官网工作台</div>
-        <nav aria-label="官网工作台">
+        <div className="identity"><WorkspaceSwitch geo disabled={busy} /></div>
+        <nav aria-label="GEO 工作台">
           <small>数据分析</small>
           {analysis.map(navLink)}
           <small>内容管理</small>

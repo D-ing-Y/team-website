@@ -69,7 +69,8 @@ try {
     const errors:string[]=[];
     page.on('pageerror',err=>errors.push(err.name));
     await page.goto(origin);
-    await page.fill('#username','DingYi');
+    assert.equal(await page.inputValue('#username'),'admin');
+    assert.equal(await page.isEditable('#username'),false);
     await page.fill('#password',process.env.GEO_ADMIN_PASSWORD!);
     await page.click('#enter');
     await page.locator('#indicators .metric').first().waitFor();

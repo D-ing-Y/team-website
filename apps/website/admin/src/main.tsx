@@ -7,11 +7,12 @@ import {
   ReloadOutlined, SaveOutlined, UserOutlined,
 } from '@ant-design/icons';
 import type { Admissions, Asset, Home, InfoKey, PageKey, SiteDocument, SitePreview, Workspace } from '../../shared/site';
-import { api, picture, RequestError, time } from './api';
+import { api, picture, RequestError, time, useWorkspaceSession } from './api';
 import { HomeFields, type Slot } from './fields';
 import GuideFields from './guide';
 import Library from './library';
-import Login, { Brand, PublicLink, invitation, type Credentials } from './login';
+import Login, { PublicLink, invitation, type Credentials } from './login';
+import WorkspaceSwitch from './WorkspaceSwitch';
 import Accounts from './accounts';
 import Preview from './preview';
 import './style.css';
@@ -71,6 +72,11 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
     return () => window.removeEventListener('beforeunload', warn);
   }, [anyChanges]);
 
+  useWorkspaceSession(!expired, status => {
+    if (anyChanges && status === 401) setExpired(true);
+    else exit();
+  });
+
   function fail(e: unknown) {
     if (e instanceof RequestError && e.status === 401) { setExpired(true); return; }
     setError(e instanceof Error ? e.message : '操作未完成，请稍后重试。');
@@ -119,7 +125,7 @@ function Workbench({ initial, exit }: { initial: Workspace; exit: () => void }) 
   return (
     <div className={'workspace' + (view ? ' show-preview' : '')}>
       <header className="topbar line">
-        <Brand />
+        <WorkspaceSwitch disabled={busy} />
         <nav className="page-tabs line" aria-label="内容类型">
           <button type="button" disabled={busy} aria-pressed={page === 'home'} onClick={()=>changePage('home')}>
             首页{dirty.home && <i aria-label="未保存" />}</button>

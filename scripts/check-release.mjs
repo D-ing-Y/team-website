@@ -31,6 +31,11 @@ for (const [dir,side,services,extra] of [
   inventory(dir, ['compose.yaml','.env.example','images.tar',...extra]);
   const config = json(dir, 'compose.yaml');
   assert.deepEqual(Object.keys(config.services).sort(), services.sort());
+  const receivers = Object.entries(config.services).filter(([, service]) =>
+    service.environment?.ADMIN_LOGIN_VERIFIER !== undefined);
+  assert.deepEqual(receivers.map(([name]) => name), [side === 'customer' ? 'backend' : 'api']);
+  assert.equal(receivers[0][1].environment.ADMIN_LOGIN_VERIFIER, '${ADMIN_LOGIN_VERIFIER:-}');
+  assert.match(readFileSync(join(dir, '.env.example'), 'utf8'), /^ADMIN_LOGIN_VERIFIER=$/m);
   if (side === 'customer') {
     assert.deepEqual(Object.keys(config.volumes).sort(), ['postgres_data','site_accounts','site_images']);
     const mounted = Object.entries(config.services).flatMap(([service, s]) =>

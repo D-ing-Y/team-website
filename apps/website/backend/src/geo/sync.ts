@@ -3,7 +3,8 @@ import {
 } from '@nestjs/common';
 import { Pool } from 'pg';
 import { customerOwner, uuid } from './auth.js';
-import { brands, platforms, type Platform } from './metrics.js';
+import { platforms, type Platform } from './metrics.js';
+import { loadBrands } from './brand-settings.js';
 import { ExpiredRun, GeoService, NotAccepted } from './provider.js';
 import { snapshot, type Batch } from './outcomes.js';
 
@@ -64,12 +65,13 @@ export class Sync {
 
   async submit(raw: unknown) {
     const { questions, platforms, requestId } = submission(raw);
+    const { names } = await loadBrands(this.db, this.owner);
     // The customer gets a local receipt immediately. A null upstream_id means
     // this row is queued and we know that no POST was accepted.
     const { rows } = await this.db.query(
       `INSERT INTO geo.run (owner, request_id, names, questions, platforms, instance)
        VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
-      [this.owner, requestId, brands(), questions, platforms, this.current.instance]);
+      [this.owner, requestId, names, questions, platforms, this.current.instance]);
     if (!rows[0]) {
       const prior = await this.db.query(
         'SELECT id FROM geo.run WHERE owner=$1 AND request_id=$2 AND questions=$3 AND platforms=$4',

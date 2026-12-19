@@ -159,5 +159,5 @@ if ($('console').hidden) {
   sessionStorage.removeItem('geo.test.id');
   $('checking').hidden = true;
   $('entry').hidden = false;
-  $('username').focus();
+  $('password').focus();
 }

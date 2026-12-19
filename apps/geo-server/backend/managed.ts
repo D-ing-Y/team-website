@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIPv4 } from 'node:net';
 import { resolve } from 'node:path';
@@ -55,7 +55,36 @@ const uuid = (id: string) => {
 };
 
 class AdminSession {
-  private readonly digest = Buffer.from(required('GEO_ADMIN_DIGEST'), 'hex');
+  private readonly digest: Buffer;
+  private readonly salt?: Buffer;
+  private checking = false;
+  constructor() {
+    const verifier = process.env.ADMIN_LOGIN_VERIFIER;
+    if (verifier) {
+      const match = /^scrypt-v1:([a-f0-9]{32}):([a-f0-9]{128})$/.exec(verifier);
+      if (!match) throw Error('ADMIN_LOGIN_VERIFIER 格式无效');
+      this.salt = Buffer.from(match[1]!, 'hex');
+      this.digest = Buffer.from(match[2]!, 'hex');
+    } else {
+      const legacy = required('GEO_ADMIN_DIGEST');
+      if (!/^[0-9a-f]{64}$/i.test(legacy)) throw Error('GEO_ADMIN_DIGEST 格式无效');
+      this.digest = Buffer.from(legacy, 'hex');
+    }
+  }
+
+  private async matches(password: string) {
+    const salt = this.salt;
+    if (!salt) return this.digest.length === 32 && timingSafeEqual(Buffer.from(sha(password),'hex'), this.digest);
+    // A single operator session needs only one memory-intensive check at a time.
+    if (this.checking) throw new HttpException('登录繁忙，请稍后重试',429);
+    this.checking = true;
+    try {
+      const derived = await new Promise<Buffer>((resolve,reject) =>
+        scrypt(password, salt, 64, {N:131072, r:8, p:1, maxmem:160*1024*1024},
+          (err, key) => err ? reject(err) : resolve(key)));
+      return timingSafeEqual(derived, this.digest);
+    } finally { this.checking = false; }
+  }
   private session?: { key:string; expires:number };
   private failures: number[] = [];
   private key(req: IncomingMessage) {
@@ -66,13 +95,12 @@ class AdminSession {
     return !!this.session && this.session.expires > Date.now() && this.session.key === this.key(req);
   }
 
-  login(body: unknown, res: ServerResponse) {
+  async login(body: unknown, res: ServerResponse) {
     const now = Date.now();
     this.failures = this.failures.filter(t => t > now-60_000);
     if (this.failures.length >= 8) throw new HttpException('登录尝试过多，请稍后重试',429);
-    const account = z.strictObject({username:z.literal('DingYi'),password:z.string().min(1).max(256)}).safeParse(body);
-    if (!account.success || this.digest.length!==32 ||
-        !timingSafeEqual(Buffer.from(sha(account.data.password),'hex'), this.digest)) {
+    const account = z.strictObject({username:z.literal('admin'),password:z.string().min(1).max(256)}).safeParse(body);
+    if (!account.success || !await this.matches(account.data.password)) {
       this.failures.push(now);
       throw new UnauthorizedException('账号或密码不正确');
     }
@@ -200,7 +228,7 @@ class Operations {
 
   @Post('login') @HttpCode(200)
   async login(@Body() body: unknown, @Res({passthrough:true}) res:ServerResponse) {
-    const result=this.m.session.login(body,res);
+    const result=await this.m.session.login(body,res);
     await this.m.live.closeAll();
     return result;
   }

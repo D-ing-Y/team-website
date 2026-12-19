@@ -62,7 +62,15 @@
 .bar div { height: 100%; border-radius: inherit; background: #537bff; }
 .geo .panel small, .geo-answer small { color: var(--muted); font-size: 12px; }
 .sentiment { justify-content: space-around; min-height: 190px; flex-wrap: wrap; }
-.donut { width: clamp(108px, 10vw, 155px); aspect-ratio: 1; border-radius: 50%; padding: 15px; }
+.donut {
+  /* Keep both axes definite when the flex row grows or wraps alongside the legend. */
+  --donut-size: clamp(108px, 10vw, 155px);
+  width: var(--donut-size);
+  height: var(--donut-size);
+  flex: none;
+  border-radius: 50%;
+  padding: 15px;
+}
 .donut > div { background: white; border-radius: 50%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; color: var(--muted); font-size: 12px; }
 .donut strong { font-size: 23px; color: #24334e; }
 .mood-list > div { font-size: 13px; gap: 6px; padding-block: 7px; }

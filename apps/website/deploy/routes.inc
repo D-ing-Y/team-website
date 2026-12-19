@@ -25,7 +25,8 @@ location = /admin { return 308 /admin/; }
 location /admin/ {
     add_header X-Frame-Options DENY always;
     add_header X-Robots-Tag "noindex, nofollow" always;
-    add_header Referrer-Policy no-referrer always;
+    # Keep the origin for same-site editor writes, without sending the editor URL off-site.
+    add_header Referrer-Policy same-origin always;
     add_header X-Content-Type-Options nosniff always;
     add_header Cache-Control "no-store" always;
     set $workspace admin:5173;

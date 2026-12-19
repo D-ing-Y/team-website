@@ -1,3 +1,5 @@
+x-site-name: &site-name ${SITE_NAME:-煜青藤幼儿园}
+
 x-pg-client: &pg-client
   PGHOST: database
   PGPORT: "5432"
@@ -53,8 +55,9 @@ services:
       <<: *pg-client
       PGUSER: website_reader
       PGPASSWORD: ${APP_DB_PASSWORD:?业务账号密码不能为空}
+      ADMIN_LOGIN_VERIFIER: ${ADMIN_LOGIN_VERIFIER:-}
       EDITOR_DB_PASSWORD: ${EDITOR_DB_PASSWORD:-}
-      SITE_NAME: ${SITE_NAME:-示范幼儿园}
+      SITE_NAME: *site-name
       SEED_DEMO: ${SEED_DEMO:-false}
       GEO_CUSTOMER_ID: ${GEO_CUSTOMER_ID:-}
       GEO_RELAY_KEY: ${GEO_CUSTOMER_ID:+${GEO_RELAY_KEY:?请执行 bash scripts/init-env.sh --enable-geo}}
@@ -85,7 +88,7 @@ services:
       <<: *pg-client
       PGUSER: geo_collector
       PGPASSWORD: ${GEO_CUSTOMER_ID:+${GEO_DB_PASSWORD:?请执行 bash scripts/init-env.sh --enable-geo}}
-      SITE_NAME: ${SITE_NAME:-示范幼儿园}
+      SITE_NAME: *site-name
       GEO_COMPETITORS: ${GEO_COMPETITORS:-}
       GEO_RELAY_KEY: ${GEO_RELAY_KEY:-}
       GEO_CUSTOMER_ID: ${GEO_API_KEY:+${GEO_CUSTOMER_ID:?请同时填写 GEO_CUSTOMER_ID 和 GEO_API_KEY}}
@@ -103,7 +106,7 @@ services:
       target: runtime
     restart: unless-stopped
     environment:
-      SITE_NAME: ${SITE_NAME:-示范幼儿园}
+      SITE_NAME: *site-name
       INTERNAL_API_URL: http://backend:3000
     depends_on:
       backend:

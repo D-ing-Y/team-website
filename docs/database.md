@@ -66,8 +66,8 @@ flowchart LR
 - `SEED_DEMO=true` 时，种子脚本只在 /admissions 路径不存在时创建虚构管理员、页面、草稿，调用 `content.publish_revision` 发布。重复运行会保留已有页面，包括被下架的页面。改为 false 会停止后续填充，已写入的数据仍保留。
 - 官网演示不会写入 `geo.answer`。仅隔离验收用的 `scripts/geo-check.compose.yaml` 向 site-migrate 传入 `GEO_SEED_DEMO=true` 以测试旧样本兼容性。客户部署不传此参数。
 - 公开连接池使用 `website_reader`，只读 `web.servable_page` 和 `web.servable_media`。通用页面接口只输出纯文本段落。首页专用接口按字段白名单返回，图片请求重新验证当前版本与有效授权。
-- 配置编辑连接后，迁移程序复用或创建 `website_editor`，登记 `site:editor`。该角色可新建页面、稿件与素材引用，更新发布字段和撤回时间。仅主管理员可通过后台邀请新成员，插入 `core.member` 的身份标识与显示名。为支持行锁保留显示名列的更新权限。后台无法改写成员的 `active` 标志，也没有建表或删除业务记录的授权。
-- 登录密码的加盐散列值、邀请摘要和停用状态在单实例的 `site_accounts` 私有卷中。登录和写入均核对成员的 `active`。数据库禁用优先于后台邀请。备份和恢复时须保留账号、图片、数据库三者的对应关系。
+- 配置编辑连接后，迁移程序复用或创建 `website_editor`，登记 `site:editor`。该角色可新建页面、稿件与素材引用，更新发布字段和撤回时间。两个工作台均只接受 `site:editor` 对应的主管理员。保留历史编辑在 `core.member` 中的身份及稿件关联，已关闭创建和重邀编辑账号的入口。为支持行锁保留显示名列的更新权限。后台无法改写成员的 `active` 标志，也没有建表或删除业务记录的授权。
+- 登录密码的加盐散列值、邀请摘要和停用状态在单实例的 `site_accounts` 私有卷中。登录和写入均核对成员的 `active`。数据库停用的成员无法登录。备份和恢复时须保留账号、图片、数据库三者的对应关系。
 - 图片文件保存在独立卷，参阅[管理端交接](admin.md)。工作台按页载入最近 20 版，更早的稿件仍保留在数据库。
 
 ## 工作台 GEO 数据
@@ -78,10 +78,11 @@ flowchart LR
 | `003_geo_runs.sql` | `geo.run` 保存请求编号、上游实例、问题与平台顺序、品牌快照和进度。`geo.result` 按本地批次、题号、平台保存结果。 |
 | `004_geo_settings.sql` | 新增 `geo.settings` 记录共享设置、版本号和更新时间。`geo.run` 增加接收确认时间和索引，使待确认批次占用本园的在途名额。 |
 | `005_geo_platforms.sql` | 放宽 `geo.settings`、`geo.run` 和 `geo.result` 的约束以支持 Kimi、百度文心及 10 题 × 6 平台。旧四平台设置、历史及演示数据保持原样。 |
+| `006_brand_settings.sql` | 新增 `geo.brand_settings`，按客户保存最多 10 个对比品牌及独立版本。有效样本视图增加原批次名单，用于判断是否需要按当前名单重新识别，原文及原始标注保持不变。 |
 
 工作台按服务端 `GEO_CUSTOMER_ID` 构造 `customer:<UUID>` 作为归属，同一客户的员工共享设置和数据。旧个人批次保留原归属，迁移不合并历史。没有保存过设置时，GET 返回空数组、版本 0 和空时间。PUT 以当前版本为条件更新，他人已先保存时返回 409。
 
-- `website_reader` 无 `geo` 模式权限。`geo_reader` 只能读取 `geo.settings`、`geo.samples`、`geo.history` 和 `geo.history_item`，查询始终按客户过滤。该角色密码由 `APP_DB_PASSWORD` 以 HMAC-SHA256 和固定消息 `geo-reader/v1` 派生。轮换业务密码时需同步更新该角色。
+- `website_reader` 无 `geo` 模式权限。`geo_reader` 只能读取 `geo.settings`、`geo.brand_settings`、`geo.samples`、`geo.history` 和 `geo.history_item`，查询始终按客户过滤。该角色密码由 `APP_DB_PASSWORD` 以 HMAC-SHA256 和固定消息 `geo-reader/v1` 派生。轮换业务密码时需同步更新该角色。
 - 配置 `GEO_DB_PASSWORD` 后，迁移程序创建或复用 `geo_collector`，允许其读取、插入和更新设置与任务，读取、插入和删除检测结果。同步事务只删除暂停占位，保留已完成结果。
 - `geo.samples` 仅将完成、正文非空且联网已验证的新回答纳入统计。其他结果保存在批次详情中。重复问题按序号区分。完整批次入库后 collector 向独立站确认接收，成功后在 `geo.run.acknowledged_at` 记录时间。
 

@@ -1,6 +1,6 @@
 # 独立预览站的加密访问
 
-**访客**打开负责人提供的完整 HTTPS 地址。**编辑者**在该地址下的 `/admin/` 登录。只给需要发布内容的人分配账号。看演示无需 SSH。任何知道 IP 的人都能看到已发布内容，预览期请只使用虚构或已获准公开的素材。
+**访客**打开负责人提供的完整 HTTPS 地址。**信息科主管理员**可在同一地址下的 `/admin/` 或 `/admin/dashboard` 登录，通过左上角切换工作台。看演示无需 SSH。任何知道 IP 的人都能看到已发布内容，预览期请只使用虚构或已获准公开的素材。
 
 ## 部署条件
 
@@ -27,7 +27,7 @@ preview ps -a
 ```
 
 3. 从外部网络打开首页、招生页、管理端，确认 HTTP 自动跳转到正确的 HTTPS 地址。用 `node scripts/verify.mjs "$origin" --published` 检查已发布简章的站点。`origin` 应设为实际加密入口，包含非标准端口。匿名读取 `/api/admin/workspace` 必须返回 401。
-4. 仅第一次配置时在私密终端执行 `preview exec -T backend node dist/invite-admin.js init "$origin"`，链接只能由主管理员使用。后续邀请及密码重置见[账号说明](admin.md)。请勿将邀请输出写入脚本日志。
+4. 仅第一次配置时在私密终端执行 `preview exec -T backend node dist/invite-admin.js init "$origin"`，链接只能由主管理员使用。主管理员改密及访问恢复见[账号说明](admin.md)。请勿将激活链接写入脚本日志。
 
 ## 续期和回退
 

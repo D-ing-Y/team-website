@@ -1,6 +1,6 @@
 **
 !shared/
-!shared/site.d.ts
+!shared/*.d.ts
 !admin/
 !admin/public/
 !admin/public/platforms/

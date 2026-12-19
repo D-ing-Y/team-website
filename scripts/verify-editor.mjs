@@ -35,36 +35,45 @@ const save = (key, doc, value, publish, code = 200) => call(admin + 'pages/' + k
 
 await call(admin + 'workspace', 401);
 const owner = { username: 'admin', password: password() };
+const authStarted = Date.now();
 await call(admin + 'session', 401, 'POST', { password: 'wrong' });
 // 只初始化全新测试卷。已建立管理员时拒绝覆盖原账户。
 const setup = { ...owner, ...invite('admin', false) };
 await call(admin + 'activate', 200, 'POST', setup);
 await call(admin + 'activate', 400, 'POST', setup);
-await call(admin + 'session', 200, 'POST', owner);
+await call(admin + 'session', 200, 'POST', { ...owner, username: ' Admin ' });
 assert.equal((await workspace()).canManageAccounts, true);
+assert.equal((await call('/api/geo/session', 200)).username, 'admin');
 const ownerCookie = cookie;
 const second = { username: 'test-editor', password: password() };
-const invited = await call(admin + 'accounts', 200, 'POST', { username: second.username, action: 'invite' });
+await call(admin + 'accounts', 403, 'POST', { username: second.username, action: 'invite' });
+// Recreate the credential states of an old installation in the disposable account volume.
+const invited = invite(second.username, false);
+await call(admin + 'accounts', 403, 'POST', { username: second.username, action: 'reset' });
 cookie = '';
-await call(admin + 'activate', 200, 'POST', { ...second, token: invited.token });
-await call(admin + 'accounts', 403);
-await call(admin + 'accounts', 403, 'POST', { username: 'third', action: 'invite' });
-assert.equal((await workspace()).username, second.username);
-assert.equal((await workspace()).canManageAccounts, false);
-const oldEditor = cookie;
-const nextPassword = password();
-await call(admin + 'password', 200, 'PUT', { current: second.password, password: nextPassword });
-const renewed = cookie;
-cookie = oldEditor;
+await call(admin + 'activate', 403, 'POST', { ...second, token: invited.token });
+await setPassword(second.username, second.password, invited);
+await call(admin + 'session', 401, 'POST', { ...second, password: password() });
+const denied = await call(admin + 'session', 403, 'POST', { ...second, username: second.username.toUpperCase() });
+assert.match(denied.message, /信息科管理员/);
 await call(admin + 'workspace', 401);
+await call('/api/geo/session', 401);
 cookie = ownerCookie;
 await call(admin + 'accounts', 200, 'POST', { username: second.username, action: 'disable' });
-cookie = renewed;
-await call(admin + 'workspace', 401);
+assert.equal((await call(admin + 'accounts', 200)).find(a => a.username === second.username).state, 'disabled');
+assert.equal(await verify(second.username, second.password, ''), null);
+const nextPassword = password();
+await call(admin + 'password', 200, 'PUT', { current: owner.password, password: nextPassword });
+const renewed = cookie;
 cookie = ownerCookie;
-console.log('主管理员初始化、邀请单次使用、分权、修改密码与停用通过');
+await call(admin + 'workspace', 401);
+await call('/api/geo/session', 401);
+cookie = renewed;
+await call('/api/geo/session', 200);
+console.log('管理员初始化、双工作台会话、旧编辑账号拒绝、邀请关闭、改密与停用通过');
 const before = await workspace();
 await call(admin + 'pages/home', 403, 'PUT', {}, 'https://invalid.example');
+await call(admin + 'pages/home', 403, 'PUT', {}, 'null');
 await call(admin + 'pages/private', 400, 'PUT', {});
 console.log('会话、来源和页面白名单通过');
 
@@ -219,9 +228,13 @@ assert.ok(!isCurrent('admin', fingerprint, local));
 assert.equal(temporaryUntil('admin'), null);
 assert.equal(await verify('admin', temporary, local), null);
 assert.ok(await verify('admin', permanent, other));
+// The tenth authentication request needs one slot to refill (10 per minute, burst 8).
+const remaining = authStarted + 6300 - Date.now();
+if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
 await call(admin + 'session', 401, 'POST', { username: 'admin', password: permanent });
 await call(admin + 'session', 200, 'POST', { username: alias, password: permanent });
 assert.equal((await workspace()).username, alias);
+assert.equal((await call('/api/geo/session', 200)).username, alias);
 for (const name of ['admin', alias.toUpperCase()]) {
   await call(admin + 'accounts', 400, 'POST', { username: name, action: 'disable' });
 }

@@ -6,6 +6,7 @@ import { ActivationController, AdminController, SessionController } from './admi
 import { GeoController } from './geo/controller.js';
 import { WriterController } from './geo/writer.controller.js';
 import { Editor } from './editor.js';
+import { configureAdministrator } from './accounts.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
 @Module({ controllers: [PublicController, GeoController, WriterController, SessionController, AdminController, ActivationController], providers: [Editor] })
@@ -18,6 +19,7 @@ async function bootstrap() {
     }
   }
 
+  configureAdministrator();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.useBodyParser('json', { limit: '512kb' });
   app.enableShutdownHooks();

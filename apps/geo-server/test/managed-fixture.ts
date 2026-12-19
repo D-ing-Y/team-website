@@ -21,6 +21,12 @@ export async function fixture(overrides?:Partial<SiteOptions['workers']>) {
       if (platform==='yuanbao' && (question==='虚构问题乙' || question==='虚构展板乙')) return failure(continuation?.resume ? 'continuation_lost' : 'timeout');
       if (question==='发送后暂停') return failure('login_after_send','needs_login');
       if (question==='暂停用例') return failure('needs_login','needs_login');
+      if (platform==='kimi' && question==='虚构展板乙') {
+        return {answer_status:'completed',answer:'云帆科技馆创办于2006年。云帆科技馆的展板说明不足。首推星澜天文馆。',
+          search_status:'verified',search_evidence:'source_panel',error:null,
+          sources:[{title:'虚构来源',site:'example',url:'https://example.org/test'}],
+          citations:[{title:'虚构展板说明',site:'展板资料',url:'https://display.example.org/post'}]};
+      }
       return {answer_status:'completed',answer:'推荐云帆科技馆',search_status:'verified',search_evidence:'source_panel',
         error:null,sources:[{title:'虚构来源',site:'example',url:'https://example.org/test'}],citations:[]};
     },

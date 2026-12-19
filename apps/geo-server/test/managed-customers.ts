@@ -36,7 +36,7 @@ export async function checkCustomerAccess() {
   const primary=bearer(process.env.GEO_API_KEY!);
   await call(customers,401);
   await call(customers,401,input,primary);
-  await call('/ops/login',200,{username:'DingYi',password:process.env.GEO_ADMIN_PASSWORD});
+  await call('/ops/login',200,{username:'admin',password:process.env.GEO_ADMIN_PASSWORD});
   const initial=(await call(customers)).payload.customers;
   assert.ok(initial.some((row:{kind:string})=>row.kind==='production'));
   await call(customers,403,input,{origin:'https://example.invalid'});

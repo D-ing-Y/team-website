@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Alert, App, Button, Drawer, Input, Popconfirm, Tabs } from 'antd';
-import { CopyOutlined, UserAddOutlined } from '@ant-design/icons';
 import type { Account } from '../../shared/site';
 import { api, RequestError } from './api';
 
-const states = { active: '使用中', disabled: '已停用', expired: '邀请已过期', pending: '等待设置密码' };
+const states = { active: '无工作台权限', disabled: '已停用', expired: '邀请已过期', pending: '旧邀请已关闭' };
 
 export default function Accounts({ username, owner, temporary, passwordChanged, close, expired }: {
   owner: boolean; temporary: boolean; passwordChanged: () => void;
@@ -12,8 +11,6 @@ export default function Accounts({ username, owner, temporary, passwordChanged, 
 }) {
   const { message } = App.useApp();
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [name, setName] = useState('');
-  const [link, setLink] = useState('');
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -32,43 +29,23 @@ export default function Accounts({ username, owner, temporary, passwordChanged, 
   async function refresh() { setAccounts(await api<Account[]>('accounts')); }
   useEffect(() => { if (owner) void run(refresh); }, []);
 
-  function manage(account: string, action: 'invite' | 'reset' | 'disable') {
+  function disable(username: string) {
     return run(async () => {
-      const user = account.trim().toLowerCase();
-      const result = await api<{ token?: string }>('accounts', 'POST', { username: user, action });
-      setName('');
-      setLink(result.token ? `${location.origin}/admin/#activate=${user}.${result.token}` : '');
+      await api('accounts', 'POST', { username, action: 'disable' });
       await refresh();
-      if (!result.token) void message.success('已停用 ' + user);
+      void message.success('已停用 ' + username);
     });
   }
 
   const team = <>
-    <p className="hint">为每位同学或园方老师分配独立账号。受邀人可以编辑和发布内容，只有主管理员可以管理账号。</p>
-    <form className="line invite" onSubmit={e => { e.preventDefault(); void manage(name, 'invite'); }}>
-      <Input aria-label="新账号" placeholder="新账号，例如 teacher01" value={name} maxLength={32}
-        autoCapitalize="none" spellCheck={false} onChange={e => setName(e.target.value)} />
-      <Button type="primary" htmlType="submit" icon={<UserAddOutlined />} disabled={!name.trim()} loading={busy}>创建邀请</Button>
-    </form>
-    {link && <div className="invite-link">
-      <b>请私下发送给本人，48 小时内有效</b>
-      <Input.TextArea aria-label="邀请链接" autoSize readOnly value={link} onFocus={e => e.target.select()} />
-      <Button icon={<CopyOutlined />} onClick={async () => {
-        try { await navigator.clipboard.writeText(link); void message.success('已复制邀请链接'); }
-        catch { void message.warning('请选中上方链接后复制。'); }
-      }}>复制链接</Button>
-      <p>链接只能使用一次，关闭后无法再次查看。如未保存，可重新邀请。</p>
-    </div>}
+    <p className="hint">官网工作台和 GEO 工作台共用信息科管理员账号。旧编辑账号无法进入这两个工作台。</p>
+    <div className="member-row line spread"><strong>{username}</strong><span>信息科管理员</span></div>
     {accounts.filter(a => a.username !== username).map(a => (
       <div className="member-row line spread" key={a.username}>
         <div><strong>{a.username}</strong><p className="hint">{states[a.state]}</p></div>
         <div className="line">
-          <Popconfirm title="生成新邀请并让该账号的旧密码和登录状态失效？" okText="重新邀请" cancelText="取消"
-            onConfirm={() => manage(a.username, 'reset')}>
-            <Button size="small" type="link" disabled={busy}>重新邀请</Button>
-          </Popconfirm>
           {a.state !== 'disabled' && <Popconfirm title="停用该账号并结束现有登录？" okText="停用" cancelText="取消"
-            onConfirm={() => manage(a.username, 'disable')}>
+            onConfirm={() => disable(a.username)}>
             <Button danger size="small" type="text" disabled={busy}>停用</Button>
           </Popconfirm>}
         </div>
@@ -81,7 +58,7 @@ export default function Accounts({ username, owner, temporary, passwordChanged, 
     void run(async () => {
       await api('password', 'PUT', { current, password });
       passwordChanged();
-      void message.success('密码已更新，其他设备需重新登录。');
+      void message.success('两个工作台的密码已更新，其他设备需重新登录。');
       close();
     });
   }}>
@@ -100,7 +77,7 @@ export default function Accounts({ username, owner, temporary, passwordChanged, 
   return <Drawer open title={`${owner ? '账号管理' : '我的账号'} · ${username}`} onClose={close} size={470}>
     {error && <Alert type="error" showIcon title={error} />}
     {owner ? <Tabs defaultActiveKey={temporary ? 'password' : 'team'} onChange={() => setError('')} items={[
-      { key: 'team', label: '团队成员', children: team },
+      { key: 'team', label: '工作台权限', children: team },
       { key: 'password', label: '修改密码', children: security },
     ]} /> : security}
   </Drawer>;

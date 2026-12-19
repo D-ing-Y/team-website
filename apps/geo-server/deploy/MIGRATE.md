@@ -33,7 +33,7 @@ curl -fsS http://127.0.0.1:13001/health
 
 检查 storage 和 api 健康、migrate 正常退出。默认只绑定本机管理端口。初始化生成的私有文件由运维人员保管。
 
-- `private/admin-password` 是独立管理密码。请在私密环境中交给管理员。
+- 独立管理账号为 `admin`，默认密码保存在 `private/admin-password`。仅在受控测试时，可在初始化或恢复校验完成后、启动新版服务前，用受保护的编辑器把单独交付的 `ADMIN_LOGIN_VERIFIER` 一行合入 `.env`。启用后，默认密码不参与认证。保留原有配置的其他字段。使用新版清单和镜像重新创建 api。
 - `private/workbench/.env` 与 `private/workbench/geo-public.crt` 仅供**新园所**的工作台后台使用。不要用新生成的配置覆盖旧园所的数据库密码或客户身份。工作台使用 HTTPS，不需要园方填写平台账号或端口。
 - `site.json` 供团队制作 Windows 安装程序。设备配置默认只选元宝，可根据实际授权调整 `platforms`。浏览器资料、平台登录和 `worker.key` 留在原设备。试点自签证书有效期为 180 天，到期前安排更新。
 

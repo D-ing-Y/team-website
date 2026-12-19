@@ -14,10 +14,20 @@ export type Sample = {
   source_count?: number;
 };
 
-export function brands() {
-  const names = [process.env.SITE_NAME ?? '', ...(process.env.GEO_COMPETITORS || '').split('|')];
-  const unique = [...new Set(names.map(name => name.trim()).filter(Boolean))];
-  if (!names[0]?.trim() || unique.length > 20 || unique.some(name => name.length > 100)) {
+export const brandKey = (name: string) => name.normalize('NFKC').replace(/[*_`]/g, '').trim().toLowerCase();
+
+// Existing installations may have up to 19 competitors. Show all until an
+// administrator explicitly saves a new list (including an empty one).
+export function brands(competitors?: string[]) {
+  const names = [process.env.SITE_NAME ?? '', ...(competitors ?? (process.env.GEO_COMPETITORS || '').split('|'))];
+  const keys = new Set<string>();
+  const unique = names.map(name => name.trim()).filter(name => {
+    const key = brandKey(name);
+    if (!key || keys.has(key)) return false;
+    keys.add(key);
+    return true;
+  });
+  if (!brandKey(names[0]!) || unique.length > 20 || unique.some(name => name.length > 100)) {
     throw new Error('园所配置无效');
   }
   return unique;
@@ -29,9 +39,9 @@ export function dateRange(days: number, now = Date.now()) {
     new Date(end - (days - 1 - i) * 86400000).toISOString().slice(0, 10));
 }
 
-const percent = (count: number, total: number) => total ? Math.round(count * 1000 / total) / 10 : 0;
+export const percent = (count: number, total: number) => total ? Math.round(count * 1000 / total) / 10 : 0;
 
-function metrics(rows: Sample[], brand: string) {
+export function metrics(rows: Pick<Sample, 'mentions'>[], brand: string) {
   const hits = rows.flatMap(row => row.mentions.filter(m => m.brand === brand));
   const top = (limit: number) => percent(hits.filter(m => m.position && m.position <= limit).length, rows.length);
   return {
@@ -49,15 +59,10 @@ export function summarize(rows: Sample[], names: string[], dates: string[], sele
   }));
   const sentiment = { positive: 0, neutral: 0, negative: 0, unknown: 0 };
   const domains = new Map<string, number>();
-  const byDay = new Map<string, { total: number; hits: Map<string, number> }>();
   for (const row of rows) {
-    const daily = byDay.get(row.day) ?? { total: 0, hits: new Map<string, number>() };
-    daily.total++;
     for (const hit of row.mentions) {
-      daily.hits.set(hit.brand, (daily.hits.get(hit.brand) ?? 0) + 1);
       if (hit.brand === brand) sentiment[hit.sentiment ?? 'unknown']++;
     }
-    byDay.set(row.day, daily);
     for (const link of row.citations) {
       const host = new URL(link).hostname.replace(/^www\./, '');
       domains.set(host, (domains.get(host) ?? 0) + 1);
@@ -66,14 +71,45 @@ export function summarize(rows: Sample[], names: string[], dates: string[], sele
   return {
     brand, start: dates[0], end: dates.at(-1), questions: new Set(rows.map(row => row.question)).size,
     ranking, sentiment, sourceCount: rows.reduce((sum, row) => sum + (row.source_count ?? 0), 0),
-    trend: dates.map(day => {
-      const daily = byDay.get(day);
-      return { day, rates: ranking.map(item => daily ? percent(daily.hits.get(item.brand) ?? 0, daily.total) : null) };
-    }),
+    trend: dailyRates(rows, ranking, dates).map(({ day, rates }) => ({ day, rates })),
     platforms: platforms.filter(p => !selected || selected === p).map(platform => ({
       platform, ...metrics(rows.filter(row => row.platform === platform), brand),
     })),
     citations: Array.from(domains, ([domain, count]) => ({ domain, count }))
       .sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain)),
+  };
+}
+
+type BrandSample = Pick<Sample, 'platform' | 'day' | 'mentions'>;
+
+function dailyRates(rows: BrandSample[], ranking: { brand: string }[], dates: string[]) {
+  const byDay = new Map<string, { total: number; hits: Map<string, number> }>();
+  for (const row of rows) {
+    const daily = byDay.get(row.day) ?? { total: 0, hits: new Map<string, number>() };
+    daily.total++;
+    for (const hit of row.mentions) {
+      daily.hits.set(hit.brand, (daily.hits.get(hit.brand) ?? 0) + 1);
+    }
+    byDay.set(row.day, daily);
+  }
+  return dates.map(day => {
+    const daily = byDay.get(day);
+    return {
+      day, total: daily?.total ?? 0,
+      rates: ranking.map(item => daily ? percent(daily.hits.get(item.brand) ?? 0, daily.total) : null),
+    };
+  });
+}
+
+export function compareBrands(rows: BrandSample[], names: string[], dates: string[], selected: Platform[]) {
+  // The query already restricts the sample to the selected platforms. Pool answers, never percentages.
+  const groups = selected.map(platform => ({ platform, samples: rows.filter(r => r.platform === platform) }));
+  const ranking = names.map(brand => ({
+    brand, ...metrics(rows, brand),
+    platforms: groups.map(({ platform, samples }) => ({ platform, ...metrics(samples, brand) })),
+  }));
+  return {
+    brand: names[0]!, start: dates[0]!, end: dates.at(-1)!, total: rows.length,
+    ranking, trend: dailyRates(rows, ranking, dates),
   };
 }

@@ -14,7 +14,7 @@
 | 本机 GEO 联调 | 受控个人电脑 | 官网叠加 compose.geo.yaml，独立站叠加 compose.integration.yaml，两个项目分别保留本地配置与卷 |
 | 团队共同联调 | 云服务器，由部署负责人操作 | 固定项目名 team-website，基础 Compose，使用受控 .env |
 | 访问团队内部测试站 | 各成员自己电脑 | SSH 转发到云服务器回环端口，各用各的 SSH 账号 |
-| 访问授权的独立预览站 | 园方与同学的浏览器 | 直接打开 [HTTPS 预览地址](https.md)，编辑者使用个人账号 |
+| 访问授权的独立预览站 | 园方与同学的浏览器 | 直接打开 [HTTPS 预览地址](https.md)，只有信息科主管理员可以登录工作台 |
 
 运行下列命令。Docker 需要已启动，命令行需能连接到所选 Docker 引擎。项目使用 Compose v2，建议 2.32 或以上，开发机可用 Docker Desktop 或 Linux 上的 Engine 与 Compose 插件。官网初始化使用 Bash 和 OpenSSL。本机配对检测站时还需 Node.js 24。Windows 上的 Docker 命令建议在 WSL2 文件系统里执行。原生浏览器采集端从 Windows 交互桌面启动。
 
@@ -66,7 +66,7 @@ docker compose --project-directory apps/website --env-file apps/website/.env exe
 
 1. 新副本在仓库根目录用 `bash scripts/init-env.sh` 初始化。已有 `apps/website/.env` 直接沿用。仅当旧副本缺少 `EDITOR_DB_PASSWORD`、`GEO_DB_PASSWORD` 或 `GEO_RELAY_KEY` 时，先备份配置并执行 `bash scripts/init-env.sh --enable-geo` 补齐。
 2. 请维护人员为你签发[内部开发凭证](geo-dashboard.md#客户接入)，确认 Docker 的公网出口已获准访问。把 `geo.env` 中的 `GEO_CUSTOMER_ID` 和 `GEO_API_KEY` 填入 `apps/website/.env` 的对应行。保留其他配置，不要提交或分享密钥。两项都空时不开启云端检测，只填一项会报错。
-3. 照常在 `apps/website` 运行 `docker compose up -d --build`，或沿用开发模式和写作配置。用[本地主管理员](admin.md)登录 [GEO管理](http://127.0.0.1:8080/admin/geo)，核对平台状态。自定义端口以 `WEB_PORT` 为准。首次实测只选一个平台和一道虚构问题。
+3. 照常在 `apps/website` 运行 `docker compose up -d --build`，或沿用开发模式和写作配置。用[本地主管理员](admin.md)登录 [GEO管理](http://127.0.0.1:8080/admin/geo)，核对平台状态。自定义端口以 `WEB_PORT` 为准。首次实测用一个获授权的平台和一道真实公开问题，虚构数据仅用于隔离的本地测试。
 
 **从旧联调包迁移或更换凭证**时先等在途批次入库确认，保留原项目名、卷和端口。旧包用户可将 `~/.config/lianwen-dev/geo.env` 中的两项填入工作台配置，改用上述启动方式。只执行 `restart` 无法加载新配置。
 
@@ -82,7 +82,7 @@ docker compose --project-directory apps/website --env-file apps/website/.env exe
 
 以下步骤仅用于同时运行两个站点。使用独立副本、项目名和配置，不要在已填云端开发凭证的副本运行配对脚本。
 
-已有环境先备份，等待在途任务入库。保留项目名、客户编号、数据库、账号及图片卷、密钥卷、浏览器卷和两份配置。GEO 工作台与官网后台共用主管理员账号和会话，菜单和页面独立。受邀编辑仍可按原权限管理官网，无法查看或提交 GEO 检测。首次部署按[账号交接说明](admin.md)激活主管理员，已有账号沿用原登录名和密码。
+已有环境先备份，等待在途任务入库。保留项目名、客户编号、数据库、账号及图片卷、密钥卷、浏览器卷和两份配置。[官网工作台与 GEO 工作台](workbench-map.md)仅由本园信息科主管理员使用，两个入口共用账号和会话。首次部署按[账号交接说明](admin.md)激活主管理员。升级时保留原主管理员凭据和历史编辑记录，旧编辑账号无法登录或激活。
 
 ```bash
 node --version
@@ -111,7 +111,7 @@ detector_geo exec -T api node --input-type=module < apps/geo-server/deploy/check
 website_geo exec -T backend node --input-type=module - http://gateway < scripts/verify-geo.mjs
 ```
 
-上面的检查确认页面可达和匿名请求被拒绝。需要登录并核对数据时，参考[带会话的验收](geo-dashboard.md)。两个 migrate 服务应成功退出，工作台六个常驻服务和检测站五个常驻服务应健康。访问 [GEO管理](http://127.0.0.1:8080/admin/geo)、[数据总览](http://127.0.0.1:8080/admin/dashboard) 和[维护站](http://127.0.0.1:3001/)。维护站请按配置的 `127.0.0.1` 地址登录。健康检查通过只代表进程、接口和数据库可用，实际平台登录和提问需要管理员另行验证。详见[操作与核对用量](geo-dashboard.md)。
+上面的检查确认页面可达和匿名请求被拒绝。需要登录并核对数据时，参考[带会话的验收](geo-dashboard.md)。两个 migrate 服务应成功退出，工作台六个常驻服务和检测站五个常驻服务应健康。访问 [GEO管理](http://127.0.0.1:8080/admin/geo)、[数据总览](http://127.0.0.1:8080/admin/dashboard)、[提及率](http://127.0.0.1:8080/admin/mentions)、[品牌对比](http://127.0.0.1:8080/admin/brands) 和[维护站](http://127.0.0.1:3001/)。维护站请按配置的 `127.0.0.1` 地址登录。健康检查通过只代表进程、接口和数据库可用，实际平台登录和提问需要管理员另行验证。详见[操作与核对用量](geo-dashboard.md)。
 
 ## 3. 容器设计与边界
 
@@ -175,12 +175,12 @@ node ../geo-worker/quark/start.mjs
 | WRITER_CONFIG | Compose | 可选。指向仓库外写作配置的绝对路径。容器中仅 backend 读取 `/run/secrets/activity_writer` |
 | PREVIEW_IP | 预览网关 | 只在授权后叠加 compose.https.yaml 时填写，须与证书中的公网 IPv4 一致 |
 | PREVIEW_HTTPS_PORT | 预览网关 | 明文跳转的加密目标端口，默认 443。预览也可用已验证能承载 TLS 的 80 |
-| SITE_NAME | frontend、backend、collector | 首页首次发布前的园名，默认示范幼儿园 |
+| SITE_NAME | frontend、backend、collector | 首页首次发布前的园名和 GEO 监测品牌，默认煜青藤幼儿园。变更后重新执行 `docker compose up -d`。旧园名的数据保留在历史中，云端客户编号和名称不受影响。 |
 | WEB_PORT | gateway | 回环监听端口，默认 8080 |
 | SEED_DEMO | migrate、backend | true 时在路径空缺时写入演示简章，在无已发布版本时提供示例首页和六个栏目。关闭不会删除已保存的演示稿 |
 | GEO_RELAY_KEY | backend、collector | 内部请求使用的独立随机值，32 字节小写十六进制，不能用客户凭证替代 |
 | GEO_DB_PASSWORD | 工作台 migrate、collector | geo_collector 独立密码 |
-| GEO_COMPETITORS | backend、collector | 竖线分隔的竞品名称，最多 19 个 |
+| GEO_COMPETITORS | backend、collector | 可选初始值，用半角竖线分隔最多 10 个对比品牌。在[品牌对比](geo-dashboard.md#品牌对比)首次保存后按客户读取园方库，保存空名单只监控本园 |
 | GEO_CUSTOMER_ID | backend、collector | 管理员签发的客户 UUID。轮换凭证时保持不变 |
 | GEO_API_KEY | collector | 与客户编号配套的服务密钥。开发时使用个人凭证 |
 | GEO_API_BASE_URL | 本机联调或独立发布包的 collector | 本机叠加配置默认 `http://geo-qa-api:3000`，发布包按部署环境填写。基础 Compose 使用内置云端地址，忽略旧配置中的此项 |
@@ -190,7 +190,8 @@ node ../geo-worker/quark/start.mjs
 | GEO_ADMIN_PORT | 独立站 api | 默认 3001，绑定本机回环地址 |
 | GEO_TRUSTED_PROXY_IP | 独立站 api | 默认空，直接使用连接来源。需要按实际出口限制客户时，仅填写覆盖 X-Real-IP 的专用网关在 API 侧的单个 IPv4，见[部署说明](geo-release.md) |
 | GEO_MANAGED | 独立站 api、三个网页进程 | 由 compose.integration.yaml 固定为 true，使用托管账号和实时接管。独立站 API 的构建目标为 `managed-api`，旧版独立测试用 `api`。这两个镜像只包含各自的页面和接口。x11vnc 与 Chromium 同镜像，构建时需可访问 Debian 软件源。无新增主机端口或卷。 |
-| GEO_ADMIN_PASSWORD、GEO_ADMIN_DIGEST | 独立站初始化、api | 仅管理员 DingYi 本机使用密码，初始化脚本生成摘要，容器只接收摘要 |
+| ADMIN_LOGIN_VERIFIER | 官网 backend、独立站 api | 可选的测试管理员配置，见[共用测试管理员](#共用测试管理员)。留空沿用各自的登录方式 |
+| GEO_ADMIN_PASSWORD、GEO_ADMIN_DIGEST | 独立站初始化、api | 维护站管理员账号为 `admin`。初始化脚本生成摘要，容器只接收摘要。设置测试配置后旧摘要不参与认证 |
 | GEO_SERVICE_DIGEST、GEO_CUSTOMER_NAME | 独立站 migrate | 首次建立该 UUID 时使用的客户服务凭证 SHA-256 摘要和客户名称。已有客户以数据库为准 |
 | GEO_POSTGRES_PASSWORD | 独立站 storage、migrate | 独立数据库管理员密码 |
 | GEO_READER_PASSWORD、GEO_WRITER_PASSWORD | 独立站 migrate、api | detection_reader 和 detection_writer 各自独立的密码 |
@@ -211,6 +212,32 @@ node ../geo-worker/quark/start.mjs
 已有 .env 的开发副本要启用工作台时，备份后运行 `bash scripts/init-env.sh --enable-admin`。再次运行保留非空配置。接着 `docker compose --project-directory apps/website --env-file apps/website/.env up -d --build`，核对 migrate 正常退出。已有数据库角色的密码轮换须使用上一段的流程。保持 127.0.0.1 绑定。上传图片限制为 5 MiB，网关预留了表单开销。
 
 升级已启用工作台的站点时，保留原项目名和卷，重建 backend、frontend、admin 三个服务，刷新工作台。此版没有新增迁移。正式切换前关闭 `SEED_DEMO` 并逐页检查已发布版本，检查 `/api/guide` 中没有含演示标记的页面，复核首页、招生简章和图片。回退到不认识分组的旧程序可能无法编辑新稿，应先冻结写入并用备份副本验证。
+
+### 共用测试管理员
+
+仅用于受控测试环境。两端使用同一份私有配置即可用 `admin` 和同一口令分别登录。官网和 GEO 工作台共用会话，独立检测中心仍需单独登录。此设置不改变客户 API 凭证、采集设备授权或数据库密码。正式使用前请轮换成独立的强密码。
+
+已有私有文件时直接使用。需要新建或轮换时，在仓库根目录用 Bash 执行以下命令。文件保存加盐的 scrypt 校验值，权限为 600，必须像密码一样保管。使用新的文件名，脚本不会覆盖已有文件。
+
+```bash
+umask 077
+mkdir -p release/admin-test
+read -rs -p '测试管理员口令 ' ADMIN_INPUT
+printf '%s' "$ADMIN_INPUT" | node scripts/test-admin.mjs create release/admin-test/test-admin.env
+unset ADMIN_INPUT
+```
+
+先按各自的步骤初始化，升级或迁机时先保留或恢复原配置。通过私有渠道传送上述单行文件，在部署目录的 `.env` 中单独新增或替换 `ADMIN_LOGIN_VERIFIER`，其余配置不变。不要把文件放入 Git、镜像或公开发布包。源码部署可在仓库根目录运行下列命令，分机部署时每台只指定本站的目标文件。
+
+```bash
+node scripts/test-admin.mjs apply /secure/test-admin.env apps/website/.env apps/geo-server/.env
+```
+
+使用发布包时，目标改为各自发布目录的 `.env`。无 Node.js 的主机可用受控编辑器合入该行。使用新版镜像和 Compose 清单，按原项目名和原叠加文件执行部署步骤，重新创建官网 `backend`、`admin` 及独立站 `api`。仅重启旧容器不会载入新环境。登录两个入口，核对网站和检测中心的访问权限。
+
+官网后端首次看到新的校验值时会将主管理员登录名设为 `admin` 并更新密码，旧会话失效。已停用账号不会被自动启用。相同配置重复启动会保留之后的手动改密、重置或交接。检测中心优先使用该设置，两端没有实时同步改密。要再次统一口令，请生成新文件并在两端重新应用。
+
+结束测试时，先在官网工作台改密，再从两端配置移除该变量，并为检测中心设置新的独立 `GEO_ADMIN_DIGEST`。重建服务后检查登录。官网账号卷会保留最近一次密码，独立站则恢复使用独立摘要。
 
 ## 5. 每天如何改代码
 
@@ -372,7 +399,7 @@ ssh -N -L 127.0.0.1:18080:127.0.0.1:8080 用户名@服务器地址
 | 平台全部暂不可用 | 检查 collector。云端接入由管理员核对凭证、Docker 出口放行、证书和采集机状态。本机联调另查私有网络和独立站 api。 |
 | 接管窗口无法连接 | 确认已刷新维护站并登录、使用配置中的本机地址，检查网页进程和 API 健康状态。接管使用同源 WebSocket，切勿映射 5900、3100 或浏览器调试端口。旧标签页关闭后再点击接管。 |
 | 检测站登录失败 | 核对 127.0.0.1、GEO_ADMIN_PORT 与本人配置，确认已刷新密码摘要并重建 api。 |
-| 结果已回传但数据总览为空 | 核对客户、SITE_NAME、日期与平台。只有完整、联网已验证且正文非空的回答进入分析。 |
+| 结果已回传但数据总览或提及率为空 | 核对客户、SITE_NAME、日期与平台。只有完整、联网已验证且正文非空的回答进入分析。 |
 | Git 拉取后页面仍是旧版 | 确认服务器运行目录、HEAD 与镜像构建时间，再重新构建受影响服务。 |
 
 ## 9. 给接手 Agent 的交接格式

@@ -1,0 +1,104 @@
+.citation-report { display: grid; gap: 16px; }
+.citation-report :where(button:not(.ant-btn)) { font: inherit; color: inherit; border: 0; padding: 0; cursor: pointer; }
+.citation-report button:focus-visible { outline: 2px solid #345ee9; outline-offset: -2px; }
+.citation-line, .citation-kinds, .citation-list button, .citation-article, .citation-media {
+  display: flex; align-items: center; gap: 8px;
+}
+.citation-line { justify-content: space-between; flex-wrap: wrap; }
+.citation-line .geo-title { margin: 0; }
+.citation-kinds { border-radius: 9px; background: #f1f4f9; padding: 4px; gap: 3px; }
+.citation-report .citation-kinds button {
+  background: transparent; border-radius: 6px; padding: 6px 14px; color: var(--muted); font-size: 13px;
+}
+.citation-report .citation-kinds button[aria-pressed=true] {
+  background: white; color: var(--blue); box-shadow: 0 1px 4px #21365c21; font-weight: 600;
+}
+.citation-kinds b { margin-left: 3px; }
+.citation-guide, .citation-note { margin-top: 12px; color: var(--muted); font-size: 13px; }
+.citation-note { border-radius: 8px; background: #f3f7ff; color: #48618b; padding: 9px 12px; }
+.citation-guide b { color: #34496c; }
+.citation-guide .ant-btn { font-size: 13px; padding-inline: 0; }
+.citation-list { max-height: 330px; overflow: auto; margin-top: 10px; }
+.citation-report .citation-list button {
+  width: 100%; padding: 10px; border-radius: 6px; background: white; text-align: right; gap: 14px;
+}
+.citation-list span:first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
+.citation-list small, .citation-list .anticon { color: var(--muted); }
+.citation-list strong { min-width: 58px; }
+.citation-list span:nth-child(3) { min-width: 58px; color: var(--muted); }
+.citation-list i { flex: 1; height: 7px; background: #eaf0fb; border-radius: 5px; }
+.citation-list i b { display: block; height: 100%; border-radius: inherit; background: #7397fb; }
+.citation-report .citation-list button:hover { background: #f4f7ff; color: var(--blue); }
+
+.citation-tree { display: flex; height: clamp(208px, 18vw, 300px); margin: 12px -3px -3px; }
+.citation-node { container: signal / size; min-width: 0; min-height: 0; }
+.citation-split { display: flex; width: 100%; height: 100%; }
+@container signal (aspect-ratio < 1) {
+  .citation-split { flex-direction: column; }
+}
+.citation-report button.citation-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: calc(100% - 6px); height: calc(100% - 6px); margin: 3px; gap: 5px; overflow: hidden;
+  border-radius: 10px; color: #283c60; transition: box-shadow .14s;
+}
+.citation-tile:hover { box-shadow: inset 0 0 0 2px #5074df; }
+.citation-tile strong, .citation-tile span {
+  max-width: 94%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.citation-tile strong { font-size: clamp(13px, 9cqmin, 20px); }
+.citation-tile span { font-size: 12px; color: #455879; }
+@container signal (height < 55px) or (width < 82px) {
+  .citation-tile span { display: none; }
+}
+@container signal (height < 26px) or (width < 35px) {
+  .citation-tile strong { display: none; }
+}
+
+.citation-answers .ant-input-affix-wrapper { max-width: 280px; }
+.citation-answers .ant-input-prefix, .citation-answers .anticon-right { color: #8090a8; }
+.citation-row {
+  display: grid; align-items: center; gap: 14px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 88px;
+  padding: 14px 12px; border-bottom: 1px solid var(--border); font-size: 13px; color: #344660;
+}
+.citation-row .ant-btn { justify-self: end; padding-inline: 3px; font-size: inherit; }
+.citation-labels { margin-top: 14px; color: var(--muted); }
+.citation-labels span:last-child { text-align: right; padding-right: 5px; }
+.citation-report .citation-toggle {
+  background: #f5f8ff; color: #344e82; font-weight: 600; text-align: left; width: 100%; padding: 11px 12px;
+}
+.citation-toggle .anticon, .citation-question .anticon { margin-right: 8px; font-size: 11px; }
+.citation-toggle small { margin-left: 12px; font-size: 12px; color: var(--muted); font-weight: 400; }
+.citation-report .citation-question {
+  text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; background: transparent; line-height: 1.65;
+}
+.citation-report .citation-question:hover, .citation-report .citation-toggle:hover { color: var(--blue); }
+.citation-intent .ant-pagination, .citation-articles .ant-pagination { margin: 14px 0; justify-content: flex-end; }
+.citation-media { flex-wrap: wrap; gap: 5px; }
+.citation-report .citation-media button {
+  color: #385783; background: #edf3ff; padding: 4px 8px; border-radius: 6px;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px;
+}
+.citation-report .citation-media button:hover { background: #dbe7ff; }
+.citation-top a, .citation-article a { color: #365fcd; text-decoration: none; overflow-wrap: anywhere; }
+.citation-top a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.citation-top a:hover, .citation-article a:hover { text-decoration: underline; }
+.citation-drawer-title { overflow-wrap: anywhere; max-height: 16vh; overflow: auto; }
+.citation-articles .citation-line { color: #657895; margin-bottom: 4px; }
+.citation-article { justify-content: space-between; border-top: 1px solid #ebeff6; padding: 14px 0; gap: 22px; }
+.citation-article strong { padding-right: 12px; }
+.citation-article small { display: block; font-size: 12px; margin-top: 4px; color: #627896; overflow-wrap: anywhere; }
+@media (max-width: 840px) {
+  .citation-tree { height: 290px; }
+  .citation-row { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .citation-row .citation-question, .citation-top { grid-column: 1 / -1; }
+  .citation-row .ant-btn { grid-area: 2 / 2; }
+  .citation-labels { display: none; }
+  .citation-answers > .citation-line { margin-bottom: 12px; }
+  .citation-list i { display: none; }
+}
+@media (max-width: 520px) {
+  .citation-kinds, .citation-answers .ant-input-affix-wrapper { width: 100%; max-width: none; }
+  .citation-report .citation-kinds button { flex: 1; padding-inline: 2px; }
+  .citation-row { padding-inline: 4px; }
+  .citation-report .citation-list button { gap: 5px; padding-inline: 4px; font-size: 12px; }
+}

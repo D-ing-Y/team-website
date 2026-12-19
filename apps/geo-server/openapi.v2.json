@@ -2408,7 +2408,10 @@
                 "type": "object",
                 "properties": {
                   "username": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                      "admin"
+                    ]
                   },
                   "password": {
                     "type": "string",

@@ -36,14 +36,16 @@ GEO api
 
 ## GEO 业务请求
 
-GEO 工作台与官网后台共用主管理员账号和会话，菜单和页面独立。受邀编辑可按权限管理官网，无法查看或提交 GEO 检测。首次部署按[账号交接说明](admin.md)激活主管理员。浏览器通过同源 `/api/admin/session` 登录，Cookie `site_editor` 限于 `/api`，会话有效期 8 小时。
+[官网工作台与 GEO 工作台](workbench-map.md)共用唯一的信息科主管理员账号和会话，保留各自的菜单和页面。登录前后都可从左上角切换。后端按主管理员内部身份授权，拒绝旧编辑账号登录或激活。首次部署按[账号交接说明](admin.md)激活主管理员。浏览器通过同源 `/api/admin/session` 登录，Cookie `site_editor` 限于 `/api`，会话有效期 8 小时。
 
-园方后端验证账号和角色，按服务端配置确定园所。GEO 写请求还需同源 Origin、JSON 和 `X-Site-Editor: 1`。仅 backend 用内部凭证 `GEO_RELAY_KEY` 将三项固定操作交给 collector，网关不直接访问写入进程。
+园方后端核验会话与成员状态，按服务端配置确定园所。GEO 写请求还需同源 Origin、JSON 和 `X-Site-Editor: 1`。仅 backend 用内部凭证 `GEO_RELAY_KEY` 将三项固定操作交给 collector，网关不直接访问写入进程。
 
 | 工作台请求 | 处理流程 |
 | --- | --- |
-| GET `/api/geo/overview`、`/api/geo/answers` | backend 以 `geo_reader` 查询本园有效回答，生成分析和原话 |
+| GET `/api/geo/overview`、`/api/geo/mentions`、`/api/geo/brands`、`/api/geo/answers` | backend 以 `geo_reader` 查询本园有效回答，生成总览、提及率分析、品牌对比和分页原话 |
+| GET `/api/geo/sentiment`、`/api/geo/citations`、`/api/geo/evidence` | backend 以 `geo_reader` 汇总本园情感与引用，按回答编号返回原话。情感页另用官网只读连接查询 `web.servable_page` 中已发布的园所资料，核对 AI 说法 |
 | GET / PUT `/api/geo/settings` | backend 读取共享草稿，collector 以版本号校验并写入设置 |
+| PUT `/api/geo/brands` | backend 鉴权并按白名单转发，collector 按客户和独立版本保存对比品牌。GET 返回当前版本。新批次记录名单快照，查询时按当前名单识别快照不同的有效原文，无需访问检测中心 |
 | GET `/api/geo/platforms` | collector 查询独立站 `GET /v2/platforms`，仅返回平台名和可用性 |
 | POST `/api/geo/runs` | collector 先保存本地批次并返回本地编号，后台再向 `POST /v2/runs` 提交请求编号、问题和平台 |
 | GET `/api/geo/runs`、`/api/geo/runs/{id}` | backend 按本园归属读取历史和详情，独立站离线仍可查 |
