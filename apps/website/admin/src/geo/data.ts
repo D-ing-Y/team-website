@@ -4,7 +4,7 @@ export const labels = {
   deepseek: 'DeepSeek', doubao: '豆包', qwen: '千问', yuanbao: '腾讯元宝', kimi: 'Kimi', wenxin: '百度文心',
 };
 export type Platform = keyof typeof labels;
-type Metrics = {
+export type Metrics = {
   total: number; mentions: number; rate: number;
   recommended: number; first: number; top3: number; top5: number;
 };

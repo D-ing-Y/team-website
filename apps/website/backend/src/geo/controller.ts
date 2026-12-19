@@ -2,13 +2,14 @@ import {
   BadRequestException, Controller, Get, Logger, OnModuleDestroy, Param, NotFoundException,
   Body, ConflictException, HttpCode, Post, Put, Query, Req, ServiceUnavailableException, UseGuards,
 } from '@nestjs/common';
+import { mentionFilters, mentionReport, platformSelection, type MentionSample } from './mentions.js';
 import { customerResults } from './outcomes.js';
 import { EditorGuard, type EditorRequest } from '../editor.js';
 import { loginName } from '../accounts.js';
 import { customerOwner, GeoAdminGuard, relayKey, uuid } from './auth.js';
 import { createHmac } from 'node:crypto';
 import { Pool } from 'pg';
-import { brands, dateRange, platforms, summarize, type Mention, type Platform, type Sample } from './metrics.js';
+import { brands, compareBrands, dateRange, platforms, summarize, type Mention, type Platform, type Sample } from './metrics.js';
 
 // Only these three operations cross into the writer. Never forward a browser URL,
 // cookie or header. An uncertain submission is recovered by its original request ID.
@@ -31,7 +32,7 @@ async function relay(operation: 'settings' | 'runs' | 'platforms', body?: unknow
   return response.json().catch(() => { throw unavailable; });
 }
 
-function scope(query: Record<string, unknown>) {
+function scope(query: Record<string, unknown>, selection?: Platform[]) {
   const owner = customerOwner();
   const { days = '30', platform } = query;
   if (typeof days !== 'string' || !['7', '30', '90'].includes(days)
@@ -45,12 +46,12 @@ function scope(query: Record<string, unknown>) {
     throw new ServiceUnavailableException('请核对园所和竞品配置');
   }
   const dates = dateRange(Number(days));
-  const params = [owner, names[0], dates[0], dates.at(-1), platform ?? null];
+  const params = [owner, names[0], dates[0], dates.at(-1), platform ? [platform] : selection ?? null];
   return { names, dates, params, platform: platform as Platform | undefined };
 }
 
 const filter = `FROM geo.samples WHERE owner = $1 AND brand = $2
-  AND day BETWEEN $3 AND $4 AND ($5::text IS NULL OR platform = $5)`;
+  AND day BETWEEN $3 AND $4 AND ($5::text[] IS NULL OR platform = ANY($5))`;
 
 // Legacy clients expect paused/issue. Keep the fields inert for all rows,
 // including work in progress and snapshots created before this version.
@@ -141,9 +142,38 @@ export class GeoController implements OnModuleDestroy {
     }
   }
 
+  @Get('brands')
+  async comparison(@Query() query: Record<string, unknown>) {
+    if (query.platform !== undefined) throw new BadRequestException('请使用 platforms 筛选平台');
+    const selected = platformSelection(query);
+    const { names, dates, params } = scope(query, selected);
+    try {
+      const { rows } = await this.db.query<Pick<Sample, 'day' | 'platform' | 'mentions'>>(
+        `SELECT day::text, platform, mentions ${filter}`, params);
+      return compareBrands(rows, names, dates, selected);
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取品牌对比');
+    }
+  }
+
+  @Get('mentions')
+  async mentions(@Query() query: Record<string, unknown>) {
+    if (query.platform !== undefined) throw new BadRequestException('请使用 platforms 筛选平台');
+    const { names, dates, params } = scope(query);
+    const filters = mentionFilters(query);
+    try {
+      const { rows } = await this.db.query<MentionSample>(
+        `SELECT day::text, platform, question, mentions ${filter}`, params);
+      return mentionReport(rows, names, dates, filters);
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取提及率');
+    }
+  }
+
   @Get('answers')
   async answers(@Query() query: Record<string, unknown>) {
-    const { params, names } = scope(query);
+    const { selected, questionId } = mentionFilters(query);
+    const { params, names } = scope(query, selected);
     const { page = '1' } = query;
     if (typeof page !== 'string' || !/^[1-9]\d{0,4}$/.test(page) || Number(page) > 10000) {
       throw new BadRequestException('页码无效');
@@ -151,7 +181,9 @@ export class GeoController implements OnModuleDestroy {
     try {
       const { rows } = await this.db.query(
         `SELECT day::text, platform, question, answer, citations, sources, mentions ${filter}
-         ORDER BY day DESC, run_id, question_index, platform, question LIMIT 10 OFFSET $6`, [...params, (Number(page) - 1) * 10]);
+         AND ($6::text IS NULL OR encode(sha256(convert_to(question, 'UTF8')), 'hex') = $6)
+         ORDER BY day DESC, run_id, question_index, platform, question LIMIT 10 OFFSET $7`,
+        [...params, questionId ?? null, (Number(page) - 1) * 10]);
       return rows.map(({ mentions, ...row }) => {
         const hit = (mentions as Mention[]).find(m => m.brand === names[0]);
         return { ...row, mentioned: !!hit, position: hit?.position ?? null, sentiment: hit?.sentiment ?? null };

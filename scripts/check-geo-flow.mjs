@@ -46,7 +46,7 @@ console.log('管理员、服务凭证边界与内部试问隔离通过');
 // The internal collector must not accept browser traffic even on the Docker network.
 assert.equal((await fetch('http://collector:3000/api/geo/platforms')).status,403);
 const checkDenied=async status=>{
-  for(const path of ['session','overview','answers','settings','platforms','runs','runs/'+randomUUID()])
+  for(const path of ['session','overview','mentions','brands','answers','settings','platforms','runs','runs/'+randomUUID()])
     await call('/api/geo/'+path,'GET',null,status);
   await call('/api/geo/settings','PUT',items,status);
   await call('/api/geo/runs','POST',{...items,requestId:randomUUID()},status);

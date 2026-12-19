@@ -384,6 +384,43 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/GeoForbidden' }
         '503': { description: 数据库或监测配置不可用 }
+  /api/geo/brands:
+    get:
+      security: [{ session: [] }]
+      operationId: compareGeoBrands
+      summary: 各品牌在所选平台的提及率、合计推荐位和每日趋势
+      parameters:
+        - $ref: '#/components/parameters/Days'
+        - $ref: '#/components/parameters/Platforms'
+      responses:
+        '200':
+          description: 本园在首行，竞品按配置顺序排列。各平台 total 为零时不显示百分比。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BrandComparison' }
+        '400': { description: 日期或平台组合无效 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 数据库或监测配置不可用 }
+  /api/geo/mentions:
+    get:
+      security: [{ session: [] }]
+      operationId: getGeoMentions
+      summary: 本园有效回答的提及率、推荐位、变化趋势及问法明细
+      parameters:
+        - $ref: '#/components/parameters/Days'
+        - $ref: '#/components/parameters/Platforms'
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: 问法选项取所选时间内全部有效回答。其他统计应用全部筛选，平台无样本时 total 为 0。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MentionReport' }
+        '400': { description: 无效时间、平台组合或问法标识 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+        '503': { description: 数据库或监测配置不可用 }
   /api/geo/answers:
     get:
       security: [{ session: [] }]
@@ -392,6 +429,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Days'
         - $ref: '#/components/parameters/Platform'
+        - $ref: '#/components/parameters/Platforms'
+        - $ref: '#/components/parameters/QuestionId'
         - in: query
           name: page
           schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
@@ -415,7 +454,7 @@ paths:
                     position: { type: integer, nullable: true }
                     sentiment: { type: string, nullable: true }
                     citations: { type: array, items: { type: string, format: uri } }
-        '400': { description: 筛选条件或页码无效 }
+        '400': { description: 筛选条件或页码无效，platform 与 platforms 不可同时使用 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/GeoForbidden' }
         '503': { description: 数据库或监测配置不可用 }
@@ -556,6 +595,18 @@ components:
       name: platform
       description: 省略时统计所有平台
       schema: { $ref: '#/components/schemas/Platform' }
+    Platforms:
+      in: query
+      name: platforms
+      description: 逗号分隔的平台列表，省略时统计全部平台
+      style: form
+      explode: false
+      schema: { type: array, minItems: 1, maxItems: 6, uniqueItems: true, items: { $ref: '#/components/schemas/Platform' } }
+    QuestionId:
+      in: query
+      name: questionId
+      description: 提及率接口返回的问法标识，取原题 UTF-8 的 SHA-256，避免原文出现在请求地址
+      schema: { type: string, pattern: '^[a-f0-9]{64}$' }
     ImageId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     Editor: { name: X-Site-Editor, in: header, required: true, schema: { type: string, enum: ['1'] } }
   responses:
@@ -730,6 +781,91 @@ components:
         first: { type: number }
         top3: { type: number }
         top5: { type: number }
+    PlatformMetrics:
+      allOf:
+        - { $ref: '#/components/schemas/Metrics' }
+        - type: object
+          required: [platform]
+          properties:
+            platform: { $ref: '#/components/schemas/Platform' }
+    BrandComparison:
+      type: object
+      required: [brand, start, end, total, ranking, trend]
+      properties:
+        brand: { type: string }
+        start: { type: string, format: date }
+        end: { type: string, format: date }
+        total: { type: integer, description: 所选平台的有效回答总数 }
+        ranking:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Metrics' }
+              - type: object
+                required: [brand, platforms]
+                properties:
+                  brand: { type: string }
+                  platforms: { type: array, items: { $ref: '#/components/schemas/PlatformMetrics' } }
+        trend:
+          type: array
+          items:
+            type: object
+            required: [day, total, rates]
+            properties:
+              day: { type: string, format: date }
+              total: { type: integer }
+              rates:
+                type: array
+                description: 每日提及率与 ranking 顺序一致，无有效回答时各项为 null
+                items: { type: number, nullable: true }
+    MentionPeriods:
+      type: array
+      description: 北京时间，周一为周首日。按选区截取首尾周期，空周期提及率为 null。
+      items:
+        type: object
+        required: [day, end, total, mentions, rate]
+        properties:
+          day: { type: string, format: date }
+          end: { type: string, format: date }
+          total: { type: integer }
+          mentions: { type: integer }
+          rate: { type: number, nullable: true }
+    MentionReport:
+      type: object
+      required: [brand, start, end, summary, platforms, trends, options, rows]
+      properties:
+        brand: { type: string }
+        start: { type: string, format: date }
+        end: { type: string, format: date }
+        summary: { $ref: '#/components/schemas/Metrics' }
+        platforms: { type: array, items: { $ref: '#/components/schemas/PlatformMetrics' } }
+        trends:
+          type: object
+          required: [day, week, month]
+          properties:
+            day: { $ref: '#/components/schemas/MentionPeriods' }
+            week: { $ref: '#/components/schemas/MentionPeriods' }
+            month: { $ref: '#/components/schemas/MentionPeriods' }
+        options:
+          type: array
+          items:
+            type: object
+            required: [id, question]
+            properties:
+              id: { type: string }
+              question: { type: string }
+        rows:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Metrics' }
+              - type: object
+                required: [id, platforms, leaders, leaderCount]
+                properties:
+                  id: { type: string, description: 对应 options 中的问法 }
+                  platforms: { type: array, items: { $ref: '#/components/schemas/PlatformMetrics' } }
+                  leaders: { type: array, items: { type: string }, description: 识别出推荐位次数最多的监测品牌，保留并列 }
+                  leaderCount: { type: integer }
     Overview:
       type: object
       required: [brand, start, end, questions, ranking, trend, platforms, sentiment, citations, sourceCount]
@@ -760,13 +896,7 @@ components:
               rates: { type: array, items: { type: number, nullable: true } }
         platforms:
           type: array
-          items:
-            allOf:
-              - { $ref: '#/components/schemas/Metrics' }
-              - type: object
-                required: [platform]
-                properties:
-                  platform: { $ref: '#/components/schemas/Platform' }
+          items: { $ref: '#/components/schemas/PlatformMetrics' }
         sentiment:
           type: object
           required: [positive, neutral, negative, unknown]

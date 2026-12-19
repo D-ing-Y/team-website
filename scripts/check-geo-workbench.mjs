@@ -1,6 +1,6 @@
 // Run first on the isolated test customer. No published ports or external platforms.
 import assert from 'node:assert/strict';
-import { writeFile, unlink } from 'node:fs/promises';
+import { readFile, writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -96,6 +96,50 @@ try {
   await text('推荐云帆科技馆');
   assert.equal(await page.getByText('虚构问题甲', { exact:true }).count(), 1);
   await page.keyboard.press('Escape');
+
+  await page.getByRole('link', { name:/提及率/ }).click();
+  await text('9 条回答中提及');
+  assert.equal(await page.locator('.mention-question').count(), 2);
+  await page.getByText('按月', { exact:true }).click();
+  // A 30-day range may cover up to three months. The fixture belongs to the last one.
+  const plot = page.locator('.plot');
+  for (let i = 0; i < 3; i++) await plot.press('ArrowRight');
+  await text(/提及 \d+ \/ 9 条回答/);
+  await button('只看腾讯元宝');
+  await text('1 条回答中提及');
+  assert.equal(await page.locator('.mention-question').count(), 1);
+  const [download] = await Promise.all([page.waitForEvent('download'), button(/导出 CSV/)]);
+  assert.match(download.suggestedFilename(), /^提及率_.*\.csv$/);
+  const csv = await readFile(await download.path(), 'utf8');
+  assert.equal(csv.split('\r\n').length, 2);
+  assert.match(csv, /腾讯元宝提及率/);
+  assert.match(csv, /虚构问题甲/);
+  assert.doesNotMatch(csv, /千问提及率|虚构展板乙/);
+  await page.locator('.mention-cell button').click();
+  await text('推荐云帆科技馆');
+  assert.equal(await page.locator('.geo-answer').count(), 1);
+  await page.keyboard.press('Escape');
+  await button('查看全部平台');
+  await text('9 条回答中提及');
+  await page.getByRole('link', { name:/品牌对比/ }).click();
+  await text('9 条有效回答');
+  assert.equal(await page.locator('.brand-scroll tbody tr').count(), 6);
+  assert.equal(await page.locator('.brand-scroll .brand-own td').count(), 9);
+  assert.equal(await page.locator('.plot path').count(), 5);
+  const sixth = page.getByRole('button', { name:'溪流科技馆' });
+  assert.ok(await sixth.isDisabled());
+  await button('星芽科技馆');
+  await sixth.click();
+  await page.locator('.plot').press('ArrowLeft');
+  assert.equal(await page.locator('.plot-value').count(), 5);
+  await button('筛选 AI 平台');
+  await page.locator('.mention-picker').getByText('腾讯元宝').click();
+  await text('8 条有效回答');
+  assert.equal(await page.locator('.brand-scroll .brand-own td').count(), 8);
+  assert.equal(await sixth.getAttribute('aria-pressed'), 'true');
+  await page.locator('h1').click();
+  await checkPrivacy();
+  assert.equal(submissions.length, 1);
   await button(/退\s*出/);
   await page.locator('input[name=username]').waitFor();
   assert.equal((await site('/api/geo/session')).status, 401);
@@ -104,7 +148,7 @@ try {
   await page.locator('input[name=username]').waitFor();
   assert.equal(await page.locator('.geo').count(), 0);
   assert.deepEqual(errors, []);
-  console.log('官网工作台浏览器验收通过，管理员登录和退出、空状态、保存与刷新、手动提交、千问等待与刷新恢复、历史 9/10、候选来源、筛选、打印和原话均正常');
+  console.log('官网工作台浏览器验收通过，管理员登录和退出、空状态、保存与刷新、手动提交、千问等待与刷新恢复、历史 9/10、候选来源、提及率、品牌对比、筛选、导出、打印和原话均正常');
 } finally {
   await browser.close();
 }

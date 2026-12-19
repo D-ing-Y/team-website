@@ -1,6 +1,6 @@
 # 官网工作台使用与交接
 
-官网内容管理使用 `/admin/`。独立的 [GEO 工作台](geo-dashboard.md)使用 `/admin/dashboard` 和 `/admin/geo`，复用主管理员会话。改密、停用、退出和过期会同时影响两个入口。受邀编辑无 GEO 权限。
+官网内容管理使用 `/admin/`。独立的 [GEO 工作台](geo-dashboard.md)使用 `/admin/dashboard`、`/admin/mentions`、`/admin/brands` 和 `/admin/geo`，复用主管理员会话。改密、停用、退出和过期会同时影响两个入口。受邀编辑无 GEO 权限。
 
 ## 园方如何换掉演示图文
 

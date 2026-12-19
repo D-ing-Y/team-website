@@ -15,6 +15,7 @@ x-site: &site
   PGPORT: "5432"
   PGDATABASE: geo_test_check
   SITE_NAME: 云帆科技馆
+  GEO_COMPETITORS: 星芽科技馆|青禾科技馆|云朵科技馆|晨光科技馆|溪流科技馆
   GEO_CUSTOMER_ID: ${CHECK_CUSTOMER:?}
 x-store: &store
   PGHOST: storage

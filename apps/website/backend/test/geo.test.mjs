@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dateRange, summarize } from '../dist/geo/metrics.js';
+import { compareBrands, dateRange, summarize } from '../dist/geo/metrics.js';
 import { annotate, snapshot, customerResults } from '../dist/geo/outcomes.js';
 import { customerOwner, GeoAdminGuard, RelayGuard } from '../dist/geo/auth.js';
 import { submission, settings } from '../dist/geo/sync.js';
@@ -243,4 +243,23 @@ test('只在上游明确拒绝时允许重新排队，查询 404 与服务 5xx �
   for (status of [404, 500, 503]) {
     await assert.rejects(client.request('runs','POST',{}), e => !(e instanceof NotAccepted));
   }
+});
+
+test('品牌对比按平台计算提及率，合计推荐位按有效回答加权，趋势与配置顺序一致', () => {
+  const samples = [
+    { ...base, platform:'qwen', mentions:[{brand:'乙', position:1}, {brand:'甲', position:3}] },
+    { ...base, mentions:[{brand:'乙', position:5}] },
+    base, { ...base, day:dates[1] },
+  ];
+  const data = compareBrands(samples, names, dates, ['deepseek','qwen','kimi']);
+  assert.equal(data.total, 4);
+  assert.deepEqual(data.ranking.map(r => r.brand), names);
+  const [own, rival] = data.ranking;
+  assert.deepEqual(own.platforms.map(p=>[p.total,p.rate]), [[3,0],[1,100],[0,0]]);
+  assert.deepEqual([own.first, own.top3, own.top5], [0,25,25]);
+  assert.deepEqual([rival.first, rival.top3, rival.top5], [25,25,50]);
+  assert.deepEqual(data.trend.map(d=>[d.total, ...d.rates]), [
+    [0,null,null,null], [1,0,0,0], [3,33.3,66.7,0],
+  ]);
+  assert.equal(compareBrands([], ['甲'], dates, ['qwen']).trend[0].rates[0], null);
 });

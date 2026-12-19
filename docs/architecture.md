@@ -5,7 +5,7 @@
 ```text
 客户浏览器 → 127.0.0.1:8080 → 工作台 gateway
   ├─ /、/admissions                     → frontend → backend
-  ├─ /admin/、/admin/dashboard、/admin/geo → admin
+  ├─ /admin/、/admin/dashboard、/admin/mentions、/admin/brands、/admin/geo → admin
   ├─ /api/health、/api/pages、后台编辑、GEO 读取    → backend   → database / kindergarten
   └─ GEO 设置写入、平台状态、提交检测        → backend → collector → database / kindergarten
 
@@ -32,7 +32,7 @@ GEO 工作台与官网后台共用主管理员账号和会话，菜单和页面�
 
 | 工作台请求 | 处理流程 |
 | --- | --- |
-| GET `/api/geo/overview`、`/api/geo/answers` | backend 以 `geo_reader` 查询本园有效回答，生成分析和原话 |
+| GET `/api/geo/overview`、`/api/geo/mentions`、`/api/geo/brands`、`/api/geo/answers` | backend 以 `geo_reader` 查询本园有效回答，生成总览、提及率分析、品牌对比和分页原话 |
 | GET / PUT `/api/geo/settings` | backend 读取共享草稿，collector 以版本号校验并写入设置 |
 | GET `/api/geo/platforms` | collector 查询独立站 `GET /v2/platforms`，仅返回平台名和可用性 |
 | POST `/api/geo/runs` | collector 先保存本地批次并返回本地编号，后台再向 `POST /v2/runs` 提交请求编号、问题和平台 |

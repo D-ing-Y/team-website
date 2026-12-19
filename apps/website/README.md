@@ -1,6 +1,6 @@
 # 官网与工作台
 
-`/admin/` 沿用官网后台，独立的 `/admin/dashboard` 和 `/admin/geo` 仅供主管理员登录后使用。首次设置见[账号交接](../../docs/admin.md)。
+`/admin/` 沿用官网后台。数据总览 `/admin/dashboard`、[提及率](../../docs/geo-dashboard.md#提及率) `/admin/mentions`、[品牌对比](../../docs/geo-dashboard.md#品牌对比) `/admin/brands` 和 GEO管理 `/admin/geo` 仅供主管理员登录后使用。首次设置见[账号交接](../../docs/admin.md)。
 
 这里包含园方服务、数据库迁移和网关。只有工作台后台的 collector 进程连接 GEO 检测站。园方用户只需使用网站。
 

@@ -22,7 +22,7 @@ for pass in 1 2; do
   check_compose run --rm --no-deps site-migrate
 done
 CHECK_CUSTOMER="$(node -p 'crypto.randomUUID()')" CHECK_DIGEST="$(digest CHECK_SECOND)" check_compose run --rm --no-deps migrate
-check_compose run --rm --no-deps collector node --test test/geo.test.mjs
+check_compose run --rm --no-deps collector node --test test/geo.test.mjs test/mentions.test.mjs
 check_compose run --rm --no-deps collector node test/replay.mjs
 check_compose up -d --no-build --wait detector backend collector gateway
 # Initialize only the disposable site's primary account. Do not print the invite, password or cookie.

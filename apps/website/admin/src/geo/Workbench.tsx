@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Alert, Badge, Button, ConfigProvider, Empty, Skeleton, Spin, Tag } from 'antd';
 import {
-  CheckCircleOutlined, ExportOutlined, HomeOutlined, LogoutOutlined, PieChartOutlined, RadarChartOutlined,
+  AimOutlined, BarChartOutlined, CheckCircleOutlined, ExportOutlined, HomeOutlined, LogoutOutlined, PieChartOutlined, RadarChartOutlined,
   ReloadOutlined, SlidersOutlined,
 } from '@ant-design/icons';
 import { api } from '../api';
@@ -115,10 +115,14 @@ function Publication() {
 }
 
 const Dashboard = lazy(() => import('./Dashboard'));
+const Mentions = lazy(() => import('./Mentions'));
+const Brands = lazy(() => import('./Brands'));
 const Management = lazy(() => import('./Management'));
 const publication = { path: '/admin/publication', label: '发布检查', icon: <CheckCircleOutlined />, Page: Publication };
 const analysis = [
   { path: '/admin/dashboard', label: '数据总览', icon: <PieChartOutlined />, Page: Dashboard },
+  { path: '/admin/mentions', label: '提及率', icon: <AimOutlined />, Page: Mentions },
+  { path: '/admin/brands', label: '品牌对比', icon: <BarChartOutlined />, Page: Brands },
   { path: '/admin/geo', label: 'GEO管理', icon: <SlidersOutlined />, Page: Management },
 ];
 const current = analysis.find(item => item.path === location.pathname.replace(/\/$/, '')) ?? publication;

@@ -55,14 +55,15 @@ body { margin: 0; }
   .geo aside { padding-inline: 22px; flex-wrap: wrap; }
   .geo .identity { height: 60px; font-size: 16px; padding: 0; border: none; margin-right: 12px; }
   .geo nav small { display: none; }
+  .geo nav { max-width: 100%; overflow-x: auto; white-space: nowrap; }
   .geo nav a, .geo nav .ant-btn { width: auto; padding: 8px 12px; margin: 0; }
   .geo .panel { padding: 16px; }
 }
 @media (max-width: 680px) {
   .geo main { padding: 14px 12px; }
   .geo aside { padding: 8px 12px; }
-  .geo nav { gap: 4px; width: 100%; }
-  .geo nav a, .geo nav .ant-btn { flex: 1; justify-content: center; padding: 7px 0; font-size: 13px; gap: 5px; flex-direction: column; }
+  .geo nav { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; width: 100%; }
+  .geo nav a, .geo nav .ant-btn { justify-content: center; padding: 7px 0; font-size: clamp(10px, 3vw, 13px); gap: 5px; flex-direction: column; }
   .geo .identity { display: none; }
   .geo h1 { font-size: 21px; }
 }
