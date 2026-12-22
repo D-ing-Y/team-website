@@ -5,11 +5,73 @@ import { brandSettings } from '../dist/geo/brand-settings.js';
 import { annotate, snapshot, customerResults } from '../dist/geo/outcomes.js';
 import { customerOwner, GeoAdminGuard, RelayGuard } from '../dist/geo/auth.js';
 import { submission, settings } from '../dist/geo/sync.js';
+import { DailyDetection, dailyRequestId, dailySlot } from '../dist/geo/daily.js';
 import { GeoService, NotAccepted } from '../dist/geo/provider.js';
 import { readFileSync } from 'node:fs';
 
 const dates = dateRange(3, Date.parse('2026-12-31T16:00:00Z'));
 const names = ['甲', '乙', '丙'];
+
+test('北京时间早晚各一个十分钟窗口，客户、日期和时段分别去重', () => {
+  const morning = Date.parse('2026-12-31T01:00:00Z');
+  for (const hour of [9, 21]) {
+    const start = morning + (hour - 9) * 3_600_000;
+    const slot = '2026-12-31T' + String(hour).padStart(2, '0');
+    assert.equal(dailySlot(start - 1), undefined);
+    assert.equal(dailySlot(start), slot);
+    assert.equal(dailySlot(start + 599_999), slot);
+    assert.equal(dailySlot(start + 600_000), undefined);
+  }
+  const id = (owner, now) => dailyRequestId(owner, dailySlot(now));
+  const key = id('customer:a', morning);
+  assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(key, id('customer:a', morning + 30_000));
+  assert.notEqual(key, id('customer:b', morning));
+  assert.notEqual(key, id('customer:a', morning + 43_200_000));
+  assert.notEqual(key, id('customer:a', morning + 86_400_000));
+});
+
+test('没有设置、清空、未选平台、全离线均不提交，恢复后只发给选中的平台', async () => {
+  const start = Date.parse('2026-12-22T13:00:00Z');
+  const sent = [];
+  let saved, ready = false, checks = 0;
+  const sync = {
+    owner: 'customer:example',
+    db: { query: async (sql, params) => {
+      assert.equal(params[0], 'customer:example');
+      const rows = sql.includes('geo.settings') && saved ? [saved] : [];
+      return { rows, rowCount: rows.length };
+    } },
+    current: { availability: async ({ allowCached }) => {
+      checks++;
+      assert.equal(allowCached, false);
+      return { platforms: [{ platform: 'doubao', available: ready }, { platform: 'qwen', available: true }] };
+    } },
+    submit: async task => sent.push(task),
+  };
+  for (saved of [undefined, { questions: [], platforms: ['qwen'] }, { questions: ['问题'], platforms: [] }]) {
+    await new DailyDetection().check(sync, () => start);
+  }
+  saved = { questions: ['问题'], platforms: ['doubao'] };
+  const daily = new DailyDetection();
+  const baseline = checks;
+  await Promise.all([daily.check(sync, () => start), daily.check(sync, () => start)]);
+  ready = true;
+  await daily.check(sync, () => start + 3_000);
+  assert.equal(checks, baseline + 1);
+  assert.equal(sent.length, 0);
+  await daily.check(sync, () => start + 30_000);
+  await daily.check(sync, () => start + 60_000);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].platforms, ['doubao']);
+  let time = start + 599_000;
+  sync.current.availability = async () => {
+    time += 2_000;
+    return { platforms: [{ platform: 'doubao', available: true }] };
+  };
+  await new DailyDetection().check(sync, () => time);
+  assert.equal(sent.length, 1); // Don't enqueue after a slow platform check crosses the cutoff.
+});
 
 test('品牌名校验与原话匹配采用相同的归一化规则', () => {
   const original = process.env.SITE_NAME;
@@ -232,6 +294,7 @@ test('临时断开时沿用最近平台列表，失败不会续期，明确关�
   online = false;
   now += 590000;
   assert.equal(await available(),1);
+  assert.ok((await client.availability({ allowCached: false })).platforms.every(item => !item.available));
   now += 10000;
   assert.equal(await available(),0);
   online = true;

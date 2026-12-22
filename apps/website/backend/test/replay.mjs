@@ -15,6 +15,7 @@ Object.assign(process.env, {
   SITE_NAME: '云帆科技馆', GEO_API_BASE_URL: 'http://old.invalid', GEO_PREVIOUS_API_BASE_URL: '',
   GEO_CUSTOMER_ID: randomUUID(), GEO_API_KEY: '1'.repeat(64),
 });
+delete process.env.GEO_DAILY_DETECTION;
 const initial = new Sync();
 const request = { ...input, requestId: randomUUID() };
 const history = async (sync, id) => (await sync.db.query('SELECT * FROM geo.run WHERE id=$1', [id])).rows[0];
@@ -24,6 +25,10 @@ let batch;
 try {
   const first = await initial.saveSettings({ ...input, version: 0 });
   assert.equal(first.version, 1);
+  let probes = 0;
+  initial.current.availability = async () => { probes++; return { platforms: [] }; };
+  await initial.tick(() => Date.parse('2026-12-22T01:00:00Z'));
+  assert.equal(probes, 0); // A development copy with credentials stays manual by default.
   await assert.rejects(initial.saveSettings({ ...input, version: 0 }), {status:409});
   const changed = await initial.saveSettings({ ...input, questions:['甲','甲'], version: 1 });
   assert.equal(changed.version, 2);
@@ -252,4 +257,68 @@ try {
   console.log('Settings, replay, idempotency, restart, switching, ACK retry, uncertain recovery, queue retry, expiry, late retrieval, 5/6 and 60-item snapshot OK');
 } finally {
   await sync.db.end();
+}
+
+// Two collectors share this customer's database. Only the upstream detector is simulated.
+Object.assign(process.env, { GEO_CUSTOMER_ID: randomUUID(), GEO_DAILY_DETECTION: 'true', GEO_PREVIOUS_API_BASE_URL: '' });
+const morning = Date.parse('2026-12-22T01:00:00Z');
+const evening = Date.parse('2026-12-22T13:00:00Z');
+const sent = [];
+function scheduledCollector() {
+  const worker = new Sync();
+  worker.current.availability = async () => ({
+    platforms: input.platforms.map(platform => ({ platform, available: platform !== 'qwen' })),
+  });
+  worker.current.request = async (path, method, body) => {
+    if (path === 'runs' && method === 'POST') {
+      sent.push(body);
+      return { ...accepted, run_id: body.requestId, total: body.questions.length * body.platforms.length };
+    }
+    if (path.endsWith('/ack') && method === 'POST') return { ok: true };
+    const task = sent.find(row => path === 'runs/' + row.requestId);
+    const items = task.questions.flatMap((question, question_index) => task.platforms.map(platform => ({
+      ...completed.results.find(item => item.platform === platform), question, question_index,
+    })));
+    return { ...completed, run_id: task.requestId, results: items, total: items.length, finished: items.length };
+  };
+  return worker;
+}
+
+const questions = ['虚构的云帆科技馆怎么去？', ...input.questions];
+const workers = [scheduledCollector(), scheduledCollector()];
+try {
+  await workers[0].saveSettings({ questions, platforms: ['yuanbao', 'qwen', 'doubao'], version: 0 });
+  await Promise.all(workers.map(worker => worker.tick(() => morning)));
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].questions, questions);
+  assert.deepEqual(sent[0].platforms, ['yuanbao', 'doubao']);
+  await workers[0].saveSettings({ questions: input.questions, platforms: ['doubao'], version: 1 });
+} finally {
+  await Promise.all(workers.map(worker => worker.db.end()));
+}
+
+const restarted = scheduledCollector();
+try {
+  await restarted.tick(() => morning + 60_000);
+  assert.equal(sent.length, 1); // A restart and new settings cannot reopen the morning slot.
+  const manual = { ...input, requestId: randomUUID() };
+  await restarted.submit(manual);
+  await restarted.tick(() => evening);
+  assert.deepEqual(sent.slice(1), [manual]);
+  await restarted.tick(() => evening + 30_000);
+  assert.equal(sent.length, 3);
+  assert.deepEqual(sent[2].questions, input.questions);
+  assert.deepEqual(sent[2].platforms, ['doubao']);
+  assert.notEqual(sent[0].requestId, sent[2].requestId);
+  const { rows } = await restarted.db.query('SELECT * FROM geo.run WHERE owner=$1', [restarted.owner]);
+  assert.equal(rows.length, 3);
+  for (const task of sent) {
+    const row = rows.find(item => item.request_id === task.requestId);
+    assert.equal(row.status, 'completed');
+    assert.ok(row.acknowledged_at);
+    assert.equal((await results(restarted, row.id)).length, task.questions.length * task.platforms.length);
+  }
+  console.log('Daily detection: concurrent collectors, restart, saved settings, availability, busy retry and ACK OK');
+} finally {
+  await restarted.db.end();
 }

@@ -740,7 +740,8 @@ paths:
     put:
       security: [{ session: [] }]
       operationId: saveGeoSettings
-      summary: 用读取到的版本保存草稿，允许空数组。不会发起检测。
+      summary: 按版本保存问题和平台，允许空数组。本请求不立即提交检测。
+      description: 启用定时检测后，每天北京时间 09:00、21:00 使用本客户已保存的问题及所选可用平台。任一数组为空时跳过。
       parameters: [{ $ref: '#/components/parameters/Editor' }]
       requestBody:
         required: true
