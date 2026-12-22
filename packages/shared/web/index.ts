@@ -184,6 +184,7 @@ async function currentTurn(platform: WebPlatform, page: Page, question: string, 
 
 export async function askWeb(
   platform: WebPlatform, page: Page, question: string, signal: AbortSignal, beforeClick?: (turn: WebTurn) => void,
+  composer?: { watch(editor: Locator, question: string): Promise<void>; arm(): Promise<boolean>; disarm(): Promise<void> },
 ): Promise<Outcome> {
   const ui = selectors[platform];
   let sent = false;
@@ -213,11 +214,12 @@ export async function askWeb(
     stage = 'input_failed';
     const editor = visible(page, ui.editor);
     const textarea = platform === 'doubao' && await editor.evaluate(el => el.tagName === 'TEXTAREA', undefined, action);
-    if (platform === 'qwen' || (platform === 'doubao' && !textarea)) {
+    if (composer || platform === 'qwen' || (platform === 'doubao' && !textarea)) {
       // Slate and ProseMirror must receive the input event. fill() can leave placeholder text in
       // the editor and the send control disabled. Never press Enter to type lines.
       await editor.click(action);
-      await editor.press('ControlOrMeta+a', action);
+      if (composer) await composer.watch(editor, question);
+      else await editor.press('ControlOrMeta+a', action);
       await page.keyboard.insertText(question);
     } else {
       await editor.fill(question, action);
@@ -232,12 +234,17 @@ export async function askWeb(
     const fresh = platform === 'qwen' ? await freshQwenChat(page, turn.previousAddress)
       : !await visible(page, [ui.user, ui.assistant].join(', ')).isVisible();
     if (!fresh) return failure('new_chat_failed');
+    if (composer && !await composer.arm()) return failure('native_conflict');
     signal.throwIfAborted();
     // A click whose acknowledgement is lost must never be reissued.
     sent = true;
     stage = 'send_uncertain';
-    beforeClick?.(turn);
-    await send.click(action);
+    try {
+      beforeClick?.(turn);
+      await send.click(action);
+    } finally {
+      await composer?.disarm();
+    }
   } catch {
     if (!signal.aborted && await needsLogin(platform, page).catch(() => false)) return gate();
     return signal.aborted ? failure('timeout', 'partial') : failure(stage);
@@ -283,6 +290,7 @@ export async function readWebAnswer(
     while (!signal.aborted) {
       if (binding.pause) return pause();
       if (await needsLogin(platform, page)) return gate();
+      if (binding.isCurrent && !await binding.isCurrent()) return failure('native_mismatch');
       const path = conversationPath(page);
       const turn = await currentTurn(platform, page, question, binding.qwen);
       if (binding.qwen && turn !== binding.qwen) {

@@ -1,3 +1,4 @@
+import type { DoubaoAttempt } from './doubao.js';
 import type { Page } from 'playwright';
 import type { Outcome } from '../../../packages/contracts/types.js';
 
@@ -10,6 +11,7 @@ export type NativeContext = {
   mode?: string;
   signal: AbortSignal;
   resume: boolean;
+  doubao?: DoubaoAttempt;
   binding?: { url: string; turn: string };
   beforeSend: () => void;
   bind: (url: string, turn: string) => void;

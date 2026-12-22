@@ -60,7 +60,7 @@ export async function runLink({url, token, workerKey, platforms, ca, onState = (
   while (!signal.aborted) {
     await new Promise(resolveClosed => {
       const socket = new WebSocket(url, {
-        ca, headers:{Authorization:'Bearer ' + token, 'X-Geo-Version':'2.1.0'}, followRedirects:false, handshakeTimeout:10_000,
+        ca, headers:{Authorization:'Bearer ' + token, 'X-Geo-Version':'2.1.1'}, followRedirects:false, handshakeTimeout:10_000,
         maxPayload:32*1024, perMessageDeflate:false,
       });
       const stop = () => socket.terminate();
