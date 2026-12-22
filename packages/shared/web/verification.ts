@@ -15,7 +15,7 @@ export const verificationHosts: Record<WebPlatform, readonly string[]> = {
 export const qwenVerificationPath = /\/(?:_____tmd_____\/punish|captcha|verify|challenge)(?:[/.]|$)/i;
 export const qwenVerificationWidget = '[id*="baxia" i], [class*="baxia-dialog" i]';
 
-const widget = [
+export const verificationWidget = [
   '[id*="captcha" i]', '[class*="captcha" i]', '[data-testid*="captcha" i]',
   '[class*="verifycenter" i]', '[class*="verify-modal" i]', '[class*="verify-dialog" i]',
   '[class*="geetest_" i]', '[id="nc_1_wrapper"]', '[id="nc_1_n1z"]',
@@ -30,7 +30,7 @@ export function embeddedVerification(platform: WebPlatform, url: URL) {
 const frameHint = /captcha|verifycenter|\/(?:verify|challenge)(?:[/?# ]|$)|图形验证|安全验证|滑块验证/i;
 export const qwenFrameChecks = {
   hosts: verificationHosts.qwen, path: qwenVerificationPath, hint: frameHint,
-  widget: widget + ', ' + qwenVerificationWidget,
+  widget: verificationWidget + ', ' + qwenVerificationWidget,
   ignore: [selectors.qwen.editor, selectors.qwen.user, selectors.qwen.assistant, selectors.qwen.panel].join(', '),
 };
 
@@ -54,5 +54,5 @@ export async function hasVerification(platform: WebPlatform, page: Page): Promis
     }
     return false;
   }, platform === 'qwen' ? qwenFrameChecks :
-    { hosts: verificationHosts[platform], widget, hint: frameHint, path: null, ignore: [ui.editor, ui.user, ui.assistant].join(', ') });
+    { hosts: verificationHosts[platform], widget: verificationWidget, hint: frameHint, path: null, ignore: [ui.editor, ui.user, ui.assistant].join(', ') });
 }
