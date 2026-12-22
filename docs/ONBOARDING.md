@@ -73,6 +73,8 @@ flowchart TB
 
 ### 一次 GEO 检测从提交到总览
 
+启用[定时检测](DOCKER.md#定时检测)后，园方 `collector` 每天北京时间 09:00 和 21:00 按本客户保存的问题和所选可用平台创建批次，随后从第 2 步开始同步。手动检测从第 1 步开始。
+
 1. 主管理员在 `/admin/geo` 发起检测。园方后端校验会话、角色、园所和写请求来源，把 `POST /api/geo/runs` 转给 `collector`。返回的本地批次号表示已受理。
 2. `collector` 用提交时的 `requestId` 作为上游请求编号调用 `POST /v2/runs`。GEO 服务按客户和请求编号去重，直调 DeepSeek 或选取可用的 Windows 设备。发送状态不明时只在原设备按原编号续读，禁止自动换机重发。
 3. `collector` 轮询 `GET /v2/runs/{id}`，把结果写回园方库。完整批次事务提交后才调用 `POST /v2/runs/{id}/ack`。确认回执丢失时只重试确认。见 [sync.ts](../apps/website/backend/src/geo/sync.ts)。
