@@ -30,10 +30,16 @@ function resolve(values, overlays = [], invalid = false) {
   assert.equal(result.status, 0, 'Compose 配置解析失败');
   const {services} = JSON.parse(result.stdout);
   assert.ok(!Object.entries(services).some(([name,s]) => name !== 'collector' && JSON.stringify(s).includes(secret)));
+  const scheduled = Object.keys(services).filter(name => services[name].environment?.GEO_DAILY_DETECTION !== undefined);
+  assert.deepEqual(scheduled, ['collector']);
+  assert.equal(services.collector.environment.GEO_DAILY_DETECTION, values.GEO_DAILY_DETECTION || 'false');
   return services;
 }
 
 assert.equal(resolve({GEO_DB_PASSWORD:'',GEO_RELAY_KEY:''}).collector.scale, 0);
+assert.equal(resolve({GEO_DAILY_DETECTION:'true'}).collector.scale, 0);
+assert.equal(resolve({...credentials, GEO_DAILY_DETECTION:'true'}).collector.scale, 1);
+resolve({...credentials, GEO_DAILY_DETECTION:''});
 resolve({GEO_CUSTOMER_ID:id}, [], true);
 resolve({GEO_API_KEY:secret}, [], true);
 for (const overlays of [[], ['compose.dev.yaml'], ['compose.dev.yaml','compose.writer.yaml']]) {
@@ -57,4 +63,4 @@ const paired = resolve(credentials, ['compose.geo.yaml']).collector;
 assert.equal(paired.build.target, 'runtime');
 assert.equal(paired.environment.GEO_API_BASE_URL, local);
 assert.ok('geo_private' in paired.networks && !paired.volumes?.length && !paired.environment.NODE_EXTRA_CA_CERTS);
-console.log('工作台无凭证、缺项、云端默认连接、证书、凭证隔离、开发与写作叠加、本地配对检查通过');
+console.log('工作台无凭证、缺项、云端默认连接、证书、凭证隔离、定时检测开关、开发与写作叠加、本地配对检查通过');

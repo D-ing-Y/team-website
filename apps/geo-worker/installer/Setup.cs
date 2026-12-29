@@ -17,7 +17,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("联问 GEO 采集端安装程序")]
 [assembly: AssemblyProduct("联问 GEO")]
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.1.1.0")]
 
 internal static class Setup
 {

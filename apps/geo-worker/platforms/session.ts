@@ -5,6 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Page } from 'playwright';
 import { z } from 'zod';
 import { continuationSchema, failure, questionSchema, retryBeforeSend } from '../../../packages/contracts/types.js';
+import { DoubaoAttempt } from './doubao.js';
+import { doubao as doubaoUI } from '../../../packages/shared/web/selectors.js';
 import { conversationPath } from '../../../packages/shared/web/conversation.js';
 import type { NativeAdapter, NativeContext, NativeOutcome } from './adapter.js';
 
@@ -37,7 +39,7 @@ const retention = 7 * 86400_000;
 // Only the dedicated page can be driven. No page choice, navigation URL or
 // CDP endpoint is accepted over HTTP. Never replace a human draft.
 const editors = {
-  doubao: '[data-testid="chat_input"] [contenteditable=true], [data-testid="chat_input"] textarea',
+  doubao: doubaoUI.editor,
   yuanbao: '.ql-editor[contenteditable=true]',
   kimi: '.chat-input-editor[contenteditable=true]',
   wenxin: 'textarea.ci-textarea',
@@ -45,6 +47,7 @@ const editors = {
 export class NativeSession {
   private active?: AbortController;
   private hold?: 'manual' | 'verification' | 'capacity';
+  private pending?: { file: string; attempt: DoubaoAttempt };
   private lastSweep = 0;
   readonly dir: string;
   readonly origin: string;
@@ -106,20 +109,43 @@ export class NativeSession {
       const saved: RecordData = sent ? JSON.parse(readFileSync(file,'utf8')) : { hash, model, mode };
       if (saved.hash !== hash) return failure('native_conflict');
       if (saved.result && Date.now() - lstatSync(file).mtimeMs < retention) return saved.result;
-      if (saved.expired || (sent && !saved.binding) || (!sent && continuation.resume)) return failure('native_unbound');
+      const pending = this.pending?.file === file ? this.pending.attempt : undefined;
+      if (saved.expired || (sent && !saved.binding && !pending?.turn) || (!sent && continuation.resume))
+        return failure('native_unbound');
       const { page, state } = await this.inspect();
       if (this.hold || state === 'login' || state === 'verification') {
         return failure(sent ? 'login_after_send' : 'needs_login', 'needs_login');
       }
       if (!page || state !== 'ready') return failure(sent ? 'native_interrupted'
         : state === 'capacity' ? 'native_capacity' : 'native_not_ready');
-      const address = () => this.origin + (this.platform === 'yuanbao'
+      if (pending && pending.page !== page) return failure('native_mismatch');
+      const address = () => this.origin + (this.platform === 'yuanbao' || this.platform === 'doubao'
         ? conversationPath(page) : new URL(page.url()).pathname);
-      if (sent && saved.binding?.url !== address()) return failure('native_mismatch');
+      if (saved.binding && saved.binding.url !== address()) return failure('native_mismatch');
       if (!sent) {
-        const draft = await page.locator(editors[this.platform]).filter({ visible:true }).evaluateAll(nodes =>
-          nodes.some(e => (e instanceof HTMLTextAreaElement ? e.value : (e as HTMLElement).innerText).trim()));
-        if (draft) return failure('native_draft');
+        if (this.pending) {
+          const prior = this.pending.attempt;
+          // A failed read need not leave the next job blocked by our own
+          // untouched text. The document handle still checks its ownership.
+          if (prior.page === page) await prior.cleanup(true);
+          await prior.close();
+          this.pending = undefined;
+        }
+        const draft = await page.locator(editors[this.platform]).filter({ visible:true }).evaluateAll((nodes, expected) => {
+          const texts = nodes.map(e => (e instanceof HTMLTextAreaElement ? e.value : (e as HTMLElement).innerText).trim());
+          if (expected && texts.includes(expected)) return 'same';
+          const attachment = expected && nodes.some(el => el.querySelector('img,video,audio,[contenteditable=false]'));
+          return texts.some(Boolean) || attachment ? 'other' : null;
+        }, this.platform === 'doubao' ? question.trim() : '');
+        if (draft) {
+          // A user can submit an identical pre-existing draft while we wait.
+          // Don't let a later before-send retry duplicate it.
+          if (this.platform === 'doubao' && draft === 'same') {
+            persist(file, saved);
+            return failure('native_conflict');
+          }
+          return failure('native_draft');
+        }
         signal.throwIfAborted();
         // The existing web adapters use their own verified new-chat controls.
         if ((this.platform === 'kimi' || this.platform === 'wenxin') && address() !== this.adapter.url) {
@@ -131,7 +157,10 @@ export class NativeSession {
         }
       }
       signal.throwIfAborted();
+      const doubao = this.platform === 'doubao' && !sent ? new DoubaoAttempt(page) : pending;
+      if (doubao && !sent) this.pending = { file, attempt: doubao };
       const ctx: NativeContext = {
+        doubao,
         page, question, signal, resume:sent, model:saved.model, mode:saved.mode, binding:saved.binding,
         beforeSend: () => {
           signal.throwIfAborted();
@@ -158,12 +187,28 @@ export class NativeSession {
         },
       };
       const result = await this.adapter.ask(ctx);
+      if (doubao && !sent) {
+        const clean = await doubao.cleanup(false);
+        await doubao.close();
+        this.pending = undefined;
+        if (!clean || result.error === 'native_conflict') {
+          // Human input or an uncertain manual send during composition. Keep
+          // a durable no-retry marker even when the original receipt is lost.
+          persist(file, saved);
+          return failure('native_conflict');
+        }
+      }
       if (result.error === 'capacity' || result.error === 'verification') this.hold ??= result.error;
       if (sent && result.answer_status === 'completed' && result.answer.trim()) {
         if (!saved.binding || !this.owns(page) || address() !== saved.binding.url) return failure('native_mismatch');
         delete saved.answer;
         saved.result = result;
         persist(file,saved);
+        if (doubao) {
+          await doubao.cleanup(true);
+          await doubao.close();
+          this.pending = undefined;
+        }
       } else if (sent && retryBeforeSend(result.error)) return failure('native_interrupted','partial');
       else if (!sent && result.answer_status === 'needs_login')
         return result.error === 'capacity' ? failure('native_capacity') : failure('needs_login','needs_login');

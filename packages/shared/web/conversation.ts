@@ -4,6 +4,7 @@ import type { WebPlatform } from '../../contracts/types.js';
 // Each send has its own binding, shared only with read-only retries for that send.
 export type WebTurn = {
   diagnostics?: Record<string, string | number | boolean | null>;
+  isCurrent?: () => Promise<boolean>;
   onBound?: (path: string, message: string) => void;
   onAnswer?: (text: string) => void;
   qwen?: Locator;

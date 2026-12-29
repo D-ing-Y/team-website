@@ -19,7 +19,7 @@ using Map = System.Collections.Generic.Dictionary<string,object>;
 
 [assembly: AssemblyTitle("联问 GEO 采集端")]
 [assembly: AssemblyProduct("联问 GEO")]
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.1.1.0")]
 
 internal partial class Client
 {
@@ -119,7 +119,7 @@ internal partial class Client
         var location=Path.Combine(Data,"profile-root.txt");
         profileRoot=File.Exists(location)?File.ReadAllText(location,Utf8).Trim():Root;
         if(!Path.IsPathRooted(profileRoot)||!File.Exists(Path.Combine(profileRoot,"data","worker.key")))throw new IOException();
-        if(diagnostic)File.WriteAllText(report,"WPF 2.1.0\r\n",Utf8);
+        if(diagnostic)File.WriteAllText(report,"WPF 2.1.1\r\n",Utf8);
         for(int i=0;i<6;i++){
             int page=i;
             Ui<RadioButton>("Nav"+i).Checked+=delegate{Go(page);};

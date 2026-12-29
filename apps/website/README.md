@@ -6,6 +6,8 @@ GEO 菜单包括数据总览 `/admin/dashboard`、[提及率](../../docs/geo-das
 
 这里包含园方服务、数据库迁移和网关。只有工作台后台的 collector 进程连接 GEO 检测站。园方用户只需使用网站。
 
+[定时检测](../../docs/DOCKER.md#定时检测)默认关闭。仅在负责采集的园方服务器启用 `GEO_DAILY_DETECTION=true`。启用后，`collector` 每天北京时间 09:00 和 21:00 自动读取「GEO 管理」中已保存的问题和所选可用平台。无需保持工作台页面打开。
+
 [内容优化](../../docs/geo-writer.md)在 `/admin/geo?tab=writer`。仅在需要生成时叠加 `compose.writer.yaml`，由园方后端单独调用模型。未启用也可维护已保存的稿件。
 
 - 新副本在仓库根目录运行 `bash scripts/init-env.sh`。已有配置先读[升级说明](../../docs/geo-repository.md#从旧目录升级本地副本)。

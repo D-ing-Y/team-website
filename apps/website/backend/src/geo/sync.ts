@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { Pool } from 'pg';
 import { customerOwner, uuid } from './auth.js';
+import { DailyDetection } from './daily.js';
 import { platforms, type Platform } from './metrics.js';
 import { loadBrands } from './brand-settings.js';
 import { ExpiredRun, GeoService, NotAccepted } from './provider.js';
@@ -45,6 +46,7 @@ export class Sync {
   readonly previous = process.env.GEO_PREVIOUS_API_BASE_URL ?
     new GeoService(process.env.GEO_PREVIOUS_API_BASE_URL, process.env.GEO_PREVIOUS_API_KEY) : undefined;
   private polling = new Set<string>();
+  private readonly daily = process.env.GEO_DAILY_DETECTION === 'true' ? new DailyDetection() : undefined;
 
   constructor() {
     this.db.on('error', () => Logger.warn('检测存储连接中断'));
@@ -185,7 +187,7 @@ export class Sync {
     }
   }
 
-  async tick() {
+  async tick(clock = Date.now) {
     try {
       // A previous collector version may have crashed during submission with
       // upstream_id already set. Such rows are query-only too.
@@ -193,6 +195,7 @@ export class Sync {
         SET status=CASE WHEN upstream_id IS NULL THEN 'rejected' ELSE 'uncertain' END
         WHERE owner=$1 AND status='submitting' AND (upstream_id IS NOT NULL
           OR created_at <= now()-interval '10 minutes')`, [this.owner]);
+      await this.daily?.check(this, clock);
       await this.dispatch();
       const { rows } = await this.db.query<Batch>(
         `SELECT id, names, profiles, questions, platforms, upstream_id, instance, total, status
