@@ -5,7 +5,7 @@ export const modules = [
     'web/conversation','web/doubao-turn','web/index','web/qwen-answer','web/qwen-mode',
     'web/selectors','web/sources','web/verification','web/yuanbao-answer','web/yuanbao-search',
   ].map(name => 'packages/shared/' + name),
-  ...['classic','kimi','page-utils','server','session','wenxin'].map(name => 'apps/geo-worker/platforms/' + name),
+  ...['classic','doubao','kimi','page-utils','server','session','wenxin'].map(name => 'apps/geo-worker/platforms/' + name),
 ];
 export const scripts = [
   'windows/agent.mjs','windows/preferences.mjs','windows/host.mjs','windows/start.mjs','windows/desktop.mjs','browser/chrome.mjs','connection/link.mjs',
