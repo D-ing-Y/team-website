@@ -42,7 +42,7 @@ export class GeoService {
     return await response.json() as Record<string, unknown>;
   }
 
-  async availability() {
+  async availability({ allowCached = true } = {}) {
     try {
       const list = (await this.request('platforms')).platforms;
       if (!Array.isArray(list)) throw new ServiceUnavailableException();
@@ -53,7 +53,7 @@ export class GeoService {
       return { platforms: values };
     } catch {
       // Never extend the cache on failure or mark an unconfigured platform available.
-      if (this.recent && Date.now() < this.recent.expires) return { platforms: this.recent.platforms };
+      if (allowCached && this.recent && Date.now() < this.recent.expires) return { platforms: this.recent.platforms };
       return { platforms: platforms.map(platform => ({ platform, available: false })) };
     }
   }

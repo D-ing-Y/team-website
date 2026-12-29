@@ -93,6 +93,7 @@ services:
       GEO_RELAY_KEY: ${GEO_RELAY_KEY:-}
       GEO_CUSTOMER_ID: ${GEO_API_KEY:+${GEO_CUSTOMER_ID:?请同时填写 GEO_CUSTOMER_ID 和 GEO_API_KEY}}
       GEO_API_KEY: ${GEO_CUSTOMER_ID:+${GEO_API_KEY:?请同时填写 GEO_CUSTOMER_ID 和 GEO_API_KEY}}
+      GEO_DAILY_DETECTION: ${GEO_DAILY_DETECTION:-false}
       # 旧版 .env 含本地配对地址，仅在显式叠加 compose.geo.yaml 时使用。
       GEO_API_BASE_URL: https://43.143.212.11:18443
     healthcheck:

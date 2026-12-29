@@ -74,6 +74,16 @@ docker compose --project-directory apps/website --env-file apps/website/.env exe
 
 在仓库根目录运行 `node scripts/check-workbench-cloud.mjs` 可用虚构凭证检查 Compose 配置。该检查不连接云端，也不验证真实凭证和平台可用性。
 
+### 定时检测
+
+仅在负责该客户检测的园方服务器启用。开发副本保持默认关闭。启用前排除同客户的旧排期，核对「GEO 管理」中已保存的问题和平台，确认问题可公开提问。自动批次和手动批次按相同规则计入客户用量。
+
+1. 等在途任务入库确认，按[备份步骤](#6-数据库升级备份和恢复)保留原配置和数据。沿用原项目名、叠加文件、客户凭证和卷。本次只更新 `collector`，无需数据库迁移。
+2. 使用包含定时检测的园方镜像和 Compose 清单，在原部署的 `.env` 设置 `GEO_DAILY_DETECTION=true`。沿用原 Compose 命令，先执行 `config --quiet`。源码部署先 `build collector`，客户包先加载相应镜像，然后执行 `up -d --no-deps --no-build --wait collector`。停用时改回 `false`，重新执行该更新命令。
+3. 核对原有历史仍可读取。到点后在「GEO 管理」查看新批次的时间、问题和平台。网页平台需有在线且登录有效的采集机，工作台页面可以关闭。
+
+每天北京时间 **09:00、21:00** 各发起至多一批，时间固定。服务读取本客户已保存的非空问题，只在所选平台中当前可用的平台上提问。若有在途批次或所选平台均不可用，服务在整点后的 10 分钟内继续检查。到 09:10 或 21:10 仍未能建批则跳过，过时不补。部分平台可用时，按可用的平台建批，其余平台当次不再补发。
+
 ### 可选的活动推文写作
 
 在园方 Compose 命令原有参数后追加 `-f compose.writer.yaml`，再接 `config --quiet` 或 `up` 等子命令。只向 `backend` 挂载只读配置，无需开启检测站或采集端。首次建立独立测试副本、共享站更新和撤回请见[内容优化](geo-writer.md)。
@@ -183,6 +193,7 @@ node ../geo-worker/quark/start.mjs
 | GEO_COMPETITORS | backend、collector | 可选初始值，用半角竖线分隔最多 10 个对比品牌。在[品牌对比](geo-dashboard.md#品牌对比)首次保存后按客户读取园方库，保存空名单只监控本园 |
 | GEO_CUSTOMER_ID | backend、collector | 管理员签发的客户 UUID。轮换凭证时保持不变 |
 | GEO_API_KEY | collector | 与客户编号配套的服务密钥。开发时使用个人凭证 |
+| GEO_DAILY_DETECTION | collector | [定时检测](#定时检测)开关，默认 false。仅在目标园方部署设为 true |
 | GEO_API_BASE_URL | 本机联调或独立发布包的 collector | 本机叠加配置默认 `http://geo-qa-api:3000`，发布包按部署环境填写。基础 Compose 使用内置云端地址，忽略旧配置中的此项 |
 | GEO_PREVIOUS_API_BASE_URL、GEO_PREVIOUS_API_KEY | 本机联调或独立发布包的 collector | 旧 V2 实例未结束任务的可选查询配置 |
 | GEO_NETWORK | 本机联调的两套 Compose | 默认 yqt-geo-private。两个项目必须使用同一名称 |

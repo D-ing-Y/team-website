@@ -50,6 +50,8 @@ GEO api
 | POST `/api/geo/runs` | collector 先保存本地批次并返回本地编号，后台再向 `POST /v2/runs` 提交请求编号、问题和平台 |
 | GET `/api/geo/runs`、`/api/geo/runs/{id}` | backend 按本园归属读取历史和详情，独立站离线仍可查 |
 
+启用[定时检测](DOCKER.md#定时检测)后，`collector` 在进程内读取本客户的 `geo.settings`，只使用已保存的问题和已选平台中可用的部分。每个客户在同一北京时间日期、同一时段使用固定的请求编号，由 `geo.run` 的唯一约束防止重启后重复建批。定时和手动批次共用品牌快照、在途限制和结果同步流程。
+
 collector 在本机联调时走私有 Docker 网络，独立部署时经 HTTPS 访问检测站。检测站核对 Bearer 服务凭证摘要、客户状态、可选来源限制和预期客户 ID，按客户与请求编号去重。工作台分别保存本地批次号和上游请求编号。collector 用上游编号轮询 `GET /v2/runs/{id}`，将进度、逐题结果和分析写入园方库。完整批次事务提交后调用 `POST /v2/runs/{id}/ack`。回执丢失时只重试确认，保留已提交结果。
 
 维护站通过 `/ops/customers` 管理客户，`/ops/customers/{id}/credentials` 和 `/ops/customers/{id}/revoke` 分别处理签发与撤销。只有同源管理员会话可以操作。客户类型在创建时确定，`/ops/usage` 可按 `kind`、客户、平台和日期筛选。网关仍需单独配置允许的公网来源。详见[客户接入](geo-dashboard.md#客户接入)。
