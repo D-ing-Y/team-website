@@ -5,6 +5,7 @@ import { images } from '../images.js';
 import type { Body as PageBody } from '../content.js';
 import { GeoAdminGuard } from './auth.js';
 import { generate, material, ready } from './generate.js';
+import { assertAnonymous, privateNames } from './classroom.js';
 import { authorized, changeStory, manuscripts, pageIndex, schoolForWriting } from './stories.js';
 
 @Controller('api/geo/writer')
@@ -28,6 +29,7 @@ export class WriterController {
     const check = () => this.editor.transaction(async db => {
       await this.editor.writer(db,req);
       await authorized(db,source.ids);
+      if (source.audioEvidence) assertAnonymous(source.audioEvidence,await privateNames(db));
     });
     await check();
     // 模型推理期间不占用数据库连接或持有行锁。只取已发布且非演示的首页园名。

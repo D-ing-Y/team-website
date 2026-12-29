@@ -54,6 +54,7 @@ flowchart TB
 | 内容后台、预览与发布 | [apps/website/admin/src/](../apps/website/admin/src/) 下的 `entry.ts`、`WorkspaceSwitch.tsx`、`main.tsx`、`preview.tsx`，配合 [docs/admin.md](admin.md) | 双向切换与统一退出有效，草稿不可公开读取，图片授权有效 |
 | 园方 GEO 页面 | [apps/website/admin/src/geo/](../apps/website/admin/src/geo/) 下的 `Management.tsx`、`History.tsx`、`Dashboard.tsx`、`Mentions.tsx`、`Brands.tsx` | 设置冲突、任务进度、历史明细、有效样本和空状态 |
 | [内容优化](geo-writer.md)与园所动态 | `apps/website/` 下的 `admin/src/geo/Writer.tsx`、`backend/src/geo/writer.controller.ts` 和 `frontend/app/activities/` | 双稿生成、选稿存档、人工发布、图片授权和下架 |
+| [课堂记录与成长档案](geo-writer.md) | `admin/src/geo/Classroom.tsx`、`backend/src/geo/classroom.controller.ts`、`shared/classroom.d.ts` 和 `frontend/app/guide.tsx` | 录音试听、转写校对、师生关联、内部观察及一日生活展示 |
 | 园方 API 与同步 | [apps/website/backend/src/](../apps/website/backend/src/) 下的 `public.controller.ts`、`admin.controller.ts`、`geo/controller.ts`、`geo/collect.ts`、`geo/provider.ts`、`geo/sync.ts` | 身份和园所隔离、提交去重、先落库后确认 |
 | GEO 调度与维护站 | [apps/geo-server/backend/](../apps/geo-server/backend/) 下的 `managed.ts`、`runs.ts`、`device.ts`、`ledger.ts`，以及 [frontend/ops/](../apps/geo-server/frontend/ops/) | 客户隔离、设备选择、离线恢复与用量，见 [docs/geo-dashboard.md](geo-dashboard.md) |
 | Windows 桌面与平台接入 | [apps/geo-worker/](../apps/geo-worker/) 下的 `desktop/`、`windows/agent.mjs`、`connection/link.mjs`、`platforms/`、`quark/` | 断线续读、原窗口接管、专用浏览器资料隔离。见 [运行手册](geo-windows.md) 和 [安装包说明](geo-installer.md) |

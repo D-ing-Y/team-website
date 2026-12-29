@@ -98,6 +98,12 @@ export class PublicController implements OnModuleDestroy {
         }
         pages[key] = { ...page, updated: row?.published_at.toISOString() ?? null };
       }
+      if (pages.day) {
+        const result=await this.db.query<{title:string;text:string}>(`SELECT title,body#>>'{blocks,0,text}' AS text
+          FROM web.servable_page WHERE path LIKE '/day/teaching/%' AND body#>>'{blocks,0,type}'='teaching'
+          ORDER BY published_at DESC,path`);
+        if(result.rowCount)return {pages,schema,teaching:result.rows};
+      }
       return { pages, schema };
     } catch {
       throw new ServiceUnavailableException('暂时无法读取园所资料。');
@@ -131,6 +137,7 @@ export class PublicController implements OnModuleDestroy {
   @Get('pages')
   @Header('Cache-Control', 'no-store')
   async page(@Query('path') path: unknown) {
+    if(typeof path==='string' && path.startsWith('/day/teaching/'))throw new NotFoundException('请到一日生活查看。');
     if (typeof path !== 'string' || !pagePath.test(path)) {
       throw new BadRequestException('请提供有效的页面路径');
     }

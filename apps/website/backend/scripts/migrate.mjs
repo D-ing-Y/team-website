@@ -61,6 +61,10 @@ async function migrate() {
     // 现有发布函数按调用者权限执行。FOR SHARE 也要求目标表至少一列有 UPDATE 权限。
     await db.query(`
       GRANT USAGE ON SCHEMA web, content, evidence, core TO website_editor;
+      GRANT USAGE ON SCHEMA education TO website_editor;
+      GRANT SELECT, INSERT, UPDATE ON education.teacher, education.child, education.teaching,
+        education.lesson, education.observation TO website_editor;
+      GRANT DELETE ON education.observation TO website_editor;
       GRANT SELECT, INSERT (auth_subject, display_name), UPDATE (display_name) ON core.member TO website_editor;
       GRANT SELECT, INSERT (path, page_type), UPDATE (live_revision_id) ON web.page TO website_editor;
       GRANT SELECT, INSERT (page_id, version_no, title, body, author_id),

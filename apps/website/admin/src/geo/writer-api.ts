@@ -13,7 +13,7 @@ export function copyOf(draft: Story): Story {
 export async function writerApi<T>(path = '', data?: unknown): Promise<T> {
   const method = data ? path === '/generate' ? 'POST' : 'PUT' : 'GET';
   const response = await workbenchFetch('/api/geo/writer' + path, {
-    method, signal:AbortSignal.timeout(method==='POST' ? 112000 : 15000),
+    method, signal:AbortSignal.timeout(method==='POST'||path==='/classroom/compose' ? 112000 : 15000),
     headers:data ? { 'Content-Type':'application/json', 'X-Site-Editor':'1' } : undefined,
     body:data ? JSON.stringify(data) : undefined,
   }).catch(() => { throw new Error('连接超时或中断，请在重试前检查稿件箱。'); });

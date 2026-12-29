@@ -20,6 +20,8 @@ flowchart TB
   Media -->|"选取配图"| Edit
   Media -->|"选取配图"| Writer
   Writer -->|"确认发布"| Stories["园所动态 /activities"]
+  Writer -->|"课堂记录"| Records["成长档案（内部）"]
+  Records -->|"单独脱敏和审核"| Teaching["教学过程展示 /day#teaching"]
   Site -->|"最近三篇"| Stories
   Geo --> Check["发布检查"]
   Check -.->|"只读核对"| Admissions["招生简章 /admissions"]
@@ -60,6 +62,7 @@ flowchart TB
 | 引用分析 | `/admin/citations` | 分别查看正文引用、候选来源及对应文章和回答 |
 | GEO 管理 | `/admin/geo` | 设置问题和平台，发起检测，查看进度和历史 |
 | 内容优化 | `/admin/geo?tab=writer` | 准备稿件、选稿、保存草稿、发布或下架园所动态 |
+| 内容优化 → 课堂记录 | `/admin/geo?tab=writer&mode=classroom` | 师生名册、录音转写校对、观察记录、成长档案和可选的教学展示 |
 | 发布检查 | `/admin/publication` | 只读检查接口、数据库状态和招生简章公开版本 |
 
 五个分析页面读取已同步的有效回答。查看分析或切换工作台不会发起检测。若需修改招生简章，从左上角切换到官网工作台，再打开「招生简章」。

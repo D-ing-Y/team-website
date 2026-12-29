@@ -187,6 +187,7 @@ export function AdmissionGroups({ book, preview }: Props) {
 export function Chapter({ book, section, preview }: Props & { section: InfoKey }) {
   const page = book.pages[section]!;
   const groups = book.schema[section].groups.filter(g => rows(page,g.kind).length);
+  const teaching = section === 'day' ? book.teaching ?? [] : [];
   return <div className="guide-detail">
     <header className="chapter-title">
       <h1>{page.title}</h1>
@@ -194,9 +195,18 @@ export function Chapter({ book, section, preview }: Props & { section: InfoKey }
       {page.paragraphs.map((p,i) => <p key={i}>{p}</p>)}
       {page.updated && <time dateTime={page.updated}>更新于 {new Date(page.updated).toLocaleDateString('zh-CN', {dateStyle:'long', timeZone:'Asia/Shanghai'})}</time>}
     </header>
-    {groups.length > 1 && <nav className="contents" aria-label="本页目录">
+    {(groups.length > 1 || teaching.length > 0) && <nav className="contents" aria-label="本页目录">
       {groups.map(g => <a href={'#' + g.kind} key={g.kind}>{g.label}</a>)}
+      {!!teaching.length && <a href="#teaching">教学过程展示</a>}
     </nav>}
     <Groups book={book} section={section} preview={preview} />
+    {!!teaching.length && <section className="guide-group" id="teaching">
+      <h2>教学过程展示</h2>
+      <div className="entries">{teaching.map((item,i) => <article className="entry" key={i}>
+        <div className="entry-copy"><h3>{item.title}</h3>
+          <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{item.text}</p>
+        </div>
+      </article>)}</div>
+    </section>}
   </div>;
 }
