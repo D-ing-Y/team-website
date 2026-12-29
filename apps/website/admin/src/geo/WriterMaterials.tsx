@@ -4,6 +4,7 @@ import { CloseOutlined, FileAddOutlined, PictureOutlined, UploadOutlined } from 
 import type { Asset, WritingInput } from '../../../shared/site';
 import { api } from '../api';
 import { importText } from './writer-api';
+import Recorder from './Recorder';
 
 const fields = {
   plan: { label:'策划案', limit:16000, tip:'粘贴活动方案，或导入 Word 文件。仅有方案时会写成活动预告。' },
@@ -108,6 +109,9 @@ export default function Materials({ input, set, open, disabled, submit, again, e
     {error && <p className="writer-error" role="alert">{error}</p>}
     <div className="writer-sub">支持 Word（.docx）、TXT 和 Markdown，导入后可直接修改。</div>
     <div className="writer-rule"/>
+    <Recorder text={input.audioEvidence??''} change={audioEvidence=>set({audioEvidence,audioReviewed:false})}
+      reviewed={input.audioReviewed} review={audioReviewed=>set({audioReviewed})}/>
+    <div className="writer-rule"/>
     <div className="writer-line"><h2>活动照片 <small>选填</small></h2><span>{photos.length} / 6</span></div>
     <div className="writer-thumbs">
       {photos.map((id,i)=><div key={id}><img src={picture(id)} alt={'活动图'+(i+1)}/><b>{i+1}</b>
@@ -116,7 +120,7 @@ export default function Materials({ input, set, open, disabled, submit, again, e
     </div>
     {!!photos.length && <Checkbox checked={!!input.allowImages} onChange={e=>set({allowImages:e.target.checked})}>确认所选照片可以交给模型分析</Checkbox>}
     <Button className="writer-generate" block type="primary" size="large" onClick={submit} icon={<FileAddOutlined/>}
-      disabled={disabled || loading || !input.topic.trim() || (!!photos.length&&!input.allowImages)}>{again?'重新生成两篇':'生成两篇推文'}</Button>
+      disabled={disabled || loading || !input.topic.trim() || (!!input.audioEvidence?.trim()&&!input.audioReviewed) || (!!photos.length&&!input.allowImages)}>{again?'重新生成两篇':'生成两篇推文'}</Button>
     <div className="writer-sub">三个标签下的文字会一起使用。只填主题也能生成教育随笔。请勿填写幼儿姓名和家庭信息。</div>
   </div>;
 }

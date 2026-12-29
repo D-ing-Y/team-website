@@ -5,11 +5,12 @@ import { PublicController } from './public.controller.js';
 import { ActivationController, AdminController, SessionController } from './admin.controller.js';
 import { GeoController } from './geo/controller.js';
 import { WriterController } from './geo/writer.controller.js';
+import { ClassroomController } from './geo/classroom.controller.js';
 import { Editor } from './editor.js';
 import { configureAdministrator } from './accounts.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
-@Module({ controllers: [PublicController, GeoController, WriterController, SessionController, AdminController, ActivationController], providers: [Editor] })
+@Module({ controllers: [PublicController, GeoController, WriterController, ClassroomController, SessionController, AdminController, ActivationController], providers: [Editor] })
 class AppModule {}
 
 async function bootstrap() {

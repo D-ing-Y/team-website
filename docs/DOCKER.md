@@ -44,7 +44,7 @@ docker compose --project-directory apps/website --env-file apps/website/.env log
 - 脚本只在 .env 缺失时生成密码。`--demo` 开启官网演示，提供插画、入园问答和六个园所栏目，并在招生路径不存在时发布虚构简章。不会写入 GEO 样本。空库自行录入内容时，首次执行使用 `bash scripts/init-env.sh`。
 - 已有本地副本再次执行初始化不会改变模式。需要完整预览时，先备份，再在现有部署的 .env 中设置 `SEED_DEMO=true`，沿用原项目名和 Compose 文件，更新镜像后重新运行 migrate 和 backend。保留已有发布内容和招生页状态。正式站保持 `false`，关闭开关不会删除已写入的演示简章，发布前请在后台替换或下架。
 - `config --quiet` 成功时通常没有输出。完整 `config` 会展开密码，排查时只取 `--services`、`--images` 或 `--volumes`。
-- 等五个常驻服务变成 healthy。填入云端凭证后还有一个 `collector`。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。初始化首次依次执行 001_single_site.sql、002_geo_answers.sql、003_geo_runs.sql、004_geo_settings.sql 和 005_geo_platforms.sql，后续正常复跑只需看到完成提示。
+- 等五个常驻服务变成 healthy。填入云端凭证后还有一个 `collector`。迁移服务 `migrate` 状态应为 `Exited (0)`，它按设计完成一次就退出。首次初始化应按顺序执行 [001 至 008 迁移](database.md)。后续正常复跑只需看到完成提示。
 
 浏览器打开 [官网](http://127.0.0.1:8080/)、[招生简章](http://127.0.0.1:8080/admissions) 和 [管理端](http://127.0.0.1:8080/admin/)。登录页的“查看公开版本与服务状态”可检查当前简章。登录后的图文、草稿与发布验收见[工作台手册](admin.md)。若改过 WEB_PORT，相应替换地址中的 8080。
 
@@ -84,7 +84,9 @@ docker compose --project-directory apps/website --env-file apps/website/.env exe
 
 每天北京时间 **09:00、21:00** 各发起至多一批，时间固定。服务读取本客户已保存的非空问题，只在所选平台中当前可用的平台上提问。若有在途批次或所选平台均不可用，服务在整点后的 10 分钟内继续检查。到 09:10 或 21:10 仍未能建批则跳过，过时不补。部分平台可用时，按可用的平台建批，其余平台当次不再补发。
 
-### 可选的活动推文写作
+### 可选的活动推文与课堂写作
+
+定时检测与写作可以分别启用。仅启用定时检测时无需迁移课堂数据。首次升级到含课堂记录的版本时，部署负责人需先备份园方库，运行 `migrate` 完成 [008 迁移](database.md)，再更新 `backend`、`admin` 和 `frontend`。写作配置不改变 `collector` 的定时检测开关。
 
 在园方 Compose 命令原有参数后追加 `-f compose.writer.yaml`，再接 `config --quiet` 或 `up` 等子命令。只向 `backend` 挂载只读配置，无需开启检测站或采集端。首次建立独立测试副本、共享站更新和撤回请见[内容优化](geo-writer.md)。
 

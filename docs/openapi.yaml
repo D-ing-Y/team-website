@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 单园官网与管理工作台
-  version: 0.6.0
+  version: 0.7.0
   description: 公开接口只读。管理写请求须同源并携带 X-Site-Editor 值 1。会话有效期 8 小时。GEO 接口使用相同会话，仅主管理员可用。
 servers:
   - url: /
@@ -106,6 +106,10 @@ paths:
                 required: [schema, pages]
                 properties:
                   schema: { $ref: '#/components/schemas/GuideSchema' }
+                  teaching:
+                    type: array
+                    description: 一日生活可见时的已发布教学展示，按最新发布排序。没有公开展示时省略。
+                    items: { $ref: '#/components/schemas/ClassDisplay' }
                   pages:
                     type: object
                     additionalProperties:
@@ -383,6 +387,96 @@ paths:
         '400': { description: 页码无效 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/GeoForbidden' }
+  /api/geo/writer/classroom:
+    get:
+      security: [{ session: [] }]
+      summary: 主管理员查看本园教师、幼儿、当前带班关系和课堂写作能力
+      responses:
+        '200': { description: "teachers、children、links、models；不返回私有提示词、密钥或课上音频" }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/GeoForbidden' }
+  /api/geo/writer/classroom/roster:
+    put:
+      security: [{ session: [] }]
+      summary: 建立或修改师生名册，调整带班关系，保留过去的档案
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [teacher, child, link] }
+                id: { type: string, format: uuid }
+                name: { type: string, maxLength: 40 }
+                group: { type: string, maxLength: 40 }
+                alias: { type: string, maxLength: 24 }
+                teacherId: { type: string, format: uuid }
+                childId: { type: string, format: uuid }
+                active: { type: boolean }
+      responses:
+        '200': { description: 保存的编号及新名册 }
+        '400': { description: 名册或关联无效 }
+  /api/geo/writer/classroom/lessons:
+    get:
+      security: [{ session: [] }]
+      summary: 按最近修改时间返回课堂列表。指定幼儿时只返回该幼儿已归档的观察记录，按课堂日期倒序
+      parameters:
+        - { in: query, name: childId, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: "items 和 more，每页 20 条" }
+  /api/geo/writer/classroom/lessons/{id}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      security: [{ session: [] }]
+      summary: 读取课堂内容、版本、归档和展示状态
+      responses:
+        '200': { description: 课堂完整记录，仅主管理员可见 }
+        '404': { description: 记录不存在 }
+    put:
+      security: [{ session: [] }]
+      summary: 保存课稿、人工确认归档、独立审核公开稿或撤回。新课使用新 UUID 和 base=0
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, base]
+              properties:
+                action: { type: string, enum: [draft, archive, publish, withdraw] }
+                base: { type: integer, minimum: 0 }
+                reviewed: { type: boolean, description: 归档时确认归属，发布时另行确认脱敏与授权 }
+                value: { $ref: '#/components/schemas/ClassLesson' }
+                display: { $ref: '#/components/schemas/ClassDisplay' }
+      responses:
+        '200': { description: 最新课堂记录 }
+        '400': { description: 未核对、越界或公开内容含隐私 }
+        '409': { description: 课堂已修改，请保留本地内容后重新读取 }
+  /api/geo/writer/classroom/compose:
+    put:
+      security: [{ session: [] }]
+      summary: 可选的独立课堂模型，只接收已确认脱敏的文字并返回可编辑草稿，不自动保存
+      parameters: [{ $ref: '#/components/parameters/Editor' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, text, reviewed]
+              properties:
+                kind: { type: string, enum: [observation, showcase] }
+                text: { type: string, maxLength: 8000 }
+                reviewed: { type: boolean, enum: [true] }
+      responses:
+        '200': { description: "text 草稿" }
+        '503': { description: 课堂生成服务尚未配置 }
   /api/geo/writer/generate:
     post:
       security: [{ session: [] }]
@@ -400,6 +494,8 @@ paths:
                 plan: { type: string, maxLength: 16000 }
                 record: { type: string, maxLength: 12000 }
                 notes: { type: string, maxLength: 4000 }
+                audioEvidence: { type: string, maxLength: 8000, description: 仅传已脱敏的转录佐证，有内容时后端使用录音专用提示词 }
+                audioReviewed: { type: boolean, description: 有佐证时必须为 true }
                 images: { type: array, maxItems: 6, uniqueItems: true, items: { type: string, format: uuid } }
                 allowImages: { type: boolean, description: 提供照片时须确认允许用于模型处理 }
       responses:
@@ -821,6 +917,44 @@ components:
         image/webp:
           schema: { type: string, format: binary }
   schemas:
+    ClassDisplay:
+      type: object
+      required: [title, text]
+      properties:
+        title: { type: string, maxLength: 80 }
+        text: { type: string, maxLength: 3000 }
+    ClassLesson:
+      type: object
+      required: [teacherId, topic, date, clips, observations, display]
+      properties:
+        teacherId: { type: string, format: uuid }
+        topic: { type: string, maxLength: 100 }
+        date: { type: string, format: date }
+        clips:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [speaker, text, childId, skip, verified]
+            properties:
+              speaker: { type: string, enum: [teacher, child, other, unknown] }
+              text: { type: string, maxLength: 1000 }
+              childId: { type: string, format: uuid, nullable: true }
+              skip: { type: boolean }
+              verified: { type: boolean }
+        observations:
+          type: array
+          maxItems: 60
+          items:
+            type: object
+            required: [childId, behavior, feedback, note, checked]
+            properties:
+              childId: { type: string, format: uuid }
+              behavior: { type: string, maxLength: 1600 }
+              feedback: { type: string, maxLength: 1600 }
+              note: { type: string, maxLength: 3000 }
+              checked: { type: boolean }
+        display: { $ref: '#/components/schemas/ClassDisplay' }
     Story:
       type: object
       required: [category, title, summary, body, photos]

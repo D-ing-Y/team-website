@@ -172,7 +172,7 @@ docker compose --project-directory apps/website --env-file apps/website/.env -f 
 npm ci && npm run typecheck && (cd apps/geo-server && node --import tsx --test test/{api,site,runs,official,vault}.test.ts)
 ```
 
-仅在已迁移至 007、库名以 `geo_test_` 开头的虚构隔离数据库运行 `node apps/website/backend/test/replay.mjs`。使用该库的 `geo_collector` 连接参数。回放检查并发保存冲突、重复提交、登录暂停、重启、切换实例、确认重试、过期、5/6 有效结果、60 项批次和定时检测的并发去重与忙时重试。
+开发者应在库名以 `geo_test_` 开头的虚构隔离数据库完成[当前版本的园方库迁移](database.md)，再使用该库的 `geo_collector` 连接参数运行 `node apps/website/backend/test/replay.mjs`。回放检查并发保存冲突、重复提交、登录暂停、重启、切换实例、确认重试、过期、5/6 有效结果、60 项批次和定时检测的并发去重与忙时重试。
 
 定时时间由园方同步服务内定。启用前先停用同客户的旧排期，旧脚本与内置调度的提交编号不同，同时运行会分别计次。旧排期脚本保留作受控运维入口，运行会真实发送请求。授权使用时移除旧个人 `owner` 字段，由容器配置确定客户。输入 JSON 只需 `plan`、`questions`、`platforms`。同客户、排期名和北京时间日期使用同一提交编号，失败先查历史。不要在执行中升级服务。
 

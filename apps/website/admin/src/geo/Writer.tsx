@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Drawer, Empty, Modal, Skeleton, Spin, Tabs } from 'antd';
+import { Alert, Button, Drawer, Empty, Modal, Segmented, Skeleton, Spin, Tabs } from 'antd';
 import { FileTextOutlined, FolderOpenOutlined, PlusOutlined, ReadOutlined, SwapOutlined } from '@ant-design/icons';
 import type { StoryRecord, WriterDesk, WritingDraft, WritingInput } from '../../../shared/site';
 import { time } from '../api';
@@ -7,6 +7,8 @@ import { categories, copyOf, split, styles, writerApi } from './writer-api';
 import Materials, { PhotoPicker } from './WriterMaterials';
 import DraftPanel, { Compare, type Draft, type SaveAction } from './WriterDraft';
 import './writer.css';
+import Classroom from './Classroom';
+import './classroom.css';
 
 const example = {
   topic:'一壶水，两个杯子',
@@ -35,6 +37,27 @@ function Samples() {
 }
 
 export default function Writer() {
+  const [mode,setMode]=useState(()=>new URLSearchParams(location.search).get('mode')==='classroom'?'classroom':'activity');
+  const [opened,setOpened]=useState(mode==='classroom');
+  return <div className="writer">
+    <div className="writer-line writer-head">
+      <h1>内容优化</h1>
+      <Segmented value={mode} options={[{label:'活动记录',value:'activity',icon:<FileTextOutlined/>},
+        {label:'课堂记录',value:'classroom',icon:<ReadOutlined/>}]} onChange={value=>{
+        setMode(value);
+        if(value==='classroom')setOpened(true);
+        document.querySelectorAll<HTMLAudioElement>('.recording audio').forEach(a=>a.pause());
+        const url=new URL(location.href);
+        if(value==='classroom')url.searchParams.set('mode',value);else url.searchParams.delete('mode');
+        history.replaceState(history.state,'',url);
+      }}/>
+    </div>
+    <div hidden={mode!=='activity'}><ActivityWriter/></div>
+    {opened&&<div hidden={mode!=='classroom'}><Classroom/></div>}
+  </div>;
+}
+
+function ActivityWriter() {
   const [dialog,context] = Modal.useModal();
   const [desk,setDesk] = useState<WriterDesk>();
   const [input,setInput] = useState<WritingInput>(blank);
@@ -127,17 +150,20 @@ export default function Writer() {
 
   if(!desk) return busy ? <Skeleton active/> : <Alert type="error" title={error}
     action={<Button onClick={()=>void refresh()}>重试</Button>}/>;
-  return <div className="writer">
+  return <div>
     {context}
     <div className="writer-line writer-head">
-      <h1>内容优化</h1>
+      <span className="writer-grow">根据活动素材撰写家长解读稿和公众号纪实稿</span>
+      {!item&&<Button disabled={!!busy} onClick={()=>{
+        setDrafts([{category:'review',title:input.topic,summary:'',body:'',photos:[]}]);setEdited(true);focus();
+      }}>手动写稿</Button>}
       <Button disabled={!!busy} icon={<PlusOutlined/>} onClick={()=>confirm('新建一篇活动推文？',()=>reset(),pending)}>新建</Button>
       <Button disabled={!!busy} icon={<FolderOpenOutlined/>} onClick={()=>{setShow('desk');void refresh();}}>稿件箱</Button>
     </div>
-    {!desk.ready && <Alert type="warning" showIcon title="写作服务尚未配置，仍可从稿件箱维护已有文章。"/>}
+    {!desk.ready && <Alert type="info" showIcon title="写作服务尚未配置，可手动写稿或维护已有文章。"/>}
     <div className="writer-grid">
       <div inert={!!busy}>
-        <Materials input={input} set={change} disabled={!desk.ready || !!busy} open={()=>setShow('images')}
+        <Materials key={id} input={input} set={change} disabled={!desk.ready || !!busy} open={()=>setShow('images')}
           again={!!drafts.length} example={()=>confirm('使用一份虚构活动记录？',()=>reset(undefined,true),pending || !!record)}
           submit={()=>confirm('根据当前素材重新生成两篇？',()=>void generate(),!!drafts.length)}/>
       </div>

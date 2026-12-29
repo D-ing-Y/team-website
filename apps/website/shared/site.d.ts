@@ -39,6 +39,8 @@ export interface Story {
 }
 export interface WritingInput {
   topic: string;
+  audioEvidence?: string;
+  audioReviewed?: boolean;
   plan?: string;
   record?: string;
   notes?: string;
@@ -72,6 +74,7 @@ export type GuideField = [string, string, ('text' | 'area' | 'link' | 'phone' | 
 export type Group = { kind: string; label: string; fields: GuideField[]; photo?: string; limit?: number };
 export type GuideSchema = Record<InfoKey, { name: string; groups: Group[] }>;
 export type GuideBook = {
+  teaching?: {title:string; text:string}[];
   schema: GuideSchema;
   pages: Partial<Record<InfoKey, Admissions & { updated: string | null }>>;
 };
