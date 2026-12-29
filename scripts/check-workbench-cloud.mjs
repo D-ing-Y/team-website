@@ -39,6 +39,14 @@ function resolve(values, overlays = [], invalid = false) {
 assert.equal(resolve({GEO_DB_PASSWORD:'',GEO_RELAY_KEY:''}).collector.scale, 0);
 assert.equal(resolve({GEO_DAILY_DETECTION:'true'}).collector.scale, 0);
 assert.equal(resolve({...credentials, GEO_DAILY_DETECTION:'true'}).collector.scale, 1);
+// 单独启用写作或与定时检测同时启用，都只有园方后端可以读取活动与课堂的写作配置。
+for (const enabled of [false, true]) {
+  const detection = enabled ? {...credentials, GEO_DAILY_DETECTION:'true'} : {};
+  const services = resolve({...detection, WRITER_CONFIG:'/tmp/mock-writer.json'}, ['compose.writer.yaml']);
+  assert.equal(services.collector.scale, enabled ? 1 : 0);
+  assert.deepEqual(Object.keys(services).filter(name =>
+    services[name].secrets?.some(item => item.source === 'activity_writer')), ['backend']);
+}
 resolve({...credentials, GEO_DAILY_DETECTION:''});
 resolve({GEO_CUSTOMER_ID:id}, [], true);
 resolve({GEO_API_KEY:secret}, [], true);
